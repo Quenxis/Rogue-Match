@@ -55,6 +55,13 @@ export class Entity {
             }
         }
 
+        this.currentHP = Math.max(0, this.currentHP - actualDamage);
+        const died = this.currentHP <= 0;
+        if (died) {
+            this.currentHP = 0;
+            this.isDead = true;
+        }
+
         // Emit Generic Event for Animations (regardless of damage taken, we might want "Hit" effect or "Block" effect)
         // If fully blocked, we might want a different effect?
         // Current CombatView logic: damage > 0 -> Red tint, damage == 0 -> Block tint (if blocked).
@@ -69,15 +76,11 @@ export class Entity {
             skipAnimation: options.skipAnimation || false
         });
 
-        // Status Effects Reaction (Thorns, etc.) runs AFTER visual damage trigger
-        // This ensures the "Attack" animation starts before the "Thorns" return damage animation.
-        this.statusManager.onHit(source);
-
-        this.currentHP = Math.max(0, this.currentHP - actualDamage);
-
-        if (this.currentHP <= 0) {
-            this.currentHP = 0;
+        if (died) {
             this.die();
+        } else {
+            // Status Effects Reaction (Thorns, etc.) runs AFTER damage state and event
+            this.statusManager.onHit(source);
         }
 
         return actualDamage; // Return damage taken (for UI logs)
