@@ -37,8 +37,9 @@ export const RELICS = {
         icon: '🛡️',
         type: 'PASSIVE',
         hooks: {
-            onDefend: (combat, damage) => {
-                if (combat.player.block > 0) {
+            onDefend: (combat, damage, hadBlock) => {
+                const hasBlock = hadBlock ?? (combat.player.block > 0);
+                if (hasBlock) {
                     combat.enemy.takeDamage(3); // Fixed thorns damage
                     combat.log('Spiked Shield reflected 3 [icon:icon_sword]!');
                     return true;

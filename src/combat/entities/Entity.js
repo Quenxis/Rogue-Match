@@ -39,6 +39,7 @@ export class Entity {
         }
 
         // 2. Block mitigation (Skipped if Piercing)
+        const blockBefore = this.block;
         if (this.block > 0 && !options.isPiercing) {
             if (this.block >= actualDamage) {
                 this.block -= actualDamage;
@@ -70,6 +71,7 @@ export class Entity {
             entity: this,
             amount: actualDamage, // Actual HP lost
             rawAmount: amount, // Input damage
+            hadBlock: blockBefore > 0,
             source: source,
             type: options.type || 'NORMAL',
             isPiercing: options.isPiercing || false,

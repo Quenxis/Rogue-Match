@@ -28,7 +28,7 @@ export class RelicSystem {
     bindEvents() {
         EventBus.on(EVENTS.MATCHES_FOUND, this.onMatchesFound, this);
         EventBus.on(EVENTS.VICTORY, this.onVictory, this);
-        EventBus.on(EVENTS.ENEMY_ATTACK, this.onDefend, this);
+        EventBus.on(EVENTS.ENTITY_DAMAGED, this.onDefend, this);
         EventBus.on(EVENTS.TURN_START, this.onTurnStart, this);
         EventBus.on(EVENTS.ITEM_SWAPPED, this.onSwap, this);
         EventBus.on(EVENTS.ITEM_SWAP_REVERTED, this.onSwapReverted, this);
@@ -37,7 +37,7 @@ export class RelicSystem {
     destroy() {
         EventBus.off(EVENTS.MATCHES_FOUND, this.onMatchesFound, this);
         EventBus.off(EVENTS.VICTORY, this.onVictory, this);
-        EventBus.off(EVENTS.ENEMY_ATTACK, this.onDefend, this);
+        EventBus.off(EVENTS.ENTITY_DAMAGED, this.onDefend, this);
         EventBus.off(EVENTS.TURN_START, this.onTurnStart, this);
         EventBus.off(EVENTS.ITEM_SWAPPED, this.onSwap, this);
         EventBus.off(EVENTS.ITEM_SWAP_REVERTED, this.onSwapReverted, this);
@@ -113,8 +113,16 @@ export class RelicSystem {
     }
 
     onDefend(data) {
-        const damage = data.damage || 0;
-        this.triggerHook('onDefend', damage);
+        if (!data || data.entity !== this.combatManager.player) {
+            return;
+        }
+        if (data.source !== this.combatManager.enemy) {
+            return;
+        }
+        if (data.entity.isDead) {
+            return;
+        }
+        this.triggerHook('onDefend', data.rawAmount || 0, data.hadBlock);
     }
 
     onTurnStart() {
