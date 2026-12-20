@@ -770,7 +770,7 @@ export class GridData {
                 const item = this.grid[r][c];
                 // console.log(`[DEBUG] Check ${r},${c}: Locked=${item.isLocked}, Trash=${item.isTrash}, Type=${item.type}`);
                 if (!item.isLocked && !item.isTrash && item.type !== ITEM_TYPES.EMPTY && item.type !== targetType) {
-                    candidates.push({ r, c });
+                    candidates.push({ r, c, id: item.id });
                 }
             }
         }

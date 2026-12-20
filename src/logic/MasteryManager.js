@@ -283,11 +283,20 @@ export class MasteryManager {
                     window.grid.transmuteRandomGems(1, GEM_TYPES.COIN, {
                         preModificationCallback: async (targets) => {
                             await new Promise(resolve => {
+                                let settled = false;
+                                let timeoutId = null;
+                                const done = () => {
+                                    if (settled) return;
+                                    settled = true;
+                                    if (timeoutId !== null) clearTimeout(timeoutId);
+                                    resolve();
+                                };
                                 EventBus.emit(EVENTS.MIDAS_TOUCH_CAST, {
                                     sourceTiles: context.matchTiles || [],
                                     targets,
-                                    onComplete: resolve
+                                    onComplete: done
                                 });
+                                timeoutId = setTimeout(done, 3000);
                             });
                         }
                     }).then(targets => {

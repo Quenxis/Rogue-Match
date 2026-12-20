@@ -569,7 +569,11 @@ export class CombatAnimations {
     }
 
     animateOutbreak(sourceSprite, data, onComplete = null) {
-        if (!this.scene) return;
+        if (!this.scene) {
+            if (data && data.onComplete) data.onComplete();
+            if (onComplete) onComplete();
+            return;
+        }
         const targets = data.targets || [];
 
         // 1. Source: Player
@@ -581,6 +585,8 @@ export class CombatAnimations {
             // SPAWN POTIONS
             const count = (targets && targets.length > 0) ? targets.length : 3;
             let completedCount = 0;
+            let logicDone = false;
+            let animDone = false;
 
             // Grid Helper
             let getTargetPos;
@@ -647,7 +653,8 @@ export class CombatAnimations {
                                     onComplete: () => {
                                         // 2. TIMING: Trigger Logic NOW (Grid updates under the covered sprite)
                                         completedCount++;
-                                        if (completedCount >= count) {
+                                        if (completedCount >= count && !logicDone) {
+                                            logicDone = true;
                                             if (data.onComplete) data.onComplete();
                                         }
 
@@ -659,8 +666,10 @@ export class CombatAnimations {
                                             duration: 250,
                                             onComplete: () => {
                                                 potion.destroy();
-                                                // Only trigger if this matches total count (regardless of player existence)
-                                                if (completedCount >= count && onComplete) onComplete();
+                                                if (completedCount >= count && !animDone) {
+                                                    animDone = true;
+                                                    if (onComplete) onComplete();
+                                                }
                                             }
                                         });
                                     }
@@ -694,7 +703,11 @@ export class CombatAnimations {
     }
 
     animateExtraction(sourceSprite, targetSprite, data, onComplete = null) {
-        if (!this.scene) return;
+        if (!this.scene) {
+            if (data && data.onComplete) data.onComplete();
+            if (onComplete) onComplete();
+            return;
+        }
 
         const enemy = sourceSprite;
         const player = targetSprite;
@@ -788,7 +801,11 @@ export class CombatAnimations {
     }
 
     animatePrismaticResonance(sourceSprite, data, onComplete) {
-        if (!this.scene) return;
+        if (!this.scene) {
+            if (data && data.onComplete) data.onComplete();
+            if (onComplete) onComplete();
+            return;
+        }
         const targets = data.targets || [];
 
         // 1. Source: Boss
@@ -811,6 +828,8 @@ export class CombatAnimations {
 
         // 2. Animate Projectiles (Mana Crystals)
         let completedCount = 0;
+        let logicDone = false;
+        let animDone = false;
         const total = targets.length;
         if (total === 0) {
             if (data.onComplete) data.onComplete(); // Ensure logic proceeds even if no targets
@@ -857,7 +876,8 @@ export class CombatAnimations {
                                 onComplete: () => {
                                     // 2. TIMING: Trigger Logic NOW
                                     completedCount++;
-                                    if (completedCount >= total) {
+                                    if (completedCount >= total && !logicDone) {
+                                        logicDone = true;
                                         if (data.onComplete) data.onComplete();
                                     }
 
@@ -869,7 +889,10 @@ export class CombatAnimations {
                                         duration: 200,
                                         onComplete: () => {
                                             crystal.destroy();
-                                            if (completedCount >= total && onComplete) onComplete();
+                                            if (completedCount >= total && !animDone) {
+                                                animDone = true;
+                                                if (onComplete) onComplete();
+                                            }
                                         }
                                     });
                                 }
@@ -882,7 +905,11 @@ export class CombatAnimations {
     }
 
     animateManaDevour(sourceSprite, data, onComplete) {
-        if (!this.scene) return;
+        if (!this.scene) {
+            if (data && data.onComplete) data.onComplete();
+            if (onComplete) onComplete();
+            return;
+        }
         const targets = data.targets || [];
         const manaCount = data.manaCount || 0;
         const config = data.config || {};
@@ -1073,7 +1100,11 @@ export class CombatAnimations {
     }
 
     animateMidasTouch(sourceTiles, data, onComplete = null) {
-        if (!this.scene) return;
+        if (!this.scene) {
+            if (data && data.onComplete) data.onComplete();
+            if (onComplete) onComplete();
+            return;
+        }
         const targets = data.targets || [];
         const sourcePositions = sourceTiles || [];
 
@@ -1100,7 +1131,13 @@ export class CombatAnimations {
         }
 
         let completedCount = 0;
+        let finished = false;
         const totalProjectiles = targetPositions.length * startPositions.length;
+        if (totalProjectiles === 0) {
+            if (data.onComplete) data.onComplete();
+            if (onComplete) onComplete();
+            return;
+        }
 
         targetPositions.forEach((tPos) => {
             startPositions.forEach((sPos, idx) => {
@@ -1137,7 +1174,8 @@ export class CombatAnimations {
                             }
                         }
 
-                        if (completedCount === totalProjectiles) {
+                        if (completedCount >= totalProjectiles && !finished) {
+                            finished = true;
                             if (data.onComplete) data.onComplete();
                             if (onComplete) onComplete();
                         }
