@@ -1,5 +1,8 @@
 import { CombatManager } from '../src/combat/CombatManager.js';
+import { RelicSystem } from '../src/combat/RelicSystem.js';
 import { runManager } from '../src/core/RunManager.js';
+import { EventBus } from '../src/core/EventBus.js';
+import { EVENTS, ENTITIES, STATUS_TYPES } from '../src/core/Constants.js';
 
 describe('CombatManager - Logic & AI', () => {
 
@@ -10,6 +13,7 @@ describe('CombatManager - Logic & AI', () => {
     };
 
     let cm = null;
+    let relicSystem = null;
 
     beforeEach(() => {
         window.grid = {
@@ -21,6 +25,10 @@ describe('CombatManager - Logic & AI', () => {
     });
 
     afterEach(() => {
+        if (relicSystem) {
+            relicSystem.destroy();
+            relicSystem = null;
+        }
         if (cm) {
             cm.destroy();
             cm = null;
@@ -84,6 +92,62 @@ describe('CombatManager - Logic & AI', () => {
 
         // Exp: 60 - (10 + 5) = 45
         expect(cm.player.currentHP).toBe(45);
+    });
+
+    it('should abort endTurn if Toxin Overdose kills the enemy (B3)', () => {
+        runManager.startNewRun('plague_doctor');
+        cm = new CombatManager(mockScene, { enemyId: 'slime' });
+        cm.init();
+
+        cm.enemy.currentHP = 10;
+        cm.enemy.statusManager.applyStack(STATUS_TYPES.TOXIN, 12);
+
+        let turnEndEmitted = false;
+        let enemyAttacked = false;
+        EventBus.on(EVENTS.TURN_END, () => {
+            turnEndEmitted = true;
+        });
+        const origExecute = cm.executeEnemyIntent.bind(cm);
+        cm.executeEnemyIntent = () => {
+            enemyAttacked = true;
+            origExecute();
+        };
+
+        cm.endTurn();
+
+        expect(cm.enemy.isDead).toBe(true);
+        expect(cm.turn).toBe(ENTITIES.ENDED);
+        expect(turnEndEmitted).toBe(false);
+        expect(enemyAttacked).toBe(false);
+    });
+
+    it('should abort endTurn if TURN_END kills the player via Greed Pact (B3)', () => {
+        runManager.startNewRun('warrior');
+        runManager.addRelic('greed_pact');
+        cm = new CombatManager(mockScene, { enemyId: 'slime' });
+        relicSystem = new RelicSystem(cm);
+        cm.init();
+
+        cm.player.currentHP = 5;
+        cm.turnState.goldCollected = false;
+
+        let gameOverCount = 0;
+        let enemyAttacked = false;
+        EventBus.on(EVENTS.GAME_OVER, () => {
+            gameOverCount++;
+        });
+        const origExecute = cm.executeEnemyIntent.bind(cm);
+        cm.executeEnemyIntent = () => {
+            enemyAttacked = true;
+            origExecute();
+        };
+
+        cm.endTurn();
+
+        expect(cm.player.isDead).toBe(true);
+        expect(cm.turn).toBe(ENTITIES.ENDED);
+        expect(gameOverCount).toBe(1);
+        expect(enemyAttacked).toBe(false);
     });
 
 });

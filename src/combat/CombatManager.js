@@ -644,12 +644,18 @@ export class CombatManager {
 
         // --- PLAGUE DOCTOR: OVERDOSE MECHANIC ---
         this.checkToxinOverdose();
+        if (this.turn === ENTITIES.ENDED || this.player.isDead || this.enemy.isDead) {
+            return;
+        }
 
         // Trigger Turn End Events (Relics etc)
         // This allows relics like Greed Pact to trigger punishment before turn swap
         EventBus.emit(EVENTS.TURN_END, { combat: this });
+        if (this.turn === ENTITIES.ENDED || this.player.isDead || this.enemy.isDead) {
+            return;
+        }
 
-        if (this.scene.gridView) {
+        if (this.scene && this.scene.gridView) {
             this.scene.gridView.skipAnimations();
         }
         if (window.grid) {
