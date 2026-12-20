@@ -1,0 +1,13 @@
+{
+  "name": "rogue-match",
+  "version": "0.3.57",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}
