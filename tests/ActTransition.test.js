@@ -1,41 +1,32 @@
-
 import { runManager } from '../src/core/RunManager.js';
 import { ACTS } from '../src/data/acts.js';
 
-console.log('--- Tesing Act Transition ---');
+describe('ActTransition', () => {
+    it('should transition from Act 1 boss to Act 2 with a 12-tier map', () => {
+        runManager.startNewRun();
+        const bossTierIndex = runManager.map.length - 1;
+        runManager.currentTier = bossTierIndex;
+        runManager.currentNode = runManager.map[bossTierIndex][0];
 
-// 1. Setup Run
-runManager.startNewRun();
-console.log(`Act 1 Started. Map Length: ${runManager.map.length}`);
+        runManager.completeLevel();
 
-// 2. Simulate Progression to Boss
-const bossTierIndex = runManager.map.length - 1;
-// Mock map/nodes to ensure we can reach boss
-// (RunManager generates full map, so we just set currentTier to boss tier)
-runManager.currentTier = bossTierIndex;
-runManager.currentNode = runManager.map[bossTierIndex][0]; // Assuming 1 boss node
+        expect(runManager.currentActIndex).toBe(1);
+        expect(runManager.currentTier).toBe(0);
+        expect(ACTS[runManager.currentActIndex].name).toBe('The Cursed Forest');
+        expect(runManager.map.length).toBe(12);
+    });
 
-console.log(`Simulating Boss Victory at Tier ${runManager.currentTier}...`);
+    it('should not transition to Act 2 when completing a non-boss node at map end', () => {
+        runManager.startNewRun();
+        const lastTierIndex = runManager.map.length - 1;
+        runManager.currentTier = lastTierIndex;
+        runManager.currentNode = {
+            ...runManager.map[lastTierIndex][0],
+            type: 'BATTLE'
+        };
 
-// 3. Complete Boss Level
-runManager.completeLevel();
+        runManager.completeLevel();
 
-// 4. Verify Next Tier/Act Logic
-// Current logic: completeLevel increments tier. 
-// If tier > map.length, it should check?
-// Wait, my implementation calls handleActCompletion inside 'else' of map[currentTier].
-// If currentTier was 11 (max), completeLevel increments to 12.
-// map[12] is undefined. So 'else' block runs.
-// currentNode type must be BOSS.
-
-if (runManager.currentActIndex === 1) {
-    if (runManager.map.length > 0) {
-        console.log(`[PASS] Act 2 Started! Current Act Index: ${runManager.currentActIndex}`);
-        console.log(`Act 2 Name: ${ACTS[runManager.currentActIndex].name}`);
-        console.log(`New Map Size: ${runManager.map.length}`);
-    } else {
-        console.error('[FAIL] Act 2 Started but map is empty.');
-    }
-} else {
-    console.error(`[FAIL] Did not transition to Act 2. Index: ${runManager.currentActIndex}, Tier: ${runManager.currentTier}`);
-}
+        expect(runManager.currentActIndex).toBe(0);
+    });
+});

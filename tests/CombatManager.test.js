@@ -9,23 +9,37 @@ describe('CombatManager - Logic & AI', () => {
         events: { emit: () => { } }
     };
 
-    // Mock Window Grid
-    window.grid = {
-        lockRandomGems: () => { },
-        trashRandomGems: () => { }
-    };
+    let cm = null;
+
+    beforeEach(() => {
+        window.grid = {
+            lockRandomGems: () => { },
+            trashRandomGems: () => { },
+            setFastForward: () => { },
+            checkDeadlock: () => { }
+        };
+    });
+
+    afterEach(() => {
+        if (cm) {
+            cm.destroy();
+            cm = null;
+        }
+        delete window.grid;
+        delete window.combat;
+    });
 
     it('should initialize player and enemy correctly', () => {
         runManager.startNewRun();
-        const cm = new CombatManager(mockScene, { enemyId: 'slime' });
+        cm = new CombatManager(mockScene, { enemyId: 'slime' });
 
-        expect(cm.player.currentHP).toBe(60);
+        expect(cm.player.currentHP).toBe(80);
         expect(cm.enemy.name).toBe('Acid Slime');
         expect(cm.turn).toBe('PLAYER');
     });
 
     it('should generate intents based on weights (basic check)', () => {
-        const cm = new CombatManager(mockScene, { enemyId: 'slime' });
+        cm = new CombatManager(mockScene, { enemyId: 'slime' });
         cm.generateEnemyIntent();
         expect(cm.enemy.currentIntent).toBeTruthy();
         console.log('Generated Intent:', cm.enemy.currentIntent);
@@ -33,7 +47,7 @@ describe('CombatManager - Logic & AI', () => {
 
     it('should correctly execute FORCED INTENTS (Dragon Roar Logic)', () => {
         // 1. Setup Dragon
-        const cm = new CombatManager(mockScene, { enemyId: 'dragon' });
+        cm = new CombatManager(mockScene, { enemyId: 'dragon' });
 
         // 2. Force a BUFF intent manually to simulate picking 'Roar'
         cm.enemy.currentIntent = { type: 'BUFF', value: 5, effect: 'STRENGTH' };
@@ -52,20 +66,18 @@ describe('CombatManager - Logic & AI', () => {
         // 6. Verify Next Intent Generation pulls from Queue
         cm.generateEnemyIntent();
         expect(cm.enemy.currentIntent.type).toBe('ATTACK');
-        // And modified text should reflect strength
-        // expect(cm.enemy.currentIntent.text).toContain(...); 
     });
 
     it('should calculate damage correctly with strength', () => {
-        const cm = new CombatManager(mockScene, { enemyId: 'slime' });
+        cm = new CombatManager(mockScene, { enemyId: 'slime' });
 
         // Mock Player HP
         cm.player.currentHP = 60;
 
         // Mock Intent
         cm.enemy.currentIntent = { type: 'ATTACK', value: 10 };
-        // Mock Strength
-        cm.enemy.addBuff('STRENGTH', 5, 2);
+        // Apply Strength via StatusEffectManager (Enemy.getStrength uses strengthMagnitude || 5)
+        cm.enemy.statusManager.applyStack('STRENGTH', 2);
 
         // Execute
         cm.executeEnemyIntent();
