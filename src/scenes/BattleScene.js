@@ -145,6 +145,7 @@ export class BattleScene extends Phaser.Scene {
             // Launch Reward Scene (Always)
             // RewardScene handles: Adding Gold, Displaying Rewards, and Calling runManager.completeLevel()
             this.scene.start('RewardScene', {
+                tier: runManager.currentTier,
                 rewards: {
                     gold: totalGold,
                     choices: choices
