@@ -953,15 +953,15 @@ export class CombatManager {
         }
 
         this.currentMoves = this.maxMoves;
-        if (runManager.hasRelic('enduring_guard')) {
-            const retained = Math.floor(this.player.block / 2);
-            this.player.block = retained;
-            if (retained > 0) logManager.log(`Enduring Guard retained ${retained} Block!`, 'relic');
-        } else if (this.player.statusManager.getStack(STATUS_TYPES.BARRICADE) > 0) {
-            // Barricade: Retain FULL Block
+        if (this.player.statusManager.getStack(STATUS_TYPES.BARRICADE) > 0) {
+            // Barricade: Retain FULL Block (takes priority over Enduring Guard)
             const retained = this.player.block;
             logManager.log(`Barricade held ${retained} Block!`, 'buff');
             this.player.statusManager.consumeStacks(STATUS_TYPES.BARRICADE);
+        } else if (runManager.hasRelic('enduring_guard')) {
+            const retained = Math.floor(this.player.block / 2);
+            this.player.block = retained;
+            if (retained > 0) logManager.log(`Enduring Guard retained ${retained} Block!`, 'relic');
         } else {
             this.player.resetBlock();
         }

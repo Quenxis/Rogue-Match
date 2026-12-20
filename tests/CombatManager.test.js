@@ -150,4 +150,41 @@ describe('CombatManager - Logic & AI', () => {
         expect(enemyAttacked).toBe(false);
     });
 
+    it('should retain full block with BARRICADE even when Warrior has enduring_guard (B19)', () => {
+        runManager.startNewRun('warrior');
+        cm = new CombatManager(mockScene, { enemyId: 'slime' });
+        cm.init();
+
+        cm.player.block = 20;
+        cm.player.statusManager.applyStack(STATUS_TYPES.BARRICADE, 1);
+
+        cm.startPlayerTurn();
+
+        expect(cm.player.block).toBe(20);
+        expect(cm.player.statusManager.getStack(STATUS_TYPES.BARRICADE)).toBe(0);
+
+        // Next turn without BARRICADE falls back to enduring_guard (halves block)
+        cm.startPlayerTurn();
+
+        expect(cm.player.block).toBe(10);
+    });
+
+    it('should retain full block with BARRICADE for heroes without enduring_guard (B19)', () => {
+        runManager.startNewRun('huntress');
+        cm = new CombatManager(mockScene, { enemyId: 'slime' });
+        cm.init();
+
+        cm.player.block = 15;
+        cm.player.statusManager.applyStack(STATUS_TYPES.BARRICADE, 1);
+
+        cm.startPlayerTurn();
+
+        expect(cm.player.block).toBe(15);
+        expect(cm.player.statusManager.getStack(STATUS_TYPES.BARRICADE)).toBe(0);
+
+        cm.startPlayerTurn();
+
+        expect(cm.player.block).toBe(0);
+    });
+
 });
