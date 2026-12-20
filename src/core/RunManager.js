@@ -575,16 +575,15 @@ export class RunManager {
             const elites = act.elites || ['dragon'];
             node.enemyId = elites[Math.floor(Math.random() * elites.length)];
         } else {
-            // Battle: Filter by difficulty/tier if needed
-            // Default pool: Slime, Rat
-            let pool = ['slime', 'rat'];
-
-            // Progressive difficulty
-            if (tier >= 2) pool.push('skeleton');
-            if (tier >= 4) pool.push('orc');
-
-            // Or use act.enemies and filter?
-            // Let's use specific logic for better pacing
+            // Act 2+ uses the act's defined enemy pool; Act 1 keeps tiered pacing
+            let pool;
+            if (act && Array.isArray(act.enemies) && act.enemies.length > 0 && act.id !== 'act_1_dungeon') {
+                pool = [...act.enemies];
+            } else {
+                pool = ['slime', 'rat'];
+                if (tier >= 2) pool.push('skeleton');
+                if (tier >= 4) pool.push('orc');
+            }
 
             node.enemyId = pool[Math.floor(Math.random() * pool.length)];
         }
@@ -605,6 +604,8 @@ export class RunManager {
         // Initialize Shop Count for Tier 0
         this.map[0].forEach(n => n.shopCount = 0);
 
+        const currentAct = ACTS[this.currentActIndex] || ACTS[0];
+
         // Run fairness only on variable tiers (1-9)
         // Exclude Tier 10 (Rest) and Tier 11 (Boss)
         for (let t = 1; t < 10; t++) {
@@ -618,6 +619,7 @@ export class RunManager {
                     // Force one random to be BATTLE
                     const rnd = nodes[Math.floor(Math.random() * nodes.length)];
                     rnd.type = 'BATTLE';
+                    this._assignEnemyToNode(rnd, t, currentAct);
                 }
             }
 
@@ -631,6 +633,7 @@ export class RunManager {
                     if (parentMaxShops >= 2) {
                         node.type = 'BATTLE'; // Force Battle if limit reached
                         node.shopCount = parentMaxShops;
+                        this._assignEnemyToNode(node, t, currentAct);
                     } else {
                         node.shopCount = parentMaxShops + 1;
                     }
@@ -642,6 +645,7 @@ export class RunManager {
                 if (node.type === 'ELITE') {
                     if (parents.some(p => p.type === 'ELITE')) {
                         node.type = 'BATTLE';
+                        this._assignEnemyToNode(node, t, currentAct);
                     }
                 }
 
@@ -649,6 +653,7 @@ export class RunManager {
                 if (node.type === 'SHOP') {
                     if (parents.some(p => p.type === 'SHOP')) {
                         node.type = 'BATTLE';
+                        this._assignEnemyToNode(node, t, currentAct);
                     }
                 }
 
@@ -665,11 +670,13 @@ export class RunManager {
 
                         if (isThreeChain) {
                             node.type = 'BATTLE'; // Hard ban on 3 events in a row
+                            this._assignEnemyToNode(node, t, currentAct);
                         } else {
                             // Soft ban on 2 events (User prefers 1)
                             // 80% chance to break chain here to prefer "Event -> Battle"
                             if (Math.random() < 0.8) {
                                 node.type = 'BATTLE';
+                                this._assignEnemyToNode(node, t, currentAct);
                             }
                         }
                     }
@@ -688,10 +695,12 @@ export class RunManager {
 
                         if (isThreeChain) {
                             node.type = 'BATTLE'; // Hard ban on 3 treasures
+                            this._assignEnemyToNode(node, t, currentAct);
                         } else {
                             // Soft ban on 2 treasures
                             if (Math.random() < 0.8) {
                                 node.type = 'BATTLE';
+                                this._assignEnemyToNode(node, t, currentAct);
                             }
                         }
                     }

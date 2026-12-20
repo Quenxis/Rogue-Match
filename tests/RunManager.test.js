@@ -1,4 +1,5 @@
 import { runManager } from '../src/core/RunManager.js';
+import { ACTS } from '../src/data/acts.js';
 
 describe('RunManager - Map Generation & Logic', () => {
 
@@ -155,6 +156,22 @@ describe('RunManager - Map Generation & Logic', () => {
                         if (parents.some(p => p.type === 'SHOP')) {
                             throw new Error(`Consecutive Shop found at ${node.id} (Parent was Shop)`);
                         }
+                    }
+                });
+            }
+        }
+    });
+
+    it('should assign Act 2 BATTLE nodes exclusively from Act 2 enemy pool (B12)', () => {
+        const act2Pool = new Set(ACTS[1].enemies);
+        for (let k = 0; k < 20; k++) {
+            runManager.startNewRun('warrior');
+            runManager.startNextAct();
+
+            for (let t = 0; t < runManager.map.length; t++) {
+                runManager.map[t].forEach(node => {
+                    if (node.type === 'BATTLE') {
+                        expect(act2Pool.has(node.enemyId)).toBe(true);
                     }
                 });
             }

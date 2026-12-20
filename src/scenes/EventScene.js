@@ -117,6 +117,28 @@ export class EventScene extends Phaser.Scene {
         // Apply Effects
         const result = runManager.applyEffect(option.effects);
 
+        // Update TopBar
+        if (this.topBar && this.topBar.render) {
+            this.topBar.render();
+        }
+
+        // Standard defeat check if event damage drops player to 0 HP
+        if (runManager.player.currentHP <= 0) {
+            const centerX = this.scale.width / 2;
+            this.add.text(centerX, this.scale.height * 0.6, `${option.resultText}\n\nYou have fallen.`, {
+                font: '24px Arial',
+                fill: '#ff4444',
+                wordWrap: { width: 800 },
+                align: 'center'
+            }).setOrigin(0.5);
+
+            this.time.delayedCall(1500, () => {
+                runManager.resetRun();
+                this.scene.start('HeroSelectScene');
+            });
+            return;
+        }
+
         let finalText = option.resultText;
 
         // Custom Logic for 'gamble_relic' from RunManager
@@ -162,6 +184,8 @@ export class EventScene extends Phaser.Scene {
         });
 
         // Update TopBar
-        this.topBar.render();
+        if (this.topBar && this.topBar.render) {
+            this.topBar.render();
+        }
     }
 }

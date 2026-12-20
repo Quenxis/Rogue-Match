@@ -45,7 +45,7 @@
                 "text": "Attack (Simple Battle)",
                 "resultText": "The stranger draws a blade!",
                 "effects": {
-                    "start_battle": "thief"
+                    "start_battle": "slime"
                 }
             },
             {
