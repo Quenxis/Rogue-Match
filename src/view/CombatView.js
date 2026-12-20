@@ -99,9 +99,10 @@ export class CombatView {
             this.queueAnimation(done => this.animations.animateHeal(this.enemySprite, done));
         };
 
+        this.onTurnStart = () => this.animations.showTurnBanner();
         EventBus.on(EVENTS.UI_UPDATE, this.updateUIBind);
         EventBus.on(EVENTS.SHOW_NOTIFICATION, this.showNotificationBind);
-        EventBus.on(EVENTS.TURN_START, () => this.animations.showTurnBanner()); // Visual turn start notification
+        EventBus.on(EVENTS.TURN_START, this.onTurnStart); // Visual turn start notification
         this.onEnemyLock = (data) => {
             // data contains { value, targets }
             this.queueAnimation(done => this.animations.animateGridLock(this.enemySprite, data.targets, done));
@@ -221,6 +222,7 @@ export class CombatView {
         // 1. Unbind Events
         EventBus.off(EVENTS.UI_UPDATE, this.updateUIBind);
         EventBus.off(EVENTS.SHOW_NOTIFICATION, this.showNotificationBind);
+        EventBus.off(EVENTS.TURN_START, this.onTurnStart);
         EventBus.off(EVENTS.PLAYER_ATTACK, this.onPlayerAttack);
         EventBus.off(EVENTS.ENEMY_ATTACK, this.onEnemyAttack);
         // EventBus.off(EVENTS.PLAYER_DEFEND, this.onPlayerDefend);
@@ -229,6 +231,9 @@ export class CombatView {
         // EventBus.off(EVENTS.ENEMY_HEAL, this.onEnemyHeal);
         EventBus.off(EVENTS.ENEMY_LOCK, this.onEnemyLock);
         EventBus.off(EVENTS.ENEMY_TRASH, this.onEnemyTrash);
+        EventBus.off(EVENTS.TOXIN_APPLIED, this.onToxinApplied);
+        EventBus.off(EVENTS.OUTBREAK_CAST, this.onOutbreakCast);
+        EventBus.off(EVENTS.EXTRACTION_CAST, this.onExtractionCast);
         EventBus.off('enemy:prismatic_resonance', this.onPrismaticResonance);
         EventBus.off('visual:shake', this.onVisualShake);
         EventBus.off('enemy:mana_devour', this.onManaDevour);
@@ -251,6 +256,18 @@ export class CombatView {
         // HP Bars (Complex objects)
         if (this.playerHPBar) this.playerHPBar.container.destroy();
         if (this.enemyHPBar) this.enemyHPBar.container.destroy();
+        if (this.bloodTimer) {
+            this.bloodTimer.remove(false);
+            this.bloodTimer = null;
+        }
+        if (this.movesPulse) {
+            this.movesPulse.stop();
+            this.movesPulse = null;
+        }
+        if (this.mistSprite) {
+            this.mistSprite.destroy();
+            this.mistSprite = null;
+        }
 
         this.skillButtons = {};
     }

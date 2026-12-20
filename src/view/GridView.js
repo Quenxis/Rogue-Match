@@ -43,16 +43,6 @@ export class GridView {
         // Better to create mask in createGridVisuals.
 
         this.bindEvents();
-
-        // GLOBAL DEBUG INPUT
-        this.scene.input.on('pointerdown', (pointer) => {
-            // console.log(`Global Click: WorldX=${pointer.worldX.toFixed(0)}, WorldY=${pointer.worldY.toFixed(0)}`);
-            // Check against grid bounds
-            const gridItemHeight = this.tileSize; // 60
-            // Row 0 Y approx 140.
-            // If user clicks 145, it is Row 0.
-            // If user clicks 205, it is Row 1.
-        });
     }
 
     bindEvents() {
@@ -68,7 +58,6 @@ export class GridView {
         EventBus.on(EVENTS.ITEM_SWAPPED, this.animateSwapBind);
         EventBus.on(EVENTS.ITEM_SWAP_REVERTED, this.animateSwapRevertBind);
         EventBus.on(EVENTS.MATCHES_FOUND, this.animateMatchesBind);
-        EventBus.on(EVENTS.GRID_GRAVITY, this.animateGravityBind);
         EventBus.on(EVENTS.GRID_GRAVITY, this.animateGravityBind);
         EventBus.on(EVENTS.GRID_REFILLED, this.animateRefillBind);
         EventBus.on(EVENTS.GRID_ITEM_UPDATED, this.handleItemUpdateBind);
@@ -92,6 +81,10 @@ export class GridView {
         if (this.refillTimer) {
             this.refillTimer.remove(false);
             this.refillTimer = null;
+        }
+        if (this.unlockTimer) {
+            this.unlockTimer.remove(false);
+            this.unlockTimer = null;
         }
     }
 

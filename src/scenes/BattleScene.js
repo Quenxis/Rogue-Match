@@ -115,7 +115,7 @@ export class BattleScene extends Phaser.Scene {
         EventBus.on(EVENTS.GAME_OVER, this.onDefeatBound);
 
         // Cleanup on shutdown
-        this.events.on('shutdown', this.shutdown, this);
+        this.events.once('shutdown', this.shutdown, this);
     }
 
     handleVictory(data) {
@@ -186,6 +186,10 @@ export class BattleScene extends Phaser.Scene {
             if (this.gridLogic && this.gridLogic.destroy) {
                 this.gridLogic.destroy();
                 this.gridLogic = null;
+            }
+            if (this.logView && this.logView.destroy) {
+                this.logView.destroy();
+                this.logView = null;
             }
             // TopBar usually cleans itself up via 'shutdown' event, but manual is safer?
             // TopBar listens to 'shutdown'.

@@ -41,7 +41,7 @@ export class MapScene extends Phaser.Scene {
         EventBus.on('potion:use_requested', this.onPotionUseBound);
 
         // Cleanup
-        this.events.on('shutdown', this.shutdown, this);
+        this.events.once('shutdown', this.shutdown, this);
 
         const tiers = runManager.map;
         const centerX = this.scale.width / 2;

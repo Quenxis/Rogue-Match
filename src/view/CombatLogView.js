@@ -138,14 +138,15 @@ export class CombatLogView {
         this.container.setVisible(shouldShow);
 
         // Scroll
-        this.scene.input.on('wheel', (pointer, gameObjects, deltaX, deltaY, deltaZ) => {
+        this.onWheel = (pointer, gameObjects, deltaX, deltaY, deltaZ) => {
             if (!this.container.visible) return; // Ignore if hidden
             if (!this.isExpanded) return;
             const bounds = this.bg.getBounds();
             if (bounds.contains(pointer.x, pointer.y)) {
                 this.scroll(deltaY * 0.5);
             }
-        });
+        };
+        this.scene.input.on('wheel', this.onWheel);
 
         // Init Layout
         if (!this.isExpanded) {
@@ -426,6 +427,10 @@ export class CombatLogView {
     destroy() {
         EventBus.off('log:entry', this.addEntryBind);
         EventBus.off('log:clear', this.clearBind);
+        EventBus.off('settings:toggle_combat_log', this.toggleVisibilityBind);
+        if (this.scene && this.scene.input && this.onWheel) {
+            this.scene.input.off('wheel', this.onWheel);
+        }
         if (this.container) this.container.destroy();
         if (this.maskShape) this.maskShape.destroy();
     }

@@ -61,7 +61,6 @@ export class TopBar {
 
         this.createSettingsOverlay();
         this.createGuideOverlay();
-        this.createGuideOverlay();
         this.createMasteryOverlay();
 
         // --- HP Display ---
@@ -112,11 +111,13 @@ export class TopBar {
         this.render = this.render.bind(this);
         this.refreshMasteryDeck = this.refreshMasteryDeck.bind(this); // Bind this too
 
+        this.onMasteryUpdated = () => {
+            if (this.masteryContainer && this.masteryContainer.visible) this.refreshMasteryDeck();
+        };
+
         EventBus.on('ui:refresh_topbar', this.render);
         EventBus.on('relic_added', this.render);
-        EventBus.on('mastery_updated', () => {
-            if (this.masteryContainer && this.masteryContainer.visible) this.refreshMasteryDeck();
-        });
+        EventBus.on('mastery_updated', this.onMasteryUpdated);
 
         // Cleanup on scene shutdown
         if (this.scene.events) {
@@ -127,6 +128,8 @@ export class TopBar {
 
     destroy() {
         EventBus.off('ui:refresh_topbar', this.render);
+        EventBus.off('relic_added', this.render);
+        EventBus.off('mastery_updated', this.onMasteryUpdated);
         if (this.relicTooltip) this.relicTooltip.destroy(); // Destroy manually as it's not in container
         if (this.container) this.container.destroy();
     }
