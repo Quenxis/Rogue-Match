@@ -187,4 +187,45 @@ describe('CombatManager - Logic & AI', () => {
         expect(cm.player.block).toBe(0);
     });
 
+    it('should cancel all timers, unsubscribe all events, and clear window.combat on destroy (B7)', () => {
+        runManager.startNewRun('warrior');
+        cm = new CombatManager(mockScene, { enemyId: 'slime' });
+        const makeTimer = () => ({ remove: vi.fn() });
+
+        const turnTimer = makeTimer();
+        const autoturnTimer = makeTimer();
+        const autoTurnRetryTimer = makeTimer();
+        const enemyTurnPollTimer = makeTimer();
+
+        cm.turnTimer = turnTimer;
+        cm.autoturnTimer = autoturnTimer;
+        cm.autoTurnRetryTimer = autoTurnRetryTimer;
+        cm.enemyTurnPollTimer = enemyTurnPollTimer;
+
+        const target = cm;
+        cm.destroy();
+        cm = null;
+
+        expect(target.isDestroyed).toBe(true);
+        expect(turnTimer.remove).toHaveBeenCalledWith(false);
+        expect(autoturnTimer.remove).toHaveBeenCalledWith(false);
+        expect(autoTurnRetryTimer.remove).toHaveBeenCalledWith(false);
+        expect(enemyTurnPollTimer.remove).toHaveBeenCalledWith(false);
+        expect(window.combat).toBeUndefined();
+        expect((EventBus.events[EVENTS.MATCHES_FOUND] || []).length).toBe(0);
+        expect((EventBus.events[EVENTS.GRID_REFILLED] || []).length).toBe(0);
+        expect((EventBus.events[EVENTS.ENTITY_DIED] || []).length).toBe(0);
+    });
+
+    it('should not clear window.combat if a newer CombatManager replaced it (B7)', () => {
+        runManager.startNewRun('warrior');
+        const first = new CombatManager(mockScene, { enemyId: 'slime' });
+        const second = new CombatManager(mockScene, { enemyId: 'rat' });
+        cm = second;
+
+        first.destroy();
+
+        expect(window.combat).toBe(second);
+    });
+
 });

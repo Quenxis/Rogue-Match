@@ -75,6 +75,7 @@ export class CombatManager {
         this.onEntityDied = this.handleEntityDied.bind(this);
 
         this.skillSystem = new SkillSystem(this);
+        this.isDestroyed = false;
         this.bindEvents();
     }
 
@@ -100,22 +101,6 @@ export class CombatManager {
         EventBus.on(EVENTS.GRID_REFILLED, this.onUIAnimComplete); // Reuse emitState binding
 
         window.combat = this;
-    }
-
-    destroy() {
-        EventBus.off(EVENTS.MATCHES_FOUND, this.onMatchesFound);
-        EventBus.off(EVENTS.ITEM_SWAPPED, this.onSwap);
-        EventBus.off(EVENTS.ITEM_SWAP_REVERTED, this.onSwapRevert);
-        EventBus.off(EVENTS.POTION_USE_REQUESTED, this.onPotionUse);
-        EventBus.off(EVENTS.UI_ANIMATION_COMPLETE, this.onUIAnimComplete);
-        EventBus.off(EVENTS.ENTITY_DIED, this.onEntityDied);
-
-        if (this.turnTimer) {
-            this.turnTimer.remove(false);
-            this.turnTimer = null;
-        }
-
-        // UI cleanup handled by View
     }
 
     /**
@@ -191,9 +176,14 @@ export class CombatManager {
 
         if (visualBusy || logicBusy) {
             // Retry in 500ms
-            if (retryCount < 20) {
-                // if (retryCount % 5 === 0) console.log(`[AutoRun] Busy (Vis:${visualBusy}), Retrying ${retryCount}...`);
-                this.scene.time.delayedCall(500, () => this.checkAutoEndTurn(retryCount + 1));
+            if (retryCount < 20 && this.scene && this.scene.time) {
+                if (this.autoTurnRetryTimer) {
+                    this.autoTurnRetryTimer.remove(false);
+                }
+                this.autoTurnRetryTimer = this.scene.time.delayedCall(500, () => {
+                    this.autoTurnRetryTimer = null;
+                    this.checkAutoEndTurn(retryCount + 1);
+                });
             }
             return;
         }
@@ -929,7 +919,15 @@ export class CombatManager {
             }
 
             // Ideally we wait for EVENT, but a polling fallback is robust against missed events
-            this.scene.time.delayedCall(100, () => this.waitForEnemyTurnComplete(retryCount + 1));
+            if (this.scene && this.scene.time) {
+                if (this.enemyTurnPollTimer) {
+                    this.enemyTurnPollTimer.remove(false);
+                }
+                this.enemyTurnPollTimer = this.scene.time.delayedCall(100, () => {
+                    this.enemyTurnPollTimer = null;
+                    this.waitForEnemyTurnComplete(retryCount + 1);
+                });
+            }
         }
     }
 
@@ -1118,6 +1116,9 @@ export class CombatManager {
     }
 
     destroy() {
+        this.isDestroyed = true;
+        this.turn = ENTITIES.ENDED;
+
         EventBus.off(EVENTS.MATCHES_FOUND, this.onMatchesFound);
         EventBus.off(EVENTS.ITEM_SWAPPED, this.onSwap);
         EventBus.off(EVENTS.ITEM_SWAP_REVERTED, this.onSwapRevert);
@@ -1126,9 +1127,30 @@ export class CombatManager {
         EventBus.off(EVENTS.ENTITY_DIED, this.onEntityDied);
         EventBus.off(EVENTS.GRID_REFILLED, this.onUIAnimComplete);
 
+        if (this.turnTimer) {
+            this.turnTimer.remove(false);
+            this.turnTimer = null;
+        }
+        if (this.autoturnTimer) {
+            this.autoturnTimer.remove(false);
+            this.autoturnTimer = null;
+        }
+        if (this.autoTurnRetryTimer) {
+            this.autoTurnRetryTimer.remove(false);
+            this.autoTurnRetryTimer = null;
+        }
+        if (this.enemyTurnPollTimer) {
+            this.enemyTurnPollTimer.remove(false);
+            this.enemyTurnPollTimer = null;
+        }
+
         // Also destroy subsystems if they have cleanup
         if (this.skillSystem && this.skillSystem.destroy) {
             this.skillSystem.destroy();
+        }
+
+        if (window.combat === this) {
+            delete window.combat;
         }
 
         // Clear references
