@@ -8,6 +8,9 @@ export class RestScene extends Phaser.Scene {
     }
 
     create() {
+        this.hasActed = false;
+        this.hasContinued = false;
+
         // UI: TopBar
         this.topBar = new TopBar(this);
         this.topBar.setTitle('Rest Site');
@@ -52,6 +55,7 @@ export class RestScene extends Phaser.Scene {
 
         bg.setInteractive({ useHandCursor: true })
             .on('pointerdown', () => {
+                bg.disableInteractive();
                 this.tweens.add({
                     targets: container, scale: 0.95, yoyo: true, duration: 100,
                     onComplete: callback
@@ -65,6 +69,9 @@ export class RestScene extends Phaser.Scene {
     }
 
     handleRest(amount) {
+        if (this.hasActed) return;
+        this.hasActed = true;
+
         // Heal
         runManager.applyEffect({ heal: amount });
         this.topBar.render(); // Update HP bar
@@ -86,6 +93,9 @@ export class RestScene extends Phaser.Scene {
     }
 
     handleContinue() {
+        if (this.hasContinued) return;
+        this.hasContinued = true;
+
         runManager.completeLevel();
         this.scene.start('MapScene');
     }
