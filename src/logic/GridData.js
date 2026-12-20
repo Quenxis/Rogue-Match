@@ -16,10 +16,18 @@ export class GridData {
         this.grid = []; // 2D Array: grid[row][col]
         this.matches = []; // array of matched groups
         this.isFastForward = false;
+        this.isDestroyed = false;
 
         // Expose to global scope for CombatManager logic
         window.grid = this;
         console.log('[GridData] Initialized and attached to window.grid');
+    }
+
+    destroy() {
+        this.isDestroyed = true;
+        if (window.grid === this) {
+            delete window.grid;
+        }
     }
 
     // --- MANIPULATION API FOR ENEMIES ---
@@ -273,6 +281,7 @@ export class GridData {
                 // Add Small Delay to match Swap Animation (300ms) so users don't click mid-animation
                 // or so GridView doesn't unlock too fast.
                 await new Promise(resolve => setTimeout(resolve, 300));
+                if (this.isDestroyed) return false;
 
                 return true;
             }
@@ -319,6 +328,7 @@ export class GridData {
 
         // WAIT for Match Animation (Destroy)
         await new Promise(resolve => setTimeout(resolve, this.isFastForward ? 1 : 300));
+        if (this.isDestroyed) return;
 
         // 2. Apply Gravity (Move items down)
         // 2. Apply Gravity (Move items down)
@@ -335,6 +345,7 @@ export class GridData {
         // So we wait for the LONGEST animation.
         // Let's stick to 1200-1300 to be safe for cascade check.
         await new Promise(resolve => setTimeout(resolve, this.isFastForward ? 1 : 1200));
+        if (this.isDestroyed) return;
 
         // 4. Check for Cascading Matches
         const newMatches = this.findMatches();
@@ -350,6 +361,7 @@ export class GridData {
             if (!this.hasPossibleMoves()) {
                 console.log('No moves possible! Reshuffling...');
                 await new Promise(resolve => setTimeout(resolve, 500)); // Delay for clarity
+                if (this.isDestroyed) return;
                 await this.reshuffle();
             }
         }
@@ -779,6 +791,8 @@ export class GridData {
         if (options && options.preModificationCallback) {
             await options.preModificationCallback(selected);
         }
+
+        if (this.isDestroyed) return [];
 
         // 4. Convert
         selected.forEach(({ r, c }) => {

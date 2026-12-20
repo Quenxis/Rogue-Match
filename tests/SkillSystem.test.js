@@ -91,4 +91,29 @@ describe('SkillSystem', () => {
     it('should safely reject unknown skills', () => {
         expect(system.execute('OMEGA_BLAST')).toBe(false);
     });
+
+    it('should mark isDestroyed and ignore OUTBREAK continuation after destroy() (B9)', async () => {
+        let capturedCb = null;
+        window.grid = {
+            transmuteRandomGems: (count, target, options) => {
+                capturedCb = options.preModificationCallback;
+                return Promise.resolve([{ r: 0, c: 0 }]);
+            }
+        };
+
+        try {
+            cm.player.mana = 10;
+            const executed = system.execute('OUTBREAK');
+            expect(executed).toBe(true);
+            expect(capturedCb).toBeTruthy();
+
+            system.destroy();
+            expect(system.isDestroyed).toBe(true);
+
+            // Should not throw when settling after destroy
+            await Promise.resolve();
+        } finally {
+            delete window.grid;
+        }
+    });
 });

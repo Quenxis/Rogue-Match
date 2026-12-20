@@ -10,6 +10,11 @@ import { EventBus } from '../../core/EventBus.js';
 export class SkillSystem {
     constructor(combatManager) {
         this.combatManager = combatManager;
+        this.isDestroyed = false;
+    }
+
+    destroy() {
+        this.isDestroyed = true;
     }
 
     /**
@@ -123,14 +128,23 @@ export class SkillSystem {
                     window.grid.transmuteRandomGems(data.transmuteCount, GEM_TYPES.POTION, {
                         preModificationCallback: async (targets) => {
                             await new Promise(resolve => {
+                                let settled = false;
+                                let timeoutId = null;
+                                const done = () => {
+                                    if (settled) return;
+                                    settled = true;
+                                    if (timeoutId !== null) clearTimeout(timeoutId);
+                                    resolve();
+                                };
                                 EventBus.emit(EVENTS.OUTBREAK_CAST, {
                                     targets,
-                                    onComplete: resolve
+                                    onComplete: done
                                 });
-                                setTimeout(resolve, 3000); // Safety
+                                timeoutId = setTimeout(done, 3000); // Safety
                             });
                         }
                     }).then(selected => {
+                        if (this.isDestroyed) return;
                         logManager.log(`Outbreak: Transmuted ${selected.length} gems to Potions.`, 'info');
                     });
                 }

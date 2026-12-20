@@ -766,15 +766,26 @@ export class CombatManager {
                         window.grid.transmuteRandomGems(count, ITEM_TYPES.MANA, {
                             preModificationCallback: async (targets) => {
                                 await new Promise(resolve => {
+                                    let settled = false;
+                                    let timeoutId = null;
+                                    const done = () => {
+                                        if (settled) return;
+                                        settled = true;
+                                        if (timeoutId !== null) clearTimeout(timeoutId);
+                                        resolve();
+                                    };
                                     EventBus.emit('enemy:prismatic_resonance', {
                                         targets,
-                                        onComplete: resolve
+                                        onComplete: done
                                     });
                                     // Safety fallback
-                                    setTimeout(resolve, 3000);
+                                    timeoutId = setTimeout(done, 3000);
                                 });
                             }
-                        }).then(c => logManager.log(`Prismatic Resonance: ${c.length} gems became MANA!`, 'warning'));
+                        }).then(c => {
+                            if (this.isDestroyed) return;
+                            logManager.log(`Prismatic Resonance: ${c.length} gems became MANA!`, 'warning');
+                        });
                     }
                 }
 
@@ -837,15 +848,27 @@ export class CombatManager {
                         // We must wait for animation "Pop Up" phase before clearing grid
                         (async () => {
                             await new Promise(resolve => {
+                                let settled = false;
+                                let timeoutId = null;
+                                const done = () => {
+                                    if (settled) return;
+                                    settled = true;
+                                    if (timeoutId !== null) clearTimeout(timeoutId);
+                                    resolve();
+                                };
                                 EventBus.emit('enemy:mana_devour', {
                                     targets: targets,
                                     manaCount: manaCount,
                                     config: this.enemy.manaDevourConfig || {},
-                                    onComplete: resolve
+                                    onComplete: done
                                 });
                                 // Safety fallback
-                                setTimeout(resolve, 3000);
+                                timeoutId = setTimeout(done, 3000);
                             });
+
+                            if (this.isDestroyed || !this.enemy || !window.grid || window.grid.isDestroyed) {
+                                return;
+                            }
 
                             // Delayed Removal (After Pop Up)
                             targets.forEach(wrapper => {

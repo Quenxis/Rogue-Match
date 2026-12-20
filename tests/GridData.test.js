@@ -1,5 +1,7 @@
 import { GridData } from '../src/logic/GridData.js';
 import { ITEM_TYPES } from '../src/logic/GridDetails.js';
+import { EventBus } from '../src/core/EventBus.js';
+import { EVENTS } from '../src/core/Constants.js';
 
 describe('GridData Advanced Logic', () => {
 
@@ -172,6 +174,34 @@ describe('GridData Advanced Logic', () => {
         expect(grid.hasPossibleMoves()).toBe(true);
         const anyLocked = grid.grid.some(row => row.some(item => item.isLocked));
         expect(anyLocked).toBe(false);
+    });
+
+    it('should abort pending match resolution timers after destroy() (B9)', async () => {
+        vi.useFakeTimers();
+        try {
+            const grid = new GridData(4, 4);
+            grid.initialize();
+            let gravityEmitted = false;
+            let refilledEmitted = false;
+            EventBus.on(EVENTS.GRID_GRAVITY, () => {
+                gravityEmitted = true;
+            });
+            EventBus.on(EVENTS.GRID_REFILLED, () => {
+                refilledEmitted = true;
+            });
+
+            const pending = grid.handleMatchResolution([{ r: 0, c: 0 }, { r: 0, c: 1 }, { r: 0, c: 2 }]);
+            grid.destroy();
+            await vi.advanceTimersByTimeAsync(2000);
+            await pending;
+
+            expect(grid.isDestroyed).toBe(true);
+            expect(window.grid).toBeUndefined();
+            expect(gravityEmitted).toBe(false);
+            expect(refilledEmitted).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
 });

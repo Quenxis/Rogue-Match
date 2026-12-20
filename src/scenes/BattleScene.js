@@ -183,6 +183,10 @@ export class BattleScene extends Phaser.Scene {
                 this.gridView.destroy();
                 this.gridView = null;
             }
+            if (this.gridLogic && this.gridLogic.destroy) {
+                this.gridLogic.destroy();
+                this.gridLogic = null;
+            }
             // TopBar usually cleans itself up via 'shutdown' event, but manual is safer?
             // TopBar listens to 'shutdown'.
         } catch (e) {

@@ -228,4 +228,33 @@ describe('CombatManager - Logic & AI', () => {
         expect(window.combat).toBe(second);
     });
 
+    it('should safely abort MANA_DEVOUR async continuation after destroy() (B9)', async () => {
+        vi.useFakeTimers();
+        try {
+            runManager.startNewRun('warrior');
+            window.grid = {
+                grid: [[{ type: 'MANA', isTrash: false }]],
+                applyGravity: vi.fn(),
+                refill: vi.fn(),
+                findMatches: vi.fn(() => []),
+                handleMatchResolution: vi.fn(),
+                isDestroyed: false
+            };
+
+            cm = new CombatManager(mockScene, { enemyId: 'crystal_burrower' });
+            cm.enemy.currentIntent = { type: 'DEBUFF', effect: 'MANA_DEVOUR', value: 0, text: 'Mana Devour' };
+
+            const applyGravitySpy = window.grid.applyGravity;
+            cm.executeEnemyIntent();
+            cm.destroy();
+            cm = null;
+
+            await vi.advanceTimersByTimeAsync(3500);
+
+            expect(applyGravitySpy).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
 });
