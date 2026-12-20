@@ -427,7 +427,7 @@ export class GridData {
         return hasMatch;
     }
 
-    async reshuffle(silent = false) {
+    async reshuffle(silent = false, depth = 0) {
         // console.log('Reshuffling Grid...');
         if (!silent) {
             EventBus.emit(EVENTS.SHOW_NOTIFICATION, { text: 'NO MOVES! SHUFFLING...', color: 0xff0000 });
@@ -494,13 +494,21 @@ export class GridData {
                 rows: this.rows,
                 cols: this.cols
             });
-        } else {
+        } else if (depth < 1) {
             console.warn('Reshuffle failed to find valid config. Deadlock Protocol Initiated.');
-            this.deadlockPurge();
+            this.deadlockPurge(depth);
+        } else {
+            console.warn('Reshuffle failed after purge. Rebuilding grid safely.');
+            for (let rebuildAttempt = 0; rebuildAttempt < 5; rebuildAttempt++) {
+                this.initialize();
+                if (this.findMatches().length === 0 && this.hasPossibleMoves()) {
+                    break;
+                }
+            }
         }
     }
 
-    deadlockPurge() {
+    deadlockPurge(depth = 0) {
         console.log('DEADLOCK PROTOCOL: Purging Grid...');
         EventBus.emit(EVENTS.SHOW_NOTIFICATION, { text: "GRID BLOCKED! PURGING...", color: 0xff0000 });
 
@@ -529,7 +537,7 @@ export class GridData {
 
         this.applyGravity(); // Ensure gaps are at top (standardize)
         this.refill();       // FILL EMPTY TILES (Crucial fix for Empty Grid deadlock)
-        this.reshuffle(true); // Silent Reshuffle to avoid "NO MOVES" notification during recovery
+        this.reshuffle(true, depth + 1); // Silent Reshuffle with bounded depth to prevent infinite recursion
     }
 
 

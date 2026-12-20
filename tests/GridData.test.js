@@ -129,4 +129,49 @@ describe('GridData Advanced Logic', () => {
         expect(grid.grid[0][1].type).toBe(ITEM_TYPES.SHIELD);
     });
 
+    it('should rebuild safely instead of overflowing stack on an unsolvable homogeneous grid (B6)', async () => {
+        const grid = new GridData(8, 8);
+        grid.initialize();
+
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                grid.grid[r][c].type = ITEM_TYPES.SWORD;
+                grid.grid[r][c].isLocked = false;
+                grid.grid[r][c].isTrash = false;
+            }
+        }
+
+        await grid.reshuffle();
+
+        expect(grid.findMatches().length).toBe(0);
+        expect(grid.hasPossibleMoves()).toBe(true);
+    });
+
+    it('should invoke deadlockPurge at most once when locks/trash prevent shuffling (B6)', async () => {
+        const grid = new GridData(8, 8);
+        grid.initialize();
+
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                grid.grid[r][c].type = ITEM_TYPES.SWORD;
+                grid.grid[r][c].isLocked = true;
+                grid.grid[r][c].isTrash = false;
+            }
+        }
+
+        let purgeCount = 0;
+        const origPurge = grid.deadlockPurge.bind(grid);
+        grid.deadlockPurge = (depth) => {
+            purgeCount++;
+            origPurge(depth);
+        };
+
+        await grid.reshuffle();
+
+        expect(purgeCount).toBe(1);
+        expect(grid.hasPossibleMoves()).toBe(true);
+        const anyLocked = grid.grid.some(row => row.some(item => item.isLocked));
+        expect(anyLocked).toBe(false);
+    });
+
 });
