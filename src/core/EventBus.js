@@ -9,12 +9,19 @@ class EventBusImpl {
         this.events = {};
     }
 
+    _assertValidEventName(eventName) {
+        if (!eventName || typeof eventName !== 'string') {
+            throw new Error(`[EventBus] Invalid event name: ${String(eventName)}`);
+        }
+    }
+
     /**
      * Subscribe to an event
      * @param {string} eventName 
      * @param {Function} callback 
      */
     on(eventName, callback) {
+        this._assertValidEventName(eventName);
         if (!this.events[eventName]) {
             this.events[eventName] = [];
         }
@@ -27,6 +34,7 @@ class EventBusImpl {
      * @param {Function} callback 
      */
     off(eventName, callback) {
+        this._assertValidEventName(eventName);
         if (!this.events[eventName]) return;
         this.events[eventName] = this.events[eventName].filter(cb => cb !== callback);
     }
@@ -37,6 +45,7 @@ class EventBusImpl {
      * @param {*} data 
      */
     emit(eventName, data) {
+        this._assertValidEventName(eventName);
         if (eventName === 'grid:item_updated') {
             const listeners = this.events[eventName] || [];
             // console.log(`[EventBus] Emitting 'grid:item_updated'. Listeners: ${listeners.length}`);

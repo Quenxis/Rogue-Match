@@ -21,7 +21,9 @@ export const EVENTS = {
     TURN_START: 'combat:turn_start',
     TURN_END: 'combat:turn_end',
     VICTORY: 'combat:victory',
+    VICTORY_GAME: 'game:victory',
     DEFEAT: 'game:defeat',
+    GAME_OVER: 'game:over',
     ENTITY_DIED: 'combat:entity_died',
 
     // Grid / Match-3
