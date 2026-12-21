@@ -4,7 +4,6 @@
 
 **Rogue-Match** combines turn-based Match-3 puzzle combat with roguelike map progression, active hero skills, passive Relics, and Match Mastery traits.
 
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Version](https://img.shields.io/badge/version-0.3.57-green.svg)
 ![Tech](https://img.shields.io/badge/tech-Phaser%203-orange.svg)
 
@@ -52,5 +51,7 @@ Then open `http://localhost:8765` in a browser.
 ```powershell
 npm.cmd test
 ```
+
+*(On macOS/Linux, run `npm test`.)*
 
 See `HANDOFF.md` and `docs/` for architecture, current state, technical debt, and design decisions.
