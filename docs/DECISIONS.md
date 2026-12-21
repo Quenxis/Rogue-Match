@@ -30,7 +30,7 @@ Per `AGENTS.md`, the human project owner is the final authority on game directio
 
 ### 2.3 `potion_strength` and `corrupted_flask` Text vs. Code (`OPEN`)
 - **`potion_strength`:** `ShopScene.js` (`line 77`) and `DebugTools.js` (`line 188`) describe `'+2 Str for Combat'`, whereas `CombatManager.js` (`line 378`) consumes all `STRENGTH` stacks on the first Sword match and `StatusEffectManager.js` (`line 114`) decays `STRENGTH` by `1` per turn end. Decide whether to rewrite the potion description/effect or introduce combat-persistent Strength.
-- **`corrupted_flask`:** `src/data/relics.js` (`line 149`) describes `Match 3: +3 ☣️ / Match 4: +5 ☣️ / Match 5: +8 ☣️`, whereas `CombatManager.js` (`lines 484`–`485`) awards `3` Toxin for Match 3 and `5` Toxin for all `size >= 4`. Decide whether Match 5 should grant `+8` Toxin or the text should match `+5`.
+- **`corrupted_flask`:** `src/data/relics.js` (`line 149`) describes `Match 3: +3 ☣️ / Match 4: +5 ☣️ / Match 5: +8 ☣️` and `reset ☣️ to 0`, whereas `CombatManager.js` (`lines 484`–`485`, `735`–`736`) awards `3` Toxin for Match 3, `5` Toxin for all `size >= 4`, and subtracts `12` (`stacks -= 12`, preserving overflow). Decide whether Match 5 should grant `+8` Toxin and reset vs. overflow, or update the text.
 
 ### 2.4 Target Platforms & Build Packaging (`OPEN`)
 - **Question:** Which platforms will be targeted for the Steam release (Windows only, or Windows/macOS/Linux; web demo?), and what packaging stack (e.g., Vite + Electron/Tauri) should replace the CDN Phaser setup (`index.html`)?
