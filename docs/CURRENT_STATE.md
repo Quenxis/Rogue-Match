@@ -6,7 +6,7 @@ Verified against the repository on `docs/handoff` (`624fe3e` base) as of `2026-1
 
 - **Version:** `0.3.57` (`package.json`, `src/core/Game.js`)
 - **Tech Stack:** Phaser `3.80.1` (CDN in `index.html`), vanilla ES6 modules (`src/`), CSS3 (`style.css`), Vitest `^5.1.2` (`tests/`)
-- **Playability:** End-to-end playable run loop in a browser across Act 1 and Act 2, plus built-in Guide (`?`), Mastery Deck viewer, and DOM debug console (`~` / `Shift+D`).
+- **Playability:** End-to-end playable run loop in a browser across Act 1 and Act 2, plus built-in Guide (`?`), Mastery Deck viewer, and DOM debug console (`` ` `` / `Shift+D`).
 
 ## Automated Test Status (`2026-12-21`)
 
@@ -39,7 +39,7 @@ All 9 scenes registered in `src/core/Game.js` are wired and navigable:
 
 ### Gameplay Systems & Content (`src/data/`, `src/logic/`, `src/combat/`)
 - **Match-3 Grid (`src/logic/GridData.js`):** 8x8 board, 6 gem types (`SWORD`, `SHIELD`, `POTION`, `MANA`, `COIN`, `BOW`), cascade gravity/refill, `LOCKED` and `TRASH` hazards, deadlock detection, bounded `reshuffle` / `deadlockPurge`, and `transmuteRandomGems`.
-- **Combat & Statuses (`src/combat/`):** Turn-based Player/Enemy loop, 11 distinct status constants in `STATUS_TYPES` (`BLEED`, `REGEN`, `THORNS`, `FOCUS`, `CRITICAL`, `WEAKNESS`, `INVULNERABLE`, `BARRICADE`, `VULNERABLE`, `STRENGTH`, `GREED_CURSE`, `TOXIN` — note `WEAKNESS` and `INVULNERABLE` are duplicated in the `STATUS_TYPES` object), forced AI intents after Buff, and Crystal Burrower 4-turn pattern loop (`Earthquake`, `Crystal Spores`, `Prismatic Resonance`, `Mana Devour`).
+- **Combat & Statuses (`src/combat/`):** Turn-based Player/Enemy loop, 12 distinct status constants in `STATUS_TYPES` (`BLEED`, `REGEN`, `THORNS`, `FOCUS`, `CRITICAL`, `WEAKNESS`, `INVULNERABLE`, `BARRICADE`, `VULNERABLE`, `STRENGTH`, `GREED_CURSE`, `TOXIN` — note `WEAKNESS` and `INVULNERABLE` are duplicated in the `STATUS_TYPES` object), forced AI intents after Buff, and Crystal Burrower 4-turn pattern loop (`Earthquake`, `Crystal Spores`, `Prismatic Resonance`, `Mana Devour`).
 - **Heroes (`src/data/heroes.js`):** 3 playable heroes (`warrior` 80 HP / `SHIELD_SLAM` / `enduring_guard`; `huntress` 70 HP / `AIMED_SHOT` / `quiver_of_plenty`; `plague_doctor` 65 HP / `EXTRACTION`, `OUTBREAK` / `corrupted_flask`).
 - **Skills (`src/core/Constants.js`, `src/combat/skills/SkillSystem.js`):** 6 implemented skills (`FIREBALL`, `HEAL`, `SHIELD_SLAM`, `AIMED_SHOT`, `EXTRACTION`, `OUTBREAK`).
 - **Relics (`src/data/relics.js`):** 15 defined Relics (3 hero-specific starting Relics, 12 general Relics).
@@ -57,7 +57,7 @@ All 9 scenes registered in `src/core/Game.js` are wired and navigable:
    - Act 2 enemies reuse Act 1 textures (`spider` -> `tex_rat`, `wolf` -> `tex_orc`, `ent` -> `tex_slime`, `corrupted_treant` -> `tex_dragon`).
    - Only 2 events exist in `src/data/events.json` (`shrine_01`, `mysterious_stranger`); `EventScene` renders a gray `[ IMAGE ]` rectangle instead of event art; `mysterious_stranger`'s combat option was temporarily pointed to `'slime'` (`5fc50a0`).
    - 4th hero slot (`locked_1`) is a `'Coming Soon'` placeholder (`HeroSelectScene.js`).
-   - `BootScene.js` does not load `'ability_1'` (`assets/abilities/fireball.png` exists on disk, but `FIREBALL` is not assigned to any hero and is unused).
+   - `BootScene.js` does not load `'ability_1'` (`assets/abilities/fireball.png` exists on disk, and neither `FIREBALL` nor `HEAL` is assigned to any hero in `src/data/heroes.js`).
    - `assets/icons/anvil.png` exists on disk and is unused in `src/`.
    - `src/logic/runes/` is an empty directory.
 3. **Unused / Partially Wired Mechanics:**
@@ -71,7 +71,7 @@ All 9 scenes registered in `src/core/Game.js` are wired and navigable:
    - `CombatManager.resolveMatchGroup()` stacks `MATCH_3`, `MATCH_4`, and `MATCH_5` triggers cumulatively on a single Match-5.
    - `sword_rare_parry` has `trigger: TRIGGERS.MATCH_4` while its description states `Match-3`.
    - `potion_strength` says `+2 Str for Combat` (`ShopScene.js`, `DebugTools.js`) but `CombatManager` consumes all `STRENGTH` stacks on the first Sword match (and `StatusEffectManager` decays `STRENGTH` by 1 per turn).
-   - `corrupted_flask` description states `Match 5: +8 ☣️`, whereas `CombatManager.js` grants `5` for `size >= 4`.
+   - `corrupted_flask` description states `Match 5: +8 ☣️` and `reset ☣️ to 0`, whereas `CombatManager.js` grants `5` for `size >= 4` (`lines 484`–`485`) and subtracts `12` (`stacks -= 12`, preserving overflow, `lines 735`–`736`).
 5. **Open Stability Follow-Ups:**
    - Four QA follow-ups remain open (see `docs/TECHNICAL_DEBT.md` for details).
 
