@@ -2,7 +2,7 @@
 
 Verified against `docs/handoff` (`624fe3e` base) and `git log` on `2026-12-21`.
 
-> **Note on prior audit IDs:** The 13 bug-fix commits on `fix/phase2b-stability` and their regression tests reference audit IDs `B2`–`B14` and `B19`. The original audit document from the prior conversation is **not** stored in the repository, so the original descriptions for `B1`, `B15`–`B18`, `B20`, `B21`, and the original medium/low item numbering cannot be verified from repository files and are marked `UNVERIFIED` below. All currently open issues listed in Sections 2–4 were verified directly from `src/` and `tests/`.
+> **Note on prior audit IDs:** The 13 bug-fix commits across `fix/phase2-stability` (`1c832d7`–`ddcd847`) and `fix/phase2b-stability` (`7646a11`–`624fe3e`), along with their regression tests, reference audit IDs `B2`–`B14` and `B19`. The original audit document from the prior conversation is **not** stored in the repository, so the original descriptions for `B1`, `B15`–`B18`, `B20`, `B21`, and the original medium/low item numbering cannot be verified from repository files and are marked `UNVERIFIED` below. All currently open issues listed in Sections 2–4 were verified directly from `src/` and `tests/`.
 
 ---
 
@@ -60,7 +60,7 @@ See `docs/DECISIONS.md` for full context on each item.
 - **Progression identity (`NEEDS DESIGN DECISION`):** Gem Mastery (`MasteryManager`) vs. runes (`src/logic/runes/` empty directory) vs. skill-deck drafting.
 - **Bow / Huntress build support (`NEEDS DESIGN DECISION`):** `BOW` gems spawn for all heroes (`GridData.js`), `MasteryManager.js` has 0 Bow traits (`CombatManager.js` line `609` TODO), and `TopBar.js` Guide (`line 466`) documents unimplemented Match-4/5 Vulnerable bonuses on Bow.
 - **`potion_strength` text vs. code (`NEEDS DESIGN DECISION`):** `ShopScene.js` (`line 77`) and `DebugTools.js` (`line 188`) describe `+2 Str for Combat`, but `CombatManager.js` (`line 378`) consumes all `STRENGTH` stacks on the first Sword match and `StatusEffectManager.js` (`line 114`) decays `STRENGTH` by 1 per turn.
-- **`corrupted_flask` text vs. code (`NEEDS DESIGN DECISION`):** `src/data/relics.js` (`line 149`) states `Match 5: +8 ☣️`, while `CombatManager.js` (`lines 484`–`485`) awards `5` Toxin for `size >= 4`.
+- **`corrupted_flask` text vs. code (`NEEDS DESIGN DECISION`):** `src/data/relics.js` (`line 149`) states `Match 5: +8 ☣️` and `reset ☣️ to 0`, while `CombatManager.js` (`lines 484`–`485`, `735`–`736`) awards `5` Toxin for `size >= 4` and subtracts `12` (`stacks -= 12`, preserving overflow).
 - **Stacking Match-3/4/5 triggers (`NEEDS DESIGN DECISION`):** `CombatManager.resolveMatchGroup()` executes `PASSIVE`, `MATCH_3`, `MATCH_4`, and `MATCH_5` cumulatively on a Match-5.
 - **Power curve & Act 2 scaling (`NEEDS DESIGN DECISION`):** No per-tier enemy scaling exists; Act 2 regular enemies deal lower damage than Act 1 `orc` / `skeleton`; Mana and extra moves (`currentMoves`) are uncapped.
 - **Map Treasure reachability (`NEEDS DESIGN DECISION`):** `tests/RunManager.test.js:104` (`should ensure every Start Node can reach at least one Treasure`) is `it.skip` pending a map-balance decision.
@@ -74,7 +74,8 @@ See `docs/DECISIONS.md` for full context on each item.
 - **Unhandled `EVENTS.VICTORY_GAME` & hardcoded act length (`OPEN`):** `RunManager.handleActCompletion()` emits `EVENTS.VICTORY_GAME` (`src/core/RunManager.js:765`), which has no subscriber; victory UI relies on `MapScene.create()` checking `runManager.currentTier >= tiers.length` (`src/scenes/MapScene.js:63`). Meanwhile, `ACTS[0].length` (`10`) in `src/data/acts.js` is ignored by `RunManager.generateMap()` (`tierCount = 12`).
 - **Map-context potions incomplete (`OPEN`):** `MapScene.handlePotionUse()` (`src/scenes/MapScene.js:295`–`307`) only handles `potion_heal` (hardcoding `20` instead of `POTION_DATA.HEAL.value`) and ignores `potion_mana` / `potion_strength`.
 - **Scene interaction & lifecycle gaps (`OPEN`):**
-  - `ShopScene` (`src/scenes/ShopScene.js`) lacks double-click guards on `Leave Shop` and `buyItem`, and has no `shutdown` cleanup.
+  - `ShopScene` (`src/scenes/ShopScene.js`) lacks double-click guards on `Leave Shop` and `buyItem`, has no `shutdown` cleanup, and creates an orphaned unparented `circle` on the scene at `line 116` before creating the container-attached `circle` at `line 118` (also `line 92` comment says `Y = 600` while `line 95` renders at `550`).
+  - `CombatAnimations.animateOutbreak()` (`src/view/CombatAnimations.js:600`) reads `data.onComplete` without null-checking `data` first in the missing-grid branch.
   - `TreasureScene` (`src/scenes/TreasureScene.js:76`–`80`) creates two overlapping icon text objects in `showReward()` (the first at scale `0` is never animated or destroyed).
   - `EventScene` (`src/scenes/EventScene.js:162`, `179`) schedules `1000ms` `delayedCall` callbacks without checking if the scene is still active.
 - **Dead `MasteryManager.getTraitsForGem()` & `sword_rare_parry` mismatch (`OPEN`):** `MasteryManager.getTraitsForGem()` (`src/logic/MasteryManager.js:385`–`413`) calls CommonJS `require('../core/RunManager.js')` in an ES module and returns `[]`. Trait `sword_rare_parry` (`lines 82`–`92`) uses `TRIGGERS.MATCH_4` while its description says `Match-3`.
@@ -86,10 +87,10 @@ See `docs/DECISIONS.md` for full context on each item.
 ### Low Priority (`OPEN`)
 - **Duplicate keys and dead declarations (`OPEN`):**
   - `STATUS_TYPES` in `src/core/Constants.js:184`–`192` declares `WEAKNESS` twice and `INVULNERABLE` twice; `StatusEffectManager.js:17, 22` declares `CONFIG[STATUS_TYPES.INVULNERABLE]` twice (`max: 1` is overwritten by `max: 99`).
-  - `CombatManager.js` has duplicate `this.player.gold = savedPlayer.gold;` (`lines 38`–`39`), duplicate `this.onEntityDied` binding (`lines 73`–`75`), and `return; return;` (`lines 1132`–`1133`).
+  - `CombatManager.js` has duplicate `this.player.gold = savedPlayer.gold;` (`lines 38`–`39`), duplicate `this.onEntityDied` binding (`lines 73`–`75`), redundant nested `if (size >= 5)` inside `if (size >= 5)` (`lines 410, 421`), and `return; return;` (`lines 1132`–`1133`).
   - `RelicSystem.js:60`–`63` defines `get currentMoves` / `set currentMoves` twice.
   - `Constants.js:196`–`206` defines unused `MATCH_MASTERY`.
   - `Enemy.js:19`–`62` retains unused fallback `generateIntent()` / `executeIntent()`.
-- **Debug tooling leaks & broken cheat (`OPEN`):** `DebugView` (`src/view/DebugView.js:80`–`84`, `133`–`138`) overwrites `window.onmousemove` / `window.onmouseup` and never unsubscribes `EventBus` listeners; `window.cheats.unlockMap()` (`src/core/DebugTools.js:122`) references non-existent `map.mapManager`.
+- **Debug tooling leaks & broken cheat (`OPEN`):** `DebugView` (`src/view/DebugView.js:80`–`85`, `133`–`138`) overwrites `window.onmousemove` / `window.onmouseup` and never unsubscribes `EventBus` listeners; `window.cheats.unlockMap()` (`src/core/DebugTools.js:122`) references non-existent `map.mapManager`.
 - **Legacy `tests/TestRunner.html` (`OPEN`):** Imports only 3 test files and mocks `window.EventBus` instead of the ES module `EventBus` (replaced by Vitest in `255b6e7` / `e2ffb73`).
 - **Unused assets on disk (`OPEN`):** `assets/icons/anvil.png` and `assets/abilities/fireball.png` are not loaded in `BootScene.js`.
