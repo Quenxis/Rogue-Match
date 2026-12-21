@@ -7,7 +7,7 @@ All development follows `AGENTS.md`:
 1. **Inspect relevant files** and understand existing behavior before proposing changes.
 2. **Explain current behavior** and **propose a plan**, identifying risks and affected systems.
 3. **Wait for owner approval** before implementing non-trivial changes, changing architecture, or making design decisions.
-4. **Implement only the approved scope**, keeping commits focused — during stabilization on `fix/phase2b-stability`, the team used **one commit per bug with a regression test**.
+4. **Implement only the approved scope**, keeping commits focused — during stabilization across `fix/phase2-stability` and `fix/phase2b-stability`, the team used **one commit per bug with a regression test**.
 5. **Run tests and verify** (`npm.cmd test`, plus browser verification for UI/gameplay changes).
 6. **Independent review** via `code-reviewer` (`git diff` review; the implementer never reviews their own diff).
 7. **Update documentation** and summarize changed files and remaining risks.
@@ -29,7 +29,7 @@ Verified via `git show-ref` and `git log` on `2026-12-21`:
 | `stable` | `cffebdd` | Older baseline (`0.3.34-hotfix`). |
 | `main` (`origin/main`) | `41216b4` | Latest pre-audit gameplay release (`0.3.57`). |
 | `setup/agents` | `624fe3e` | Branched from `main` to add `AGENTS.md` + `.agents/agents/*` (`b1e77cf`); fast-forwarded/aligned with `fix/phase2b-stability`. |
-| `fix/phase2b-stability` | `624fe3e` | Vitest setup + 13 isolated bug-fix commits (`1c832d7`–`624fe3e`), not yet merged into `main`. |
+| `fix/phase2b-stability` | `624fe3e` | Branched from `ddcd847` (`fix/phase2-stability` head); Vitest setup + 6 fixes from `fix/phase2-stability` (`1c832d7`–`ddcd847`) plus 7 fixes (`7646a11`–`624fe3e`), not yet merged into `main`. |
 | `docs/handoff` | `624fe3e` + doc commits | Handoff documentation branch created from `624fe3e`. |
 
 ### Key Commits Beyond `main` (`41216b4..624fe3e`)
@@ -38,17 +38,17 @@ Verified via `git show-ref` and `git log` on `2026-12-21`:
 - `e2ffb73` — `test: update outdated tests and convert standalone scripts to vitest`
 - `1c832d7` — `fix(events): define GAME_OVER and VICTORY_GAME and reject invalid event keys` (B2)
 - `715ee35` — `fix(combat): abort endTurn when combat ends during overdose or turn-end hooks` (B3)
-- `7646a11` — `fix(reward): show Elite/Boss relic choices in addition to Mastery draft` (B4)
 - `bf7058e` — `fix(combat): apply damage and player death before damage event and thorns` (B5)
 - `6f267a0` — `fix(grid): prevent infinite recursion between reshuffle and deadlockPurge` (B6)
-- `4e134af` — `fix(combat): merge duplicate CombatManager.destroy and cancel all timers` (B7)
-- `5788abe` — `fix(view): fix EventBus/input leaks, double GRID_GRAVITY and double Guide` (B8)
-- `88697ab` — `fix(async): guard setTimeout and async continuations with isDestroyed` (B9)
-- `da763eb` — `fix(anim): prevent Midas Touch deadlock and duplicate onComplete calls` (B10)
 - `854dfb9` — `fix(relics): rewire spiked_shield to ENTITY_DAMAGED with pre-mitigation block flag` (B11)
+- `ddcd847` — `fix(combat): prioritize BARRICADE over enduring_guard on turn start` (B19)
+- `7646a11` — `fix(reward): show Elite/Boss relic choices in addition to Mastery draft` (B4)
+- `4e134af` — `fix(combat): merge duplicate CombatManager.destroy and cancel all timers` (B7)
+- `88697ab` — `fix(async): guard setTimeout and async continuations with isDestroyed` (B9)
+- `5788abe` — `fix(view): fix EventBus/input leaks, double GRID_GRAVITY and double Guide` (B8)
+- `da763eb` — `fix(anim): prevent Midas Touch deadlock and duplicate onComplete calls` (B10)
 - `5fc50a0` — `fix(run): wire Act 2 enemy pool, resolve thief event id and EventScene 0 HP` (B12, B13)
 - `624fe3e` — `fix(rest): guard RestScene buttons against double-click multi-heal` (B14)
-- `ddcd847` — `fix(combat): prioritize BARRICADE over enduring_guard on turn start` (B19)
 
 ---
 
