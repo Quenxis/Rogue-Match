@@ -6,7 +6,7 @@
 
 ## Current State
 
-- **Playable prototype (`v0.3.57` on `main`, stabilized across `fix/phase2-stability` -> `fix/phase2b-stability`, handoff docs on `setup/agents` / `docs/handoff`)**: Full core loop runs in a browser — Hero Select (3 playable heroes + 1 locked placeholder) -> 12-tier Map -> Combat / Elite / Boss / Event / Shop / Treasure / Rest -> Act 1 -> Act 2 -> Victory screen.
+- **Playable prototype (`v0.3.57` on `main`, stabilized and documented on `dev`)**: Full core loop runs in a browser — Hero Select (3 playable heroes + 1 locked placeholder) -> 12-tier Map -> Combat / Elite / Boss / Event / Shop / Treasure / Rest -> Act 1 -> Act 2 -> Victory screen.
 - **Logic & rendering**: Partially decoupled (`src/logic/` and `src/combat/` run headless in Node under Vitest), though `CombatManager`, `GridData`, and `SkillSystem` still rely on `window.grid` / `window.combat`, `RunManager` singleton, and `scene.time.delayedCall`.
 - **Stability**: 13 bug-fix commits across `fix/phase2-stability` (`1c832d7`–`ddcd847`) and `fix/phase2b-stability` (`7646a11`–`624fe3e`) resolved major crashes, listener/timer leaks, turn-end softlocks, and Act 2 enemy wiring. Several QA follow-ups and medium/low debt items remain `OPEN`.
 - **Content & polish gaps**: No sound effects (only `assets/audio/bgm_main.mp3`), placeholder sprites on Act 2 enemies, 2 events in `src/data/events.json`, incomplete Bow/Huntress Mastery support, no run save/resume persistence, and no bundler/Steam packaging (Desktop wrapper / Electron / Steamworks not set up).
@@ -69,7 +69,7 @@ Historical reference snapshots (captured prior to the stability fixes):
 
 1. **Read `AGENTS.md` and `docs/DECISIONS.md`** — align on project ownership rules (never commit/push or make major design changes without owner approval) and open design questions.
 2. **Run `npm.cmd test` and boot the game locally** via `python -m http.server 8765`, then play through Act 1 in a browser using `docs/TESTING_STRATEGY.md` as a smoke checklist.
-3. **Consolidate branches with owner approval** — `main` (`41216b4`) does not yet include the agent setup, Vitest, 13 stability fixes (`fix/phase2b-stability` at `624fe3e`), or handoff docs (`setup/agents` / `docs/handoff` at HEAD). Review `git log main..HEAD` and confirm branch consolidation/merge strategy with the owner.
+3. **Review `dev` vs `main`** — `main` (`41216b4`, `0.3.57` baseline) does not yet include the agent setup, Vitest, 13 stability fixes (`1c832d7`–`624fe3e`), or handoff docs, all of which are consolidated on `dev`. Review `git log main..dev` and keep working on isolated branches off `dev` (or merge `dev` into `main` when owner approves).
 4. **Resolve the 4 open QA follow-ups** listed in `docs/TECHNICAL_DEBT.md` (`regeneration_stone` destroy/dead guard, `RewardScene` RELIC->MASTERY click guard, `animatePrismaticResonance` missing `data.onComplete` fallback, `animateOutbreak` empty-targets guard).
 5. **Get owner sign-off on core direction** (`docs/DECISIONS.md` §2 and §3: Gem Mastery vs runes vs skill-deck, Bow/Huntress support, `potion_strength` / `corrupted_flask` spec, target platforms, save scope, scaling/trigger balance) before starting new feature or balance work.
 
