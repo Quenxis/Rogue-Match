@@ -28,9 +28,9 @@ Verified via `git show-ref` and `git log` on `2026-12-21`:
 | :--- | :--- | :--- |
 | `stable` | `cffebdd` | Older baseline (`0.3.34-hotfix`). |
 | `main` (`origin/main`) | `41216b4` | Latest pre-audit gameplay release (`0.3.57`). |
-| `setup/agents` | `624fe3e` | Branched from `main` to add `AGENTS.md` + `.agents/agents/*` (`b1e77cf`); fast-forwarded/aligned with `fix/phase2b-stability`. |
 | `fix/phase2b-stability` | `624fe3e` | Branched from `ddcd847` (`fix/phase2-stability` head); Vitest setup + 6 fixes from `fix/phase2-stability` (`1c832d7`–`ddcd847`) plus 7 fixes (`7646a11`–`624fe3e`), not yet merged into `main`. |
-| `docs/handoff` | `624fe3e` + doc commits | Handoff documentation branch created from `624fe3e`. |
+| `docs/handoff` | `6527ecf` | Handoff documentation branch created from `624fe3e`; merged fast-forward into `setup/agents` at `6527ecf` (prior to final doc sync). |
+| `setup/agents` | `6527ecf`+ | Currently checked out branch: contains `AGENTS.md` + `.agents/agents/*`, Vitest + 13 stability fixes, `docs/AUDIT_PHASE1.md`, `docs/DESIGN_ANALYSIS_ROUND1.md`, and handoff documentation. |
 
 ### Key Commits Beyond `main` (`41216b4..624fe3e`)
 - `b1e77cf` — `Add Antigravity agent team and project instructions`
@@ -49,6 +49,8 @@ Verified via `git show-ref` and `git log` on `2026-12-21`:
 - `da763eb` — `fix(anim): prevent Midas Touch deadlock and duplicate onComplete calls` (B10)
 - `5fc50a0` — `fix(run): wire Act 2 enemy pool, resolve thief event id and EventScene 0 HP` (B12, B13)
 - `624fe3e` — `fix(rest): guard RestScene buttons against double-click multi-heal` (B14)
+- `48c50d0`..`b4db2cb` — Handoff documentation commits (`HANDOFF.md`, `README.md`, `docs/*.md`)
+- `6527ecf` — `docs: add original audit and design analysis` (`docs/AUDIT_PHASE1.md`, `docs/DESIGN_ANALYSIS_ROUND1.md`)
 
 ---
 
