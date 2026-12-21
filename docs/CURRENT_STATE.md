@@ -44,7 +44,7 @@ All 9 scenes registered in `src/core/Game.js` are wired and navigable:
 - **Skills (`src/core/Constants.js`, `src/combat/skills/SkillSystem.js`):** 6 implemented skills (`FIREBALL`, `HEAL`, `SHIELD_SLAM`, `AIMED_SHOT`, `EXTRACTION`, `OUTBREAK`).
 - **Relics (`src/data/relics.js`):** 15 defined Relics (3 hero-specific starting Relics, 12 general Relics).
 - **Match Masteries (`src/logic/MasteryManager.js`):** 25 registered traits (`8` Sword, `5` Shield, `4` Potion, `3` Mana, `5` Coin, `0` Bow).
-- **Acts & Enemies (`src/data/acts.js`, `src/data/enemies.js`):** 2 acts (`act_1_dungeon`, `act_2_forest`) and 10 enemies (4 Act 1 regular, 1 Act 1 elite `dragon`, 1 Act 1 boss `crystal_burrower`, 3 Act 2 regular `spider`/`wolf`/`ent`, 1 Act 2 boss `corrupted_treant`).
+- **Acts & Enemies (`src/data/acts.js`, `src/data/enemies.js`):** 2 acts (`act_1_dungeon`, `act_2_forest`) and 10 enemies (4 Act 1 regular, 1 Act 1 elite `dragon`, 1 Act 1 boss `crystal_burrower`, 3 Act 2 regular `spider`/`wolf`/`ent` with `ent` also reused in `ACTS[1].elites`, 1 Act 2 boss `corrupted_treant`).
 - **Audio & Settings:** Single BGM track (`assets/audio/bgm_main.mp3`) with `localStorage` persistence for `volume`, `muted`, `autoEndTurn`, `showCombatLog` (`SettingsManager.js`), and log window position/size (`CombatLogView.js`).
 
 ## What Is Incomplete or Broken
@@ -82,5 +82,5 @@ All 9 scenes registered in `src/core/Game.js` are wired and navigable:
 - **Save / Run Persistence:** Only `SettingsManager` and `CombatLogView` layout use `localStorage`. Closing/refreshing the browser loses the entire active run; there is no mid-run save/resume or meta-progression persistence.
 - **Audio:** Zero SFX (`audioManager.playSFX()` has no callers and no files exist in `assets/audio/` beyond `bgm_main.mp3`).
 - **UI/UX Polish & Menus:** No Main Menu / Title screen, Pause menu, Run Summary / Credits / Defeat screen (defeat jumps straight to `HeroSelectScene`), Settings button outside scenes with `TopBar`, resolution/fullscreen controls, or localization support.
-- **Production Hardening:** `DebugView` (`~` / `Shift+D`) and `window.cheats` are always initialized in `Game.js`; `window.grid` and `window.combat` are exposed globally.
+- **Production Hardening:** `DebugView` (`` ` `` / `Shift+D`) and `window.cheats` are always initialized in `Game.js`; `window.grid` and `window.combat` are exposed globally.
 - **Content & Balance Pass:** Complete Act 2 art, expanded enemy/event/relic/skill pools, Bow/Huntress build completion, and full difficulty/economy balancing.
