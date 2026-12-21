@@ -26,13 +26,10 @@ Verified via `git show-ref` and `git log` on `2026-12-21`:
 
 | Branch / Tag | Head Commit | Purpose & Status |
 | :--- | :--- | :--- |
-| `stable` | `cffebdd` | Older baseline (`0.3.34-hotfix`). |
-| `main` (`origin/main`) | `41216b4` | Latest pre-audit gameplay release (`0.3.57`). |
-| `fix/phase2b-stability` | `624fe3e` | Branched from `ddcd847` (`fix/phase2-stability` head); Vitest setup + 6 fixes from `fix/phase2-stability` (`1c832d7`–`ddcd847`) plus 7 fixes (`7646a11`–`624fe3e`), not yet merged into `main`. |
-| `docs/handoff` | `6527ecf` | Handoff documentation branch created from `624fe3e`; merged fast-forward into `setup/agents` at `6527ecf` (prior to final doc sync). |
-| `setup/agents` | `6527ecf`+ | Currently checked out branch: contains `AGENTS.md` + `.agents/agents/*`, Vitest + 13 stability fixes, `docs/AUDIT_PHASE1.md`, `docs/DESIGN_ANALYSIS_ROUND1.md`, and handoff documentation. |
+| `main` (`origin/main`) | `41216b4` | Latest pre-audit gameplay release (`0.3.57`, also contains historical `stable` `cffebdd`). |
+| `dev` | `HEAD` | Active consolidated development branch: contains `AGENTS.md` + `.agents/agents/*`, Vitest + 13 stability fixes (`1c832d7`–`624fe3e`), `docs/AUDIT_PHASE1.md`, `docs/DESIGN_ANALYSIS_ROUND1.md`, and handoff documentation (consolidated from `fix/phase2b-stability`, `docs/handoff`, and `setup/agents`). |
 
-### Key Commits Beyond `main` (`41216b4..624fe3e`)
+### Key Commits Beyond `main` (`41216b4..HEAD`)
 - `b1e77cf` — `Add Antigravity agent team and project instructions`
 - `255b6e7` — `chore: add vitest test runner`
 - `e2ffb73` — `test: update outdated tests and convert standalone scripts to vitest`
