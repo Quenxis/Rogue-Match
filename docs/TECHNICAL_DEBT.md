@@ -1,6 +1,6 @@
 # Rogue-Match — Technical Debt & Audit Status
 
-Verified against `setup/agents` / `docs/handoff` (`6527ecf` base), `docs/AUDIT_PHASE1.md`, `git log`, and current source files on `2026-12-21`.
+Verified against `dev` (`6527ecf`+ docs base, `624fe3e` code base), `docs/AUDIT_PHASE1.md`, `git log`, and current source files on `2026-12-21`.
 
 > **Historical baseline:** The original pre-fix audit report is archived in `docs/AUDIT_PHASE1.md`. Statuses below reflect the **current** state of each finding after the 13 stabilization fixes (`1c832d7`–`624fe3e`).
 
