@@ -1,6 +1,6 @@
 # Rogue-Match — Current State
 
-Verified against the repository on `docs/handoff` (`624fe3e` base) as of `2026-12-21`.
+Verified against the repository on `dev` (`624fe3e` code base) as of `2026-12-21`.
 
 ## Summary Snapshot
 
