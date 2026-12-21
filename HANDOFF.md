@@ -6,9 +6,9 @@
 
 ## Current State
 
-- **Playable prototype (`v0.3.57` on `main`, stabilized on `fix/phase2b-stability` / `docs/handoff`)**: Full core loop runs in a browser — Hero Select (3 playable heroes + 1 locked placeholder) -> 12-tier Map -> Combat / Elite / Boss / Event / Shop / Treasure / Rest -> Act 1 -> Act 2 -> Victory screen.
+- **Playable prototype (`v0.3.57` on `main`, stabilized across `fix/phase2-stability` -> `fix/phase2b-stability` / `docs/handoff`)**: Full core loop runs in a browser — Hero Select (3 playable heroes + 1 locked placeholder) -> 12-tier Map -> Combat / Elite / Boss / Event / Shop / Treasure / Rest -> Act 1 -> Act 2 -> Victory screen.
 - **Logic & rendering**: Partially decoupled (`src/logic/` and `src/combat/` run headless in Node under Vitest), though `CombatManager`, `GridData`, and `SkillSystem` still rely on `window.grid` / `window.combat`, `RunManager` singleton, and `scene.time.delayedCall`.
-- **Stability**: 13 bug-fix commits on `fix/phase2b-stability` resolved major crashes, listener/timer leaks, turn-end softlocks, and Act 2 enemy wiring. Several QA follow-ups and medium/low debt items remain `OPEN`.
+- **Stability**: 13 bug-fix commits across `fix/phase2-stability` (`1c832d7`–`ddcd847`) and `fix/phase2b-stability` (`7646a11`–`624fe3e`) resolved major crashes, listener/timer leaks, turn-end softlocks, and Act 2 enemy wiring. Several QA follow-ups and medium/low debt items remain `OPEN`.
 - **Content & polish gaps**: No sound effects (only `assets/audio/bgm_main.mp3`), placeholder sprites on Act 2 enemies, 2 events in `src/data/events.json`, incomplete Bow/Huntress Mastery support, no run save/resume persistence, and no bundler/Steam packaging (Desktop wrapper / Electron / Steamworks not set up).
 - **Automated tests**: `npm.cmd test` runs Vitest (`13` test files, `64 passed | 1 skipped (65)` as of `2026-12-21`).
 
