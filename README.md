@@ -28,7 +28,7 @@ Navigate a 12-tier branching map across two acts (`The Dark Dungeon` and `The Cu
 - **Progression Loop:** Procedural 12-tier map per act with Battle, Elite, Boss, Event, Shop, Treasure, and Rest nodes.
 - **Relics & Match Masteries:** 15 Relics and 25 Match Mastery traits modifying gem match behavior.
 - **Audio & Settings:** Background music (`bgm_main.mp3`) with volume slider, auto-end-turn toggle, and combat log toggle persisted in `localStorage`. Sound effects are not yet implemented.
-- **In-Game Guide & Debug Tools:** Built-in Guide overlay (`?`), Mastery Deck viewer, and a DOM debug console (`~` / `Shift+D`).
+- **In-Game Guide & Debug Tools:** Built-in Guide overlay (`?`), Mastery Deck viewer, and a DOM debug console (`` ` `` / `Shift+D`).
 
 ## Technology Stack
 
