@@ -51,25 +51,25 @@ Verified via `git show-ref` and `git log` on `2026-12-21`:
 
 ---
 
-## 3. Agent Team Roles & How to Recreate Them
+## 3. Agent Team Roles & Multi-Tool Setup
 
-The repository defines four specialized read-only subagents in `.agents/agents/`, coordinated by a **Project Lead** (main agent):
+The repository defines specialized read-only subagents in `.agents/agents/` (for Antigravity) and `.codex/agents/` + `.codex/config.toml` (for OpenAI Codex), coordinated by a **Project Lead** (main agent):
 
-| Role | File | Responsibility |
+| Role | Antigravity / Codex Files | Responsibility |
 | :--- | :--- | :--- |
-| **Project Lead** | `AGENTS.md` | Coordination, planning, implementation of approved tasks, running tests, updating docs. |
-| **game-architect** | `.agents/agents/game-architect.md` | Maps real architecture, scene flow, coupling, testability, technical debt, migration risks, and Steam packaging needs. Read-only (`CONFIRMED` vs `SUSPECTED`). |
-| **game-designer** | `.agents/agents/game-designer.md` | Documents implemented gameplay, evaluates pacing/synergies/dead mechanics, proposes 2–3 options with trade-offs. Read-only; never decides. |
-| **qa-engineer** | `.agents/agents/qa-engineer.md` | Audits test coverage, reproduces bugs, verifies runtime/browser behavior, spots regressions. Read-only; never modifies production code or weakens tests. |
-| **code-reviewer** | `.agents/agents/code-reviewer.md` | Reviews actual `git diff` against scope, checks correctness, side effects, public interfaces, and `AGENTS.md` compliance; issues `APPROVE` / `APPROVE WITH CHANGES` / `REJECT`. |
+| **Project Lead** | `AGENTS.md` | Coordination, planning, implementation of approved tasks, running tests, reporting to owner in Czech. |
+| **game-architect** | `.agents/agents/game-architect.md`, `.codex/agents/game-architect.toml` | Maps real architecture, scene flow, coupling, technical debt, asset/audio pipeline, and Steam packaging needs. Read-only (`CONFIRMED` vs `SUSPECTED`). |
+| **game-designer** | `.agents/agents/game-designer.md`, `.codex/agents/game-designer.toml` | Documents implemented gameplay, evaluates pacing/UX/game feel, enforces Scope Guard, proposes 2–3 options with trade-offs. Read-only; never decides. |
+| **qa-engineer** | `.agents/agents/qa-engineer.md`, `.codex/agents/qa-engineer.toml` | Audits test coverage, checks Phaser lifecycle/async hazards, designs regression cases and 2–3 min browser smoke checklists. Read-only. |
+| **code-reviewer** | `.agents/agents/code-reviewer.md`, `.codex/agents/code-reviewer.toml` | Reviews actual changes/`git diff` against scope, single-source-of-truth, and `AGENTS.md`; issues `APPROVE` / `APPROVE WITH CHANGES` / `REJECT`. Read-only. |
+| **executive-advisor** | `.agents/agents/executive-advisor.md` | Czech-language CTO/producer advisor giving the owner an independent second opinion (`SCHVALIT` / `VRATIT K UPRAVE` / `ZJEDNODUSIT`) on external team (e.g. Codex) deliverables. Read-only. |
 
 ### Separation-of-Duties Rules (`AGENTS.md`)
 - Two agents must never edit the same files at the same time.
 - The agent that implements a change never reviews it.
 - Read-only agents report findings; only the Project Lead implements, after owner approval.
 
-### Recreating the Team in Another Tool
-The `.agents/agents/*.md` files use **Antigravity-specific** YAML frontmatter (`name`, `description`, `model`, `mainAgent`, `subagent`, `commandExecutionPolicy`) and will not be auto-discovered by other coding tools. To recreate the setup elsewhere:
-1. Keep `AGENTS.md` as the root project instructions file (or reference it from `CLAUDE.md` / `.cursorrules`).
-2. Copy the Markdown body (everything below the `---` YAML frontmatter) of each file in `.agents/agents/` into your tool's subagent or custom-mode configuration (for example, `.claude/agents/` in Claude Code, custom modes/rules in Cursor, or separate prompt templates).
-3. Enforce read-only tool permissions on all four specialist roles so only the Project Lead / main developer agent can edit files.
+### Tool Compatibility
+- **Antigravity:** Automatically discovers `.agents/agents/*.md` and `AGENTS.md`.
+- **OpenAI Codex / Astra:** Automatically discovers `AGENTS.md`, `.codex/config.toml` (`max_threads = 4`, `max_depth = 1`), and `.codex/agents/*.toml` (`sandbox_mode = "read-only"`).
+- **Other tools (Claude Code, Cursor, etc.):** Keep `AGENTS.md` as root instructions and copy the role prompts from `.agents/agents/*.md` (below the YAML frontmatter) into your tool's read-only subagent/mode configuration.
