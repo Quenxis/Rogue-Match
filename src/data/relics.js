@@ -1,4 +1,96 @@
+import { SKILL_DATA, ENTITIES, GAME_SETTINGS, GEM_TYPES, STATUS_TYPES } from '../core/Constants.js';
+
+const bladeCap = 8;
+const spellstringDamage = 5;
+
+export function relicStatus(id, combat) {
+    const turn = combat?.turnState;
+    const relic = RELICS[id];
+    if (!turn || !relic) return null;
+    if (relic.turnFlag && turn[relic.turnFlag]) return { spent: true, label: 'Used this turn' };
+    if (relic.hooks?.onCombatStart || (id === 'cracked_shield' && combat.hasDefended)) {
+        return { spent: true, label: 'Used this battle' };
+    }
+    if (['quiver_of_plenty', 'gamblers_die'].includes(id)
+        && combat.bonusMoves >= GAME_SETTINGS.MAX_BONUS_MOVES) {
+        return { spent: true, label: 'Bonus move cap reached' };
+    }
+    if (combat.turn !== ENTITIES.PLAYER) return null;
+    if (id === 'greed_pact') return { label: turn.goldCollected ? 'Safe this turn' : 'Match Coins this turn' };
+    if (id === 'tortoise_shell') return { label: turn.damageDealt ? 'Sword matched · no Block' : 'Block pending' };
+    if (relic.chargeFlag) {
+        const charged = !!turn[relic.chargeFlag];
+        return { charged, label: charged ? relic.chargedHint : relic.waitingHint };
+    }
+    if (relic.turnFlag) return { label: relic.hint?.(turn) ?? 'Ready this turn' };
+    return null;
+}
+
+function chooseLuckyGem(manager) {
+    const grid = manager.scene?.gridLogic;
+    const ids = new Set(grid?.getMatchableIds?.() ?? []);
+    const reachable = grid?.grid?.flat().filter(tile => tile && ids.has(tile.id)) ?? [];
+    const types = [...new Set(reachable.map(tile => tile.type))];
+    if (!types.length) return null;
+    const pool = types.length > 1 ? types.filter(type => type !== manager.lastLuckyGem) : types;
+    return pool[Math.floor(Math.random() * pool.length)];
+}
+
 export const RELICS = {
+    'merchants_blade': {
+        name: "Merchant's Blade",
+        description: `First Coin match each turn deals 1 DMG per Gold gained (up to ${bladeCap}). Keep the Gold.`,
+        icon: '🗡️',
+        type: 'PASSIVE',
+        turnFlag: 'bladeUsed',
+        hooks: {
+            onCoinMatch: (combat, gold) => {
+                const { turnState, turn } = combat.manager;
+                if (turn !== ENTITIES.PLAYER || turnState.bladeUsed) return false;
+                turnState.bladeUsed = true;
+                const damage = Math.min(gold, bladeCap);
+                combat.log(`Merchant's Blade turns ${gold} Gold into ${damage} base DMG.`);
+                combat.enemy.takeDamage(damage, combat.player);
+                return true;
+            }
+        }
+    },
+    'spellstring': {
+        name: 'Spellstring',
+        description: `Cast a skill, then match Bows this turn for +${spellstringDamage} piercing DMG. Once per turn.`,
+        icon: '🪄',
+        type: 'PASSIVE',
+        damage: spellstringDamage,
+        turnFlag: 'spellstringUsed',
+        chargeFlag: 'castSkill',
+        waitingHint: 'Cast a skill first',
+        chargedHint: `Next Bow match · +${spellstringDamage} piercing DMG`
+    },
+    'gamblers_die': {
+        name: "Gambler's Die",
+        description: 'Match the lucky gem type for +1 Move once per turn. Rerolls each turn. Move cap applies.',
+        icon: '🎲',
+        type: 'PASSIVE',
+        turnFlag: 'dieUsed',
+        hint: turn => turn.luckyGem ? 'Lucky gem · ' + turn.luckyGem : 'No target this turn',
+        hooks: {
+            onTurnStart: combat => {
+                const manager = combat.manager;
+                const type = chooseLuckyGem(manager);
+                manager.turnState.luckyGem = type;
+                manager.lastLuckyGem = type;
+                if (type) combat.log(`Gambler's Die · Match ${type} for +1 Move.`);
+            },
+            onMatchGroup: (combat, type) => {
+                const manager = combat.manager;
+                const state = manager.turnState;
+                if (state.dieUsed || type !== state.luckyGem || manager.endingAfterCascade) return false;
+                if (!manager.grantBonusMove("Gambler's Die")) return false;
+                state.dieUsed = true;
+                return true;
+            }
+        }
+    },
     'vampire_ring': {
         name: 'Vampire Ring',
         description: 'Heals 2 HP when matching 4+ items.',
@@ -57,8 +149,9 @@ export const RELICS = {
         hooks: {} // Logic handled in GridData
     },
     'crimson_hourglass': {
+        turnFlag: 'crimsonTriggered',
         name: 'Crimson Hourglass',
-        description: 'You have 4 Moves per turn. The 4th move applies 6🩸 to you.',
+        description: 'Start with 4 Moves. Spending your last Move applies 6🩸 once per turn.',
         icon: '⏳',
         color: 0x990000,
         type: 'PASSIVE',
@@ -74,35 +167,24 @@ export const RELICS = {
                 return true;
             },
             onSwap: (combat) => {
-                // CombatManager handles swap first, so currentMoves is already decremented.
-                // If we went from 1 -> 0, that was the 4th move.
-                const cm = combat.manager;
-                if (combat.currentMoves === 0) {
-                    // Check if already triggered this turn
-                    if (cm && cm.turnState && !cm.turnState.crimsonTriggered) {
-                        combat.player.statusManager.applyStack('BLEED', 6);
-                        cm.turnState.crimsonTriggered = true; // Mark as triggered
-                        // combat.log('Crimson Hourglass exacted its price: 4 Bleed!', 'relic');
-                        return true;
-                    }
-                }
-                return false;
+                const state = combat.manager.turnState;
+                state.crimsonDelta = null;
+                if (combat.currentMoves !== 0 || state.crimsonTriggered) return false;
+                const status = combat.player.statusManager;
+                const before = status.getStack('BLEED');
+                status.applyStack('BLEED', 6);
+                state.crimsonDelta = status.getStack('BLEED') - before;
+                state.crimsonTriggered = true;
+                return true;
             },
             onSwapReverted: (combat) => {
-                // If a swap is reverted, it means the move was NOT consumed (moves refunded).
-                // If we applied Bleed (because we were at 0 moves), we must undo it.
-                // Revert means moves went 0 -> 1.
-                // Only undo if we JUST triggered it
-                const cm = combat.manager;
-                if (combat.currentMoves === 1) {
-                    if (cm && cm.turnState && cm.turnState.crimsonTriggered) {
-                        combat.player.statusManager.removeStack('BLEED', 6);
-                        cm.turnState.crimsonTriggered = false; // Reset flag
-                        // combat.log('Crimson Hourglass penalty reverted.', 'relic');
-                        return true;
-                    }
-                }
-                return false;
+                const state = combat.manager.turnState;
+                // Refund only what this swap added, even at the Bleed cap.
+                if (state.crimsonDelta == null) return false;
+                combat.player.statusManager.removeStack('BLEED', state.crimsonDelta);
+                state.crimsonTriggered = false;
+                state.crimsonDelta = null;
+                return true;
             }
         }
     },
@@ -137,7 +219,7 @@ export const RELICS = {
     },
     'quiver_of_plenty': {
         name: 'Quiver of Plenty',
-        description: 'Match-4+ [icon:icon_bow] costs 0 Moves (Action Refunded).',
+        description: 'Match-4+ [icon:icon_bow] refunds 1 Move (turn limit applies).',
         icon: '🏹',
         color: 0x228B22,
         type: 'PASSIVE',
@@ -146,15 +228,31 @@ export const RELICS = {
     },
     'corrupted_flask': {
         name: 'Corrupted Flask',
-        description: 'Your basic [icon:icon_potion] matches no longer heal\nInstead, they apply [c:#39ff14]☣️[/c] to the enemy:\nMatch 3: +3 [c:#39ff14]☣️[/c]\nMatch 4: +5 [c:#39ff14]☣️[/c]\nMatch 5: +8 [c:#39ff14]☣️[/c]\nIf enemy has 12+ [c:#39ff14]☣️[/c]:\nDeal 25 True Damage (ignores [icon:icon_shield])\nand reset [c:#39ff14]☣️[/c] to 0.',
+        description: 'Potion matches apply Toxin instead of healing.\n' +
+            '3 / 4 / 5+ tiles give 3 / 5 / 8 ☣️.\nEvery 12 ☣️ deals 25 piercing DMG. Keep excess Toxin.',
         icon: '⚗️',
         type: 'PASSIVE',
         hooks: {}, // Handled in CombatManager
         heroSpecific: true
     },
+    // Keep the original ID so existing Berserker checkpoints retain the starting passive.
+    'blood_oath': {
+        name: 'Blood Rage',
+        description: 'Reckoning gains damage as your HP percentage falls. Healing reduces the bonus.',
+        icon: '🩸',
+        color: 0xe74837,
+        type: 'PASSIVE',
+        heroSpecific: true,
+        hooks: {},
+        bonusDamage({ currentHP, maxHP }) {
+            if (maxHP <= 0) return 0;
+            const missing = Math.max(0, maxHP - currentHP);
+            return Math.floor(SKILL_DATA.RECKONING.missingHpScale * missing / maxHP);
+        }
+    },
     'enduring_guard': {
         name: 'Enduring Guard',
-        description: 'At the end of your turn, Block is halved instead of lost.',
+        description: 'Keep half your Block at the start of your turn.',
         icon: '🛡️',
         color: 0x708090, // Slate Gray
         type: 'PASSIVE',
@@ -163,7 +261,7 @@ export const RELICS = {
     },
     'tortoise_shell': {
         name: 'Tortoise Shell',
-        description: 'If you deal no damage in a turn, gain +5 [icon:icon_shield]',
+        description: 'If you made no Sword match this turn, gain +5 [icon:icon_shield]',
         icon: '🐢',
         type: 'PASSIVE',
         hooks: {
@@ -215,6 +313,98 @@ export const RELICS = {
         type: 'PASSIVE',
         hooks: {} // Logic in CombatManager
     },
+    'heavy_plating': {
+        name: 'Heavy Plating',
+        description: 'Start each battle with 12 Block.',
+        icon: '🧱',
+        type: 'PASSIVE',
+        hooks: {
+            onCombatStart: combat => {
+                combat.player.addBlock(12);
+                combat.log('Heavy Plating grants 12 Block.');
+                return true;
+            }
+        }
+    },
+    'mirror_armor': {
+        name: 'Mirror Armor',
+        description: 'End your turn dealing 1 DMG per 4 Block. Keep the Block.',
+        icon: '🪞',
+        type: 'PASSIVE',
+        hooks: {
+            afterTurnEnd: combat => {
+                const damage = Math.floor(combat.player.block / 4);
+                if (!damage) return false;
+                combat.enemy.takeDamage(damage);
+                combat.log(`Mirror Armor reflects ${damage} DMG.`);
+                return true;
+            }
+        }
+    },
+    'mana_battery': {
+        name: 'Mana Battery',
+        description: 'Start each battle with 5 Mana.',
+        icon: '🔋',
+        type: 'PASSIVE',
+        hooks: {
+            onCombatStart: combat => {
+                combat.player.addMana(5);
+                combat.log('Mana Battery grants 5 Mana.');
+                return true;
+            }
+        }
+    },
+    'arcane_overflow': {
+        name: 'Arcane Overflow',
+        description: 'Mana matches deal 2 DMG per Mana above the cap.',
+        icon: '⚡',
+        type: 'PASSIVE',
+        hooks: {
+            onMatchGroup: (combat, type, overflow) => {
+                if (type !== GEM_TYPES.MANA || overflow <= 0) return false;
+                const damage = 2 * overflow;
+                combat.enemy.takeDamage(damage, combat.player, { isSpell: true });
+                combat.log(`Arcane Overflow converts ${overflow} excess Mana to ${damage} DMG.`);
+                return true;
+            }
+        }
+    },
+    'golden_armor': {
+        turnFlag: 'goldenArmor',
+        name: 'Golden Armor',
+        description: 'Your first Coin match each turn grants 6 Block.',
+        icon: '🏅',
+        type: 'PASSIVE',
+        hooks: {
+            onMatchGroup: (combat, type) => {
+                const turn = combat.manager.turnState;
+                if (type !== GEM_TYPES.COIN || turn.goldenArmor) return false;
+                turn.goldenArmor = true;
+                combat.player.addBlock(6);
+                combat.log('Golden Armor grants 6 Block.');
+                return true;
+            }
+        }
+    },
+    'serrated_fang': {
+        turnFlag: 'serratedFang',
+        name: 'Serrated Fang',
+        description: 'First Sword match each turn adds 1 Bleed, or 3 if already bleeding.',
+        icon: '🦷',
+        type: 'PASSIVE',
+        hooks: {
+            onMatchGroup: (combat, type) => {
+                const turn = combat.manager.turnState;
+                if (type !== GEM_TYPES.SWORD || turn.serratedFang) return false;
+                turn.serratedFang = true;
+                const status = combat.enemy.statusManager;
+                const bleed = status.getStack(STATUS_TYPES.BLEED) > 0 ? 3 : 1;
+                status.applyStack(STATUS_TYPES.BLEED, bleed);
+                combat.log(`Serrated Fang adds ${bleed} Bleed.`);
+                return true;
+            }
+        }
+    },
     'regeneration_stone': {
         name: 'Regeneration Stone',
         description: 'At the start of your turn, heal 2 HP.',
@@ -223,22 +413,18 @@ export const RELICS = {
         type: 'PASSIVE',
         hooks: {
             onTurnStart: (combat) => {
-                // Use Scene Timer for reliability
-                if (combat.manager && combat.manager.scene) {
-                    combat.manager.scene.time.delayedCall(500, () => {
-                        combat.player.heal(2);
-                        combat.log('Regeneration Stone: +2 HP');
-                        combat.emitEvent('combat:player_heal', { value: 2, type: 'RELIC', skipAnimation: false });
-                        combat.emitState(); // Visual Update
-                    });
+                const manager = combat.manager;
+                const regenerate = () => {
+                    if (manager?.isDestroyed || manager?.turn === ENTITIES.ENDED || combat.player.isDead) return;
+                    combat.player.heal(2);
+                    combat.log('Regeneration Stone: +2 HP');
+                    combat.emitEvent('combat:player_heal', { value: 2, type: 'RELIC', skipAnimation: false });
+                    combat.emitState();
+                };
+                if (manager?.scene?.time) {
+                    manager.scene.time.delayedCall(500, regenerate);
                 } else {
-                    // Fallback
-                    setTimeout(() => {
-                        combat.player.heal(2);
-                        combat.log('Regeneration Stone: +2 HP');
-                        combat.emitEvent('combat:player_heal', { value: 2, type: 'RELIC', skipAnimation: false });
-                        combat.emitState();
-                    }, 500);
+                    setTimeout(regenerate, 500);
                 }
                 return true;
             }

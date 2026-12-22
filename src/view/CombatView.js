@@ -3,14 +3,41 @@
  * @description Manages all UI/Visuals for combat (Observer Pattern). Decoupled from logic.
  */
 
+import { reckoningDamage } from '../combat/skills/SkillSystem.js';
 import { EventBus } from '../core/EventBus.js';
 import { EVENTS, ASSETS, SKILLS, SKILL_DATA, ENTITIES, STATUS_TYPES, GAME_SETTINGS } from '../core/Constants.js';
 import { runManager } from '../core/RunManager.js';
 import { ENEMIES } from '../data/enemies.js';
 import { HEROES } from '../data/heroes.js';
+import { RELICS } from '../data/relics.js';
+import { STATUS_GUIDE } from '../data/statusGuide.js';
 import { RichTextHelper } from './RichTextHelper.js';
 
+import { TechniqueBadge } from './TechniqueBadge.js';
+import { ForestEffects, effectPoint } from './ForestEffects.js';
+import { FighterMotion } from './FighterMotion.js';
+import { DoctorMotion } from './DoctorMotion.js';
 import { CombatAnimations } from './CombatAnimations.js';
+
+// Measured in fractions of the uncropped texture. Shared sprites keep the same
+// contact point at any scale.
+const FOOTPRINTS = {
+    hero_sprite: { footY: 0.91, width: 0.40, centerX: -0.07 },
+    huntress: { footY: 0.934, width: 0.54, centerX: 0 },
+    hero_doctor: { footY: 0.977, width: 0.44, centerX: -0.01 },
+    tex_skeleton: { footY: 0.898, width: 0.41, centerX: 0.03 },
+    tex_rat: { footY: 0.871, width: 0.41, centerX: 0 },
+    tex_slime: { footY: 0.84, width: 0.76, centerX: 0.02 },
+    tex_orc: { footY: 0.914, width: 0.47, centerX: 0.12 },
+    tex_dragon: { footY: 0.871, width: 0.41, centerX: -0.03 },
+    tex_crystal_burrower: { footY: 0.859, width: 0.47, centerX: 0.05 },
+    tex_giant_spider: { footY: 0.919, width: 0.90, centerX: 0 },
+    tex_dire_wolf: { footY: 0.872, width: 0.88, centerX: -0.01 },
+    tex_rotten_ent: { footY: 0.986, width: 0.73, centerX: 0.08 },
+    tex_thorn_guardian: { footY: 0.962, width: 0.79, centerX: 0.02 },
+    tex_corrupted_treant: { footY: 0.978, width: 0.95, centerX: 0 },
+    tex_enemy_placeholder: { footY: 0.836, width: 0.78, centerX: 0 }
+};
 
 export class CombatView {
     constructor(scene, combatManager) {
@@ -22,6 +49,7 @@ export class CombatView {
         this.endTurnBtn = null;
         this.heroSprite = null;
         this.enemySprite = null;
+        this.shadows = [];
         this.playerHPBar = null;
         this.enemyHPBar = null;
         this.actionBar = null;
@@ -114,10 +142,16 @@ export class CombatView {
             this.queueAnimation(done => this.animations.animateToxicApply(this.enemySprite, done));
         };
         this.onOutbreakCast = (data) => {
-            this.queueAnimation(done => this.animations.animateOutbreak(this.heroSprite, data, done));
+            this.queueAnimation(done => {
+                this.doctorMotion?.cast();
+                this.animations.animateOutbreak(this.heroSprite, data, done, () => this.doctorMotion?.vialPosition());
+            });
         };
         this.onExtractionCast = (data) => {
-            this.queueAnimation(done => this.animations.animateExtraction(this.enemySprite, this.heroSprite, data, done));
+            this.queueAnimation(done => {
+                this.doctorMotion?.cast();
+                this.animations.animateExtraction(this.enemySprite, this.heroSprite, data, done);
+            });
         };
         this.onPrismaticResonance = (data) => {
             this.queueAnimation(done => this.animations.animatePrismaticResonance(this.enemySprite, data, done));
@@ -201,6 +235,10 @@ export class CombatView {
 
         this.onEntityHealed = (data) => {
             if (data.skipAnimation) return;
+            if (data.entity === this.combatManager.enemy && data.entity.currentIntent?.technique === 'SAP_RISE') {
+                this.queueAnimation(done => this.forestEffects.animateSap(done));
+                return;
+            }
             const isPlayer = (data.entity === this.combatManager.player);
             const targetSprite = isPlayer ? this.heroSprite : this.enemySprite;
             this.queueAnimation(done => this.animations.animateHeal(targetSprite, done));
@@ -243,15 +281,30 @@ export class CombatView {
         EventBus.off(EVENTS.ENTITY_HEALED, this.onEntityHealed);
         EventBus.off(EVENTS.ENTITY_DEFENDED, this.onEntityDefended);
 
-        // 2. Destroy UI Elements
+        // Stop repeated tweens before destroying their targets.
+        Object.values(this.skillButtons || {}).forEach(button => {
+            button.pulseTween?.stop();
+            button.bonusTween?.stop();
+        });
         if (this.centerText) this.centerText.destroy();
         if (this.endTurnBtn) this.endTurnBtn.destroy();
+        this.doctorMotion?.destroy();
+        this.heroMotion?.destroy();
+        this.enemyMotion?.destroy();
         if (this.heroSprite) this.heroSprite.destroy();
         if (this.enemySprite) this.enemySprite.destroy();
+        for (const { shadow } of this.shadows ?? []) shadow.destroy();
         if (this.actionBar) this.actionBar.destroy();
         if (this.tooltipContainer) this.tooltipContainer.destroy();
+        this.techniqueBadge?.stopPulse();
         if (this.intentContainer) this.intentContainer.destroy();
+        this.seedMarker?.destroy();
+        this.forestEffects?.destroy();
+        this.heartPulse?.stop();
+        this.heartGlow?.destroy();
         if (this.movesText) this.movesText.destroy();
+        this.bonusMovesText?.destroy();
+        this.luckyGem?.destroy();
 
         // HP Bars (Complex objects)
         if (this.playerHPBar) this.playerHPBar.container.destroy();
@@ -285,8 +338,9 @@ export class CombatView {
         const actOffX = (currentAct.combatOffsets && currentAct.combatOffsets.x) || 0;
         const actOffY = (currentAct.combatOffsets && currentAct.combatOffsets.y) || 0;
 
-        // Ground/Entity Level (Approx 70% down)
-        this.groundY = (h * 0.72) + actOffY;
+        // The painted floor and the HUD can move independently.
+        this.groundY = h * (currentAct.floorY ?? 0.68);
+        this.healthBarY = h * 0.72 + actOffY + 30;
 
         // Entity Positions
         this.leftX = (w * 0.18) + actOffX;  // Player
@@ -321,7 +375,7 @@ export class CombatView {
         this.tooltipContainer.add(this.tooltipBg);
     }
 
-    showTooltip(x, y, text) {
+    showTooltip(x, y, text, aboveIntent = false) {
         // Clear previous content (except BG)
         this.tooltipContainer.each(child => {
             if (child !== this.tooltipBg) child.destroy();
@@ -332,7 +386,7 @@ export class CombatView {
             this.scene,
             this.tooltipContainer,
             text,
-            { maxWidth: 320 } // Wrap earlier to avoid huge wide lines
+            { maxWidth: aboveIntent ? 390 : 320 }
         );
 
         this.tooltipBg.setSize(width, height);
@@ -341,8 +395,8 @@ export class CombatView {
         const screenW = this.scene.scale.width;
         const screenH = this.scene.scale.height;
 
-        let finalX = x;
-        let finalY = y;
+        let finalX = aboveIntent ? x - width / 2 : x;
+        let finalY = aboveIntent ? Math.max(50, y - height - 46) : y;
 
         // 1. Horizontal Clamp
         if (finalX + width > screenW) {
@@ -376,11 +430,127 @@ export class CombatView {
         }
     }
 
+    placeOnFloor(sprite, config) {
+        const footprint = FOOTPRINTS[sprite.texture.key] ?? { footY: 1, width: 0.5, centerX: 0 };
+        sprite.setOrigin(0.5, footprint.footY);
+        sprite.x += config.xOffset ?? 0;
+        sprite.y = this.groundY + (config.yOffset ?? 0);
+
+        const width = sprite.displayWidth * footprint.width;
+        const centerX = sprite.displayWidth * footprint.centerX;
+        const shadow = this.scene.add.graphics().setPosition(sprite.x, this.groundY).setDepth(99);
+        // Draw once, with a soft edge and a denser core under the feet.
+        for (let i = 0; i < 8; i++) {
+            shadow.fillStyle(0x070817, 0.09);
+            shadow.fillEllipse(centerX, -5, width * (1.24 - i * 0.07), 34 - i * 3);
+        }
+        this.shadows.push({ sprite, shadow });
+    }
+
+    updateShadows() {
+        for (const { sprite, shadow } of this.shadows) shadow.x = sprite.x;
+        if (this.heartGlow?.visible) {
+            // Crystal center in the original Treant artwork, relative to its top left.
+            const point = effectPoint(this.enemySprite, this.enemyMotion, 'body', 0.456, 0.494);
+            this.heartGlow.setPosition(point.x, point.y);
+        }
+    }
+
+    showOpenHeart(open) {
+        if (!open) {
+            this.heartPulse?.stop();
+            this.heartPulse = null;
+            this.heartGlow?.setVisible(false);
+            return;
+        }
+        if (this.heartPulse) return;
+        if (!this.heartGlow) {
+            const glow = this.scene.add.graphics().setDepth(101).setBlendMode(Phaser.BlendModes.ADD);
+            for (let radius = 68; radius > 0; radius -= 6) {
+                glow.fillStyle(0xff77ef, 0.075).fillCircle(0, 0, radius);
+            }
+            this.heartGlow = glow;
+        }
+        this.heartGlow.setVisible(true);
+        this.updateShadows();
+        this.heartPulse = this.scene.tweens.add({
+            targets: this.heartGlow, alpha: { from: 0.35, to: 1 }, duration: 540,
+            yoyo: true, repeat: -1, ease: 'Sine.easeInOut'
+        });
+    }
+
+    bindIntentTooltip(target) {
+        target.on('pointerover', () => {
+            this.hoveredIntent = target;
+            this.refreshIntentTooltip();
+        });
+        target.on('pointerout', () => {
+            if (this.hoveredIntent !== target) return;
+            this.hoveredIntent = null;
+            this.hideTooltip();
+        });
+    }
+
+    refreshIntentTooltip() {
+        if (!this.hoveredIntent) return;
+        const text = this.hoveredIntent === this.techniqueBadge?.root
+            ? this.currentTechniqueTooltip : this.currentIntentTooltip;
+        if (!this.hoveredIntent.visible || !this.hoveredIntent.parentContainer?.visible || !text) {
+            this.hoveredIntent = null;
+            this.hideTooltip();
+            return;
+        }
+        this.showTooltip(this.intentContainer.x, this.intentContainer.y, text, true);
+    }
+
+    showTechnique(key, technique) {
+        if (technique && !this.techniqueBadge) {
+            this.techniqueBadge = new TechniqueBadge(this.scene, this.intentContainer, icon => this.bindIntentTooltip(icon));
+        }
+        this.techniqueBadge?.update(key, technique);
+        if (technique && !this.forestEffects) {
+            this.forestEffects = new ForestEffects(this.scene, this.enemySprite, this.enemyMotion);
+        }
+        const spikes = this.combatManager?.enemyId === 'thorn_guardian'
+            ? this.combatManager.enemy.statusManager.getStack(STATUS_TYPES.THORNS) : 0;
+        this.forestEffects?.sync(key, technique, spikes);
+        this.showOpenHeart(technique?.heartOpen);
+        this.intentContainer.y = this.intentBaseY - (technique ? 12 : 0);
+        if (technique) {
+            this.intentIcon.x = 11;
+            this.intentText.x = 39;
+        }
+        this.markedId = technique?.seedId;
+        if (this.markedId && !this.seedMarker) {
+            const ring = this.scene.add.graphics().setDepth(10);
+            const radius = this.scene.gridView.tileSize * 0.43;
+            const acid = key === 'ACID_POOL';
+            ring.lineStyle(9, acid ? 0x10230b : 0x26062e).strokeCircle(0, 0, radius);
+            ring.lineStyle(4, acid ? 0xc3ff55 : 0xff84ff).strokeCircle(0, 0, radius);
+            ring.fillStyle(acid ? 0x93ea30 : 0xfa61ff);
+            for (const sign of [-1, 1]) {
+                const y = sign * radius;
+                ring.fillTriangle(-10, y, 10, y, 0, y - sign * 12);
+            }
+            this.seedMarker = ring;
+        }
+        this.updateSeedMarker();
+    }
+
+    updateSeedMarker() {
+        if (!this.seedMarker) return;
+        const sprite = this.markedId && this.scene.gridView?.sprites[this.markedId];
+        this.seedMarker.setVisible(!!sprite?.visible);
+        if (sprite) this.seedMarker.setPosition(sprite.x, sprite.y);
+    }
+
     createEntityDisplay(isPlayer) {
         const x = isPlayer ? this.leftX : this.rightX;
         // fetch selected hero ID or default to warrior
         const heroId = runManager.selectedHeroId || 'warrior';
-        const config = isPlayer ? (HEROES[heroId] || HEROES['warrior']) : (ENEMIES['slime'] || {}); // Placeholder config
+        const config = isPlayer
+            ? HEROES[heroId] || HEROES.warrior
+            : ENEMIES[this.combatManager.enemyId] || ENEMIES.slime;
 
         // 1. Sprite
         let sprite;
@@ -390,25 +560,22 @@ export class CombatView {
             const textureKey = config.texture || ASSETS.HERO;
             if (this.scene.textures.exists(textureKey)) {
                 sprite = this.scene.add.image(x, this.groundY, textureKey);
-                sprite.setOrigin(0.5, 1);
                 this.fitSprite(sprite, maxDim, maxDim, config.scale || 1);
-                sprite.y += (config.yOffset || 0);
-                sprite.x += (config.xOffset || 0);
+                this.placeOnFloor(sprite, config);
             } else {
                 sprite = this.scene.add.rectangle(x, this.groundY - 50, 100, 100, 0x6666ff);
             }
             this.heroSprite = sprite;
         } else {
-            sprite = this.scene.add.sprite(x, this.groundY, ASSETS.ENEMY_PLACEHOLDER);
-            sprite.setOrigin(0.5, 1);
-            this.fitSprite(sprite, maxDim, maxDim);
+            const texture = this.scene.textures.exists(config.texture) ? config.texture : ASSETS.ENEMY_PLACEHOLDER;
+            sprite = this.scene.add.sprite(x, this.groundY, texture);
+            this.fitSprite(sprite, 350, 280, config.scale || 1);
+            this.placeOnFloor(sprite, config);
             this.enemySprite = sprite;
 
-            // --- INTENT DISPLAY (Above Enemy Head) ---
-            // Calculate top of sprite approx
-            const spriteTop = this.groundY - (sprite.displayHeight || 200);
-            const intentY = spriteTop - 10; // Moved UP above the head (was +90 overlapping)
+            const intentY = sprite.getTopCenter().y - 32;
 
+            this.intentBaseY = intentY;
             this.intentContainer = this.scene.add.container(x, intentY);
             this.intentContainer.setDepth(150);
 
@@ -416,18 +583,7 @@ export class CombatView {
             this.intentIcon = this.scene.add.image(0, 0, ASSETS.ICON_SWORD).setDisplaySize(48, 48).setOrigin(0.5);
             this.intentIcon.setInteractive({ useHandCursor: true });
 
-            // Tooltip on hover
-            this.intentIcon.on('pointerover', (pointer) => {
-                if (this.currentIntentTooltip) {
-                    this.showTooltip(pointer.x, pointer.y, this.currentIntentTooltip);
-                }
-            });
-            this.intentIcon.on('pointerout', () => this.hideTooltip());
-            this.intentIcon.on('pointermove', (pointer) => {
-                if (this.tooltipContainer && this.tooltipContainer.visible) {
-                    this.tooltipContainer.setPosition(pointer.x, pointer.y - 25);
-                }
-            });
+            this.bindIntentTooltip(this.intentIcon);
 
             // Value Text (next to icon)
             this.intentText = this.scene.add.text(28, 0, '', {
@@ -437,11 +593,15 @@ export class CombatView {
             this.intentContainer.add([this.intentIcon, this.intentText]);
         }
         sprite.setDepth(100);
+        if (isPlayer && sprite.texture?.key === 'hero_doctor') {
+            this.doctorMotion = new DoctorMotion(this.scene, sprite);
+        } else if (isPlayer) {
+            this.heroMotion = FighterMotion.create(this.scene, sprite);
+        } else {
+            this.enemyMotion = FighterMotion.create(this.scene, sprite);
+        }
 
-        // 2. HP Bar & Overlay (Moved BELOW sprite)
-        // groundY is where feet are. Move down by ~20px padding.
-        const barY = this.groundY + 30;
-        const barObj = this.createHealthBar(x, barY, 250, 30, 0xff4444, isPlayer); // Even larger bars
+        const barObj = this.createHealthBar(x, this.healthBarY, 250, 30, 0xff4444, isPlayer);
 
         if (isPlayer) this.playerHPBar = barObj;
         else this.enemyHPBar = barObj;
@@ -469,14 +629,12 @@ export class CombatView {
         }
 
         this.manaText = this.scene.add.text(-40, 0, '0', {
-            font: 'bold 32px Arial', fill: '#ffffff', stroke: '#000000', strokeThickness: 4
+            font: 'bold 24px Arial', fill: '#ffffff', stroke: '#000000', strokeThickness: 4
         }).setOrigin(0.5);
         this.actionBar.add([this.manaIcon, this.manaText]);
 
         // --- SPELL ICONS ---
-        // Dynamically create icons based on Player Deck
-        const deck = runManager.player.deck || [];
-        deck.forEach((skillId, index) => {
+        this.combatManager.player.skills.forEach((skillId, index) => {
             const xPos = 80 + (index * 170); // Dynamic Spacing (80, 250, 420...)
             this.createSpellIcon(skillId, xPos, 0);
         });
@@ -488,12 +646,36 @@ export class CombatView {
 
 
 
+    updateLuckyGem(turn) {
+        const { turnState } = this.combatManager;
+        const gem = turnState?.luckyGem;
+        const show = turn === ENTITIES.PLAYER && gem && !turnState.dieUsed
+            && this.combatManager.canGainBonusMove() && runManager.hasRelic('gamblers_die');
+        this.luckyGem?.setVisible(!!show);
+        if (!show) return;
+
+        if (!this.luckyGem) {
+            const add = this.scene.add;
+            this.luckyTarget = add.image(0, 0, gem);
+            this.luckyGem = add.container(1170, 918, [
+                add.rectangle(0, 0, 218, 48, 0x091323, 0.88).setStrokeStyle(1, 0xb8915a),
+                add.text(-82, 0, RELICS.gamblers_die.icon, { font: '26px Arial' }).setOrigin(0.5),
+                this.luckyTarget.setPosition(-35, 0),
+                add.text(44, 0, '+1 Move', { font: 'bold 22px Arial', color: '#ffe3a7' }).setOrigin(0.5)
+            ]).setDepth(100);
+        }
+        this.luckyTarget.setTexture(gem).setDisplaySize(42, 42);
+    }
+
     createTurnControls(x, y) {
 
 
         // Moves Counter
-        this.movesText = this.scene.add.text(x - 140, y, 'Moves: 3/3', {
+        this.movesText = this.scene.add.text(x - 140, y, '', {
             font: '24px Arial', fill: '#ffffff' // Larger Font
+        }).setOrigin(1, 0.5).setDepth(100).setResolution(2);
+        this.bonusMovesText = this.scene.add.text(x - 140, y + 38, '', {
+            font: '18px Arial', fill: '#ffcf80'
         }).setOrigin(1, 0.5).setDepth(100).setResolution(2);
 
         // End Turn Button
@@ -670,26 +852,6 @@ export class CombatView {
         }
 
         // --- ENEMY HUD ---
-        // Update Sprite if needed (texture switch + sizing)
-        if (enemy && enemy.name) {
-            const foundId = Object.keys(ENEMIES).find(key => ENEMIES[key].name === enemy.name);
-            if (foundId) {
-                const data = ENEMIES[foundId];
-                const texture = data ? data.texture : null;
-                const customScale = (data && data.scale) ? data.scale : 1;
-                const yOffset = (data && data.yOffset) ? data.yOffset : 0;
-                const xOffset = (data && data.xOffset) ? data.xOffset : 0;
-
-                if (texture && this.scene.textures.exists(texture)) {
-                    this.enemySprite.setTexture(texture);
-                    this.fitSprite(this.enemySprite, 350, 280, customScale);
-
-                    this.enemySprite.y = this.groundY + yOffset;
-                    this.enemySprite.x = this.rightX + xOffset;
-                }
-            }
-        }
-
         if (this.enemyHPBar) {
             this.updateHealthBar(this.enemyHPBar, enemy.currentHP, enemy.maxHP, enemy.block, enemy.statusManager);
         }
@@ -710,18 +872,12 @@ export class CombatView {
                     this.intentEmoji = this.scene.add.text(0, -5, '', { fontSize: '48px' }).setOrigin(0.5);
                     this.intentContainer.add(this.intentEmoji);
                     this.intentEmoji.setInteractive({ useHandCursor: true });
-                    this.intentEmoji.on('pointerover', () => {
-                        if (this.currentIntentTooltip) {
-                            this.showTooltip(this.intentContainer.x, this.intentContainer.y - 60, this.currentIntentTooltip);
-                        }
-                    });
-                    this.intentEmoji.on('pointerout', () => this.hideTooltip());
+                    this.bindIntentTooltip(this.intentEmoji);
                 }
 
                 if (intent.type === 'DEFEND' || intent.type === 'BLOCK') {
                     // Reset Layout
                     this.intentText.x = 28;
-                    if (this.intentIconSecondary) this.intentIconSecondary.setVisible(false);
                     this.intentIcon.x = 0;
 
                     iconKey = ASSETS.ICON_SHIELD;
@@ -731,7 +887,6 @@ export class CombatView {
                 } else if (intent.type === 'BUFF') {
                     // Reset Layout
                     this.intentText.x = 28;
-                    if (this.intentIconSecondary) this.intentIconSecondary.setVisible(false);
                     this.intentIcon.x = 0;
 
                     if (intent.effect === 'STRENGTH') {
@@ -747,7 +902,6 @@ export class CombatView {
                 } else if (intent.type === 'DEBUFF') {
                     // Reset Layout Defaults
                     this.intentText.x = 28;
-                    if (this.intentIconSecondary) this.intentIconSecondary.setVisible(false);
                     this.intentIcon.x = 0;
 
                     this._showIntentIcon(iconKey, tintColor); // Reset defaults
@@ -763,19 +917,7 @@ export class CombatView {
                         tooltipText = intent.text || 'Trash';
                         this._showIntentIcon(iconKey, tintColor);
                     } else if (intent.effect === 'MANA_DEVOUR') {
-                        // Mana Devour Visuals
-                        this.intentIcon.setVisible(false);
-                        if (this.intentIconSecondary) this.intentIconSecondary.setVisible(false); // Double verify
-                        this.intentEmoji.setVisible(true).setText('🧿'); // Eye/Void
-
-                        // Dynamic Tooltip (Refactored to Data)
-                        if (intent.dynamicTooltip && enemy.manaDevourConfig) {
-                            tooltipText = intent.dynamicTooltip(enemy.manaDevourConfig);
-                        } else {
-                            tooltipText = intent.text || 'Mana Devour';
-                        }
-
-                        this.intentText.x = 35; // Slight adjustment for Emoji
+                        this._showIntentIcon(ASSETS.ICON_MANA, null);
                     } else {
                         iconKey = ASSETS.ICON_MANA;
                         tintColor = 0xaa44ff;
@@ -791,155 +933,90 @@ export class CombatView {
                         this.intentEmoji.x = 0; // Reset
                         this.intentText.x = 35; // Slight adjust for emoji width
                         tooltipText = intent.text || 'Earthquake';
-                        if (this.intentIconSecondary) this.intentIconSecondary.setVisible(false);
-                    } else if (intent.effect === 'MANA_CONVERT') {
-                        // T3 Prismatic Resonance: Sword + Mana Icon
-
-                        // 1. Ensure Secondary Icon Exists
-                        if (!this.intentIconSecondary) {
-                            this.intentIconSecondary = this.scene.add.image(0, 0, ASSETS.ICON_MANA).setDisplaySize(44, 44).setOrigin(0.5);
-                            this.intentContainer.add(this.intentIconSecondary);
-                        }
-
-                        // 2. Setup Layout (Tighter Spacing)
-                        this.intentIcon.setVisible(true).setTexture(ASSETS.ICON_SWORD).setTint(0xff4444);
-                        this.intentIcon.setDisplaySize(44, 44); // Match sizes
-                        this.intentIcon.x = -15; // Closer to center
-
-                        this.intentIconSecondary.setVisible(true).setTexture(ASSETS.ICON_MANA);
-                        this.intentIconSecondary.setDisplaySize(44, 44); // ensure size update
-                        this.intentIconSecondary.x = 15; // Closer to center
-
-                        this.intentEmoji.setVisible(false);
-
-                        this.intentText.x = 45; // Closer text
 
                     } else {
                         // Reset Position & Visibility for Standard Attacks
                         this.intentIcon.x = 0;
                         this.intentText.x = 28;
-                        if (this.intentIconSecondary) this.intentIconSecondary.setVisible(false);
                         this._showIntentIcon(ASSETS.ICON_SWORD, 0xff4444);
                     }
                 }
 
-                // ... text update logic ...
-
-                // Apply Text (with Strength calculation for Attack)
-                if (intent.type === 'ATTACK') {
-                    const str = enemy.getStrength ? enemy.getStrength() : 0;
-                    let totalVal = intent.value + str;
-
-                    // Weakness Calculation
-                    // Logic must match Entity.takeDamage
-                    if (enemy.statusManager && enemy.statusManager.getStack(STATUS_TYPES.WEAKNESS) > 0) {
-                        totalVal = Math.floor(totalVal * 0.75);
-                    }
-
-                    if (intent.text) {
-                        // If we have a base text like "Attack (12)", we want "Attack (22)" or "Attack (12 + 10)"
-                        // Simple approach: Replace the number in parentheses if possible, or append.
-                        // Actually, let's just use the intention name + total value.
-                        // But intent.text includes the value currently.
-                        // Let's rely on the Action generator format "Name (Val)".
-                        // We can regex replace the value?
-                        // Or just append strength info: "Attack (12) + 10 Str"
-                        let details = intent.text;
-                        if (str > 0) details += ` + ${str} Str`;
-                        if (enemy.statusManager.getStack(STATUS_TYPES.WEAKNESS) > 0) details += ` - 25% (Weak)`;
-
-                        tooltipText = `${details} = ${totalVal}`;
-                    } else {
-                        tooltipText = `Attack: ${totalVal} damage`;
-                    }
-                    this.intentText.setText(`${totalVal}`);
-
-                } else if (intent.value !== undefined && intent.value > 0) {
-                    this.intentText.setText(`${intent.value}`);
+                const technique = state.technique;
+                this.showTechnique(intent.technique, technique);
+                const value = technique?.value ?? intent.value;
+                if (technique?.cancelled) {
+                    this._showIntentIcon(ASSETS.ICON_SWORD, 0x999999);
+                    tooltipText = 'Attack cancelled';
+                    this.intentText.setText('0');
+                } else if (intent.effect === 'MANA_DEVOUR' && technique) {
+                    tooltipText = `Mana gems on the board · ${technique.count}\n${technique.hint}`;
+                    this.intentText.setText(String(technique.count));
+                } else if (intent.type === 'ATTACK') {
+                    const attack = value + enemy.getStrength();
+                    const weak = enemy.statusManager.getStack(STATUS_TYPES.WEAKNESS) > 0;
+                    const damage = weak ? Math.floor(attack * 0.75) : attack;
+                    tooltipText = technique || !intent.text ? `Attack (${attack})` : intent.text;
+                    if (weak) tooltipText += `\nWeakness reduces damage to ${damage}.`;
+                    this.intentText.setText(String(damage));
+                } else if (technique?.recoil) {
+                    this._showIntentIcon(ASSETS.ICON_SWORD, 0x80f8cd);
+                    tooltipText = `Recoil · Enemy loses ${technique.recoil} HP`;
+                    this.intentText.setText(`−${technique.recoil} HP`);
+                } else if (value > 0) {
+                    if (technique) tooltipText = `Block (${value})`;
+                    this.intentText.setText(`${value}`);
                 } else {
+                    if (technique) tooltipText = 'No Block';
                     this.intentText.setText('');
                 }
 
-                this.currentIntentTooltip = tooltipText;
+                const description = technique
+                    ? `[c:#efadff]${technique.name}[/c]\n${technique.description}\n[c:#99e7ff]${technique.hint}[/c]`
+                    : null;
+                if (description !== this.currentTechniqueTooltip || tooltipText !== this.currentIntentTooltip) {
+                    this.currentTechniqueTooltip = description;
+                    this.currentIntentTooltip = tooltipText;
+                    this.refreshIntentTooltip();
+                }
             } else {
+                this.currentIntentTooltip = null;
+                this.currentTechniqueTooltip = null;
+                this.showTechnique(null, null);
+                this.refreshIntentTooltip();
                 this.intentContainer.setVisible(false);
             }
         }
 
         // --- ACTION BAR ---
         if (this.actionBar) {
-            // Mana
-            this.manaText.setText(`${player.mana}`);
-            if (player.mana === 0) {
-                this.manaIcon.setAlpha(0.5);
-                this.manaText.setAlpha(0.5);
-            } else {
-                this.manaIcon.setAlpha(1);
-                this.manaText.setAlpha(1);
-                // Check Focus Glow
-                const focus = player.statusManager ? player.statusManager.getStack(STATUS_TYPES.FOCUS) : 0;
-                if (focus > 0) {
-                    // Slight purple tint or glow
-                    this.manaIcon.setTint(0xcc99ff);
-                } else {
-                    this.manaIcon.clearTint();
-                }
-            }
+            const focus = player.statusManager.getStack(STATUS_TYPES.FOCUS);
+            this.manaText.setText(`${player.mana}/${GAME_SETTINGS.MAX_MANA}`);
+            this.manaIcon.setAlpha(player.mana ? 1 : 0.5);
+            this.manaText.setAlpha(player.mana ? 1 : 0.5);
+            if (focus > 0) this.manaIcon.setTint(0xcc99ff);
+            else this.manaIcon.clearTint();
 
-            // Skill Buttons State
             const canAct = this.combatManager.canInteract();
-            const focus = player.statusManager ? player.statusManager.getStack(STATUS_TYPES.FOCUS) : 0;
-
-            const getRealCost = (baseCost) => {
-                if (focus >= 2) return 0;
-                if (focus === 1) return Math.floor(baseCost * 0.5);
-                return baseCost;
-            };
-
-            // Skill Buttons State - Dynamic
-            const deck = runManager.player.deck || [];
-
-            deck.forEach(skillId => {
+            const skills = this.combatManager.skillSystem;
+            player.skills.forEach(skillId => {
                 const data = SKILL_DATA[skillId];
                 if (!data) return;
-
-                const cost = getRealCost(data.cost);
-                const shieldCost = data.shieldCost || 0;
-
-                // Extra Conditions
-                let extraConditionMet = true;
-                if (data.maxSwords !== undefined) {
-                    let swordCount = 0;
-                    if (window.grid && window.grid.grid) {
-                        window.grid.grid.forEach(row => row.forEach(tile => {
-                            // Robust check for Sword type
-                            if (tile && (tile.type === 'SWORD' || tile.type === ASSETS.SWORD) && !tile.isTrash) swordCount++;
-                        }));
-                    }
-                    if (swordCount > data.maxSwords) extraConditionMet = false;
-                }
-
-                if (skillId === 'EXTRACTION') {
-                    const toxin = (enemy && enemy.statusManager) ? enemy.statusManager.getStack(STATUS_TYPES.TOXIN) : 0;
-                    if (toxin <= 0) extraConditionMet = false;
-                }
-
-                // CHECK BONUS CONDITION (Gold Aura)
-                let bonusConditionMet = false;
-                if (skillId === 'OUTBREAK') {
-                    const toxin = (enemy && enemy.statusManager) ? enemy.statusManager.getStack(STATUS_TYPES.TOXIN) : 0;
-                    if (toxin >= data.threshold) bonusConditionMet = true;
-                }
-
-                const isEnabled = canAct && player.mana >= cost && player.block >= shieldCost && extraConditionMet;
-                const metadata = { swordConditionMet: extraConditionMet, bonusConditionMet: bonusConditionMet };
-                this.updateSkillButton(skillId, isEnabled, focus, metadata);
+                const isEnabled = canAct && skills.canUseSkill(skillId);
+                const swordConditionMet = data.maxSwords === undefined || skills.getSwordCount() <= data.maxSwords;
+                const bonusConditionMet = skillId === SKILLS.OUTBREAK &&
+                    enemy.statusManager.getStack(STATUS_TYPES.TOXIN) >= data.threshold &&
+                    this.combatManager.canGainBonusMove();
+                this.updateSkillButton(skillId, isEnabled, focus, { swordConditionMet, bonusConditionMet });
             });
         }
 
         // --- TURN CONTROLS ---
         if (this.movesText) {
-            this.movesText.setText(`Moves: ${currentMoves}/${maxMoves}`);
+            this.updateLuckyGem(turn);
+            const bonus = this.combatManager.bonusMoves;
+            this.movesText.setText(`Moves: ${currentMoves}/${maxMoves + bonus}`);
+            this.bonusMovesText.setText(bonus ? `Bonus earned ${bonus}/${GAME_SETTINGS.MAX_BONUS_MOVES}` : '');
 
             // RELIC VISUAL: Crimson Hourglass Warning
             // If moves == 1 and relic active, Pulse Red.
@@ -988,7 +1065,7 @@ export class CombatView {
             }
         }
         if (this.endTurnBtn) {
-            const canEnd = turn === ENTITIES.PLAYER && (!this.scene.gridView || !this.scene.gridView.isAnimating);
+            const canEnd = this.combatManager.canInteract();
             this.updateEndTurnButton(canEnd);
         }
     }
@@ -1007,7 +1084,10 @@ export class CombatView {
         const btn = this.skillButtons[id];
         if (!btn) return;
 
-        // ... existing logic ...
+        if (btn.baseDamage) {
+            const hit = reckoningDamage(this.combatManager.player);
+            btn.baseDamage.setText(`${hit} base DMG`).setColor(hit > SKILL_DATA[id].damage ? '#ffac87' : '#f9dfbb');
+        }
 
         // NEW: Check Sword Requirement Text Color
         if (btn.swordReqText) {
@@ -1018,20 +1098,12 @@ export class CombatView {
             }
         }
 
-        // --- GLOBAL CALCULATION (Run first) ---
-
-        // --- GLOBAL CALCULATION (Run first) ---
-        // Calculate Discounted Cost
-        const baseCost = SKILL_DATA[id].cost;
-        let finalCost = baseCost;
-        let isDiscounted = false;
-
-        if (focusStacks === 1) {
-            finalCost = Math.floor(baseCost * 0.5);
-            isDiscounted = true;
-        } else if (focusStacks >= 2) {
-            finalCost = 0;
-            isDiscounted = true;
+        const finalCost = this.combatManager.skillSystem.calculateCost(id);
+        const isDiscounted = focusStacks > 0 && finalCost < SKILL_DATA[id].cost;
+        if (btn.pulseTween && !(isEnabled && isDiscounted)) {
+            btn.pulseTween.stop();
+            btn.pulseTween = null;
+            btn.badgeText.setScale(1);
         }
 
         btn.container.setData('enabled', isEnabled);
@@ -1046,27 +1118,14 @@ export class CombatView {
             btn.icon.setTint(0xffffff); // Clear tint
             btn.disabledOverlay.setAlpha(0);
 
-            // FOCUS VISUALS: Pulse specific elements (Badge + Text)
-            if (isDiscounted) {
-                // Green Text for discount
-                btn.badgeText.setColor('#00ff00');
-
-                if (!btn.pulseTween) {
-                    btn.pulseTween = this.scene.tweens.add({
-                        targets: [btn.badge, btn.badgeText],
-                        scale: { from: 1, to: 1.3 },
-                        duration: 600,
-                        yoyo: true,
-                        repeat: -1
-                    });
-                }
-                if (btn.pulseTween) {
-                    btn.pulseTween.stop();
-                    btn.pulseTween = null;
-                    btn.badge.setScale(1); // Reset scale using direct reference since display size was set
-                    btn.badge.setDisplaySize(40, 40); // Reset to original display size (Was 24, fixed to 40)
-                    btn.badgeText.setScale(1);
-                }
+            if (isDiscounted && !btn.pulseTween) {
+                btn.pulseTween = this.scene.tweens.add({
+                    targets: btn.badgeText,
+                    scale: { from: 1, to: 1.2 },
+                    duration: 600,
+                    yoyo: true,
+                    repeat: -1
+                });
             }
 
             // BONUS CONDITION VISUAL (Gold Aura)
@@ -1126,16 +1185,7 @@ export class CombatView {
             // Dim and Grayscale Effect
             btn.icon.setTint(0x555555);
             btn.disabledOverlay.setAlpha(0); // Overlay not needed if we tint icon directly
-
-            // Stop pulse when disabled
-            if (btn.pulseTween) {
-                btn.pulseTween.stop();
-                btn.pulseTween = null;
-                btn.badge.setDisplaySize(40, 40); // Reset to original display size (Was 24, fixed to 40)
-                btn.badgeText.setScale(1);
-            }
         }
-
         // Update Badge Text
         btn.badgeText.setText(`${finalCost}`);
 
@@ -1218,13 +1268,16 @@ export class CombatView {
         // Icon
         let icon;
         if (this.scene.textures.exists(data.icon)) {
-            icon = this.scene.add.image(0, 0, data.icon).setDisplaySize(120, 120); // Larger icon
+            const inset = skillId === SKILLS.RECKONING ? 10 : 0;
+            const iconSize = 120 - 2 * inset;
+            icon = this.scene.add.image(-inset, inset, data.icon).setDisplaySize(iconSize, iconSize);
         } else {
             icon = this.scene.add.text(0, 0, data.icon || '?', { fontSize: '72px' }).setOrigin(0.5);
         }
 
         const disabledOverlay = this.scene.add.rectangle(0, 0, size, size, 0x000000, 0.6);
         disabledOverlay.setAlpha(0);
+        container.add([bg, icon, disabledOverlay]);
 
         // --- MANA COST (Top-Right Crystal) ---
         const badgeX = size / 2 - 15;
@@ -1255,8 +1308,7 @@ export class CombatView {
             const swordBadge = this.scene.add.image(rightX, bottomY, ASSETS.ICON_SWORD)
                 .setDisplaySize(30, 30).setOrigin(0.5); // Slightly smaller
 
-            // Text: "<X" (Left of Icon)
-            swordReqText = this.scene.add.text(rightX - 25, bottomY, `< ${data.maxSwords}`, {
+            swordReqText = this.scene.add.text(rightX - 40, bottomY, `≤ ${data.maxSwords}`, {
                 font: 'bold 20px Arial', fill: '#ffffff', stroke: '#000000', strokeThickness: 4
             }).setOrigin(0.5); // Center origin relative to position
 
@@ -1272,7 +1324,7 @@ export class CombatView {
             font: 'bold 22px Arial', fill: '#ffffff', stroke: '#000000', strokeThickness: 4
         }).setOrigin(0.5);
 
-        container.add([bg, icon, disabledOverlay, badge, badgeText]);
+        container.add([badge, badgeText]);
 
         if (this.actionBar) {
             this.actionBar.add(container);
@@ -1282,7 +1334,9 @@ export class CombatView {
         bg.on('pointerover', () => {
             this.scene.tweens.add({ targets: container, scale: 1.1, duration: 100 });
             const worldMatrix = container.getWorldTransformMatrix();
-            this.showTooltip(worldMatrix.tx, worldMatrix.ty - 80, RichTextHelper.getSkillTooltipText(data));
+            const cost = this.combatManager.skillSystem.calculateCost(skillId);
+            const tooltip = RichTextHelper.getSkillTooltipText({ ...data, cost });
+            this.showTooltip(worldMatrix.tx, worldMatrix.ty - 80, tooltip, skillId === SKILLS.RECKONING);
         });
 
         // FIX: Hover Out Animation
@@ -1304,55 +1358,44 @@ export class CombatView {
 
         container.setData('skillId', skillId);
         container.setData('originalColor', data.color);
-        this.skillButtons[skillId] = { container, bg, disabledOverlay, icon, badge, badgeText, swordReqText };
+        const button = { container, bg, disabledOverlay, icon, badge, badgeText, swordReqText };
+        if (skillId === SKILLS.RECKONING) {
+            const name = this.scene.add.text(x + 78, y - 25, data.name, {
+                font: '20px Arial', color: '#f9dfbb', stroke: '#09111a', strokeThickness: 3
+            });
+            button.baseDamage = this.scene.add.text(x + 78, y + 2, '', {
+                font: 'bold 24px Arial', stroke: '#09111a', strokeThickness: 4
+            });
+            this.actionBar.add([name, button.baseDamage]);
+        }
+        this.skillButtons[skillId] = button;
     }
 
     getStatusItemsData(statusManager) {
         if (!statusManager) return [];
         const items = [];
 
-        const bleed = statusManager.getStack(STATUS_TYPES.BLEED);
-        if (bleed > 0) items.push({ icon: '🩸', count: bleed, tooltip: 'Bleed: Deals damage at turn start' });
+        for (const effect of STATUS_GUIDE) {
+            const stacks = statusManager.getStack(effect.type);
+            if (!stacks) continue;
 
-        const regen = statusManager.getStack(STATUS_TYPES.REGEN);
-        if (regen > 0) items.push({ icon: '💚', count: regen, tooltip: 'Regen: Heals at turn start' });
-
-        const thorns = statusManager.getStack(STATUS_TYPES.THORNS);
-        if (thorns > 0) items.push({ icon: '🌵', count: thorns, tooltip: 'Thorns: Reflects damage to attacker' });
-
-        const focus = statusManager.getStack(STATUS_TYPES.FOCUS);
-        if (focus > 0) items.push({ icon: '🔮', count: focus, tooltip: 'Focus: Reduces spell cost (1=50%, 2=free)' });
-
-        const crit = statusManager.getStack(STATUS_TYPES.CRITICAL);
-        if (crit > 0) items.push({ icon: '🎯', count: crit, tooltip: 'Critical: Increases critical hit chance' });
-
-        const greed = statusManager.getStack(STATUS_TYPES.GREED_CURSE);
-        // console.log('DEBUG: Checking Greed Curse Stacks:', greed);
-        if (greed > 0) items.push({ icon: '💀', count: '', color: '#ffd700', tooltip: 'Greed Curse: -5 HP if no Gold collected this turn!' });
-
-        const vuln = statusManager.getStack(STATUS_TYPES.VULNERABLE);
-        if (vuln > 0) items.push({ icon: '☠️', count: vuln, tooltip: 'Vulnerable: Takes 25% extra damage' });
-
-        const weak = statusManager.getStack(STATUS_TYPES.WEAKNESS);
-        if (weak > 0) items.push({ icon: '📉', count: weak, color: '#aa88ff', tooltip: 'Weakness: Deals 25% less damage' });
-
-
-        const str = statusManager.getStack(STATUS_TYPES.STRENGTH);
-        if (str > 0) {
-            let desc = `Strength: Increases damage by ${str}`;
-            // Dynamic check for Enemy (Magnitude based)
-            if (statusManager.entity && statusManager.entity.strengthMagnitude) {
-                const mag = statusManager.entity.strengthMagnitude;
-                desc = `Strength: Increases damage by ${mag}`;
+            let desc = effect.desc;
+            if (effect.type === STATUS_TYPES.THORNS) {
+                desc = `Return ${stacks} DMG on each hit survived, even if blocked. Lose 1 at turn start.`;
             }
-            items.push({ icon: '💪', count: str, tooltip: desc });
+            if (effect.type === STATUS_TYPES.STRENGTH) {
+                const bonus = statusManager.entity?.getStrength?.();
+                desc = bonus
+                    ? `Attacks deal ${bonus} extra damage for ${stacks} more ${stacks === 1 ? 'turn' : 'turns'}.`
+                    : `Add ${stacks} damage per tile on your next Sword match.`;
+            }
+
+            items.push({
+                icon: effect.icon,
+                count: effect.type === STATUS_TYPES.GREED_CURSE ? '' : stacks,
+                tooltip: `${effect.name}\n${desc}`
+            });
         }
-
-        const toxin = statusManager.getStack(STATUS_TYPES.TOXIN);
-        if (toxin > 0) items.push({ icon: '☣️', count: toxin, color: '#76ff03', tooltip: 'Toxin: Non-decaying poison. Explodes at 12 stacks!' });
-
-        const invuln = statusManager.getStack(STATUS_TYPES.INVULNERABLE);
-        if (invuln > 0) items.push({ icon: '🔰', count: invuln, color: '#ffff00', tooltip: 'Banefire: Negates next hit' });
 
         return items;
     }

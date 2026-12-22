@@ -2,6 +2,11 @@ import { EventBus } from '../src/core/EventBus.js';
 import { EVENTS } from '../src/core/Constants.js';
 
 describe('EventBus and EVENTS integrity (B2)', () => {
+    it('keeps the match group event name stable throughout a run', () => {
+        expect(EVENTS.MATCH_GROUP_RESOLVED).toBe('combat:match_group_resolved');
+        expect(Object.isFrozen(EVENTS)).toBe(true);
+    });
+
     it('should define distinct string keys for GAME_OVER, VICTORY_GAME, and DEFEAT', () => {
         expect(typeof EVENTS.GAME_OVER).toBe('string');
         expect(EVENTS.GAME_OVER.length).toBeGreaterThan(0);

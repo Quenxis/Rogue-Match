@@ -1,13 +1,18 @@
 
-import { HEROES } from '../data/heroes.js';
+import { action, backdrop, caption } from '../view/RouteUI.js';
+import { drawRunSummary } from '../view/RunSummary.js';
+import { SKILL_DATA } from '../core/Constants.js';
+import { HEROES, BERSERKER, heroLabel } from '../data/heroes.js';
 import { runManager } from '../core/RunManager.js';
+import { readRun, restoreRun } from '../core/RunSave.js';
+import { ACTS } from '../data/acts.js';
 
 export class HeroSelectScene extends Phaser.Scene {
     constructor() {
         super({ key: 'HeroSelectScene' });
     }
 
-    create() {
+    create(data) {
         try {
             console.log('[HeroSelectScene] create() STARTED.');
 
@@ -20,116 +25,102 @@ export class HeroSelectScene extends Phaser.Scene {
                 }
             });
 
-            this.inputEnabled = false; // Block input initially
+            if (data?.summary) {
+                const summary = data.summary;
+                // Phaser keeps scene data across restarts without a new payload.
+                delete data.summary;
+                drawRunSummary(this, summary);
+                return;
+            }
 
-            // Enable input after delay
-            this.time.delayedCall(1000, () => {
-                this.inputEnabled = true;
-            });
-
+            this.inputEnabled = true;
             const w = this.scale.width;
             const h = this.scale.height;
 
-            // Background (Placeholder color until user provides image)
-            this.add.rectangle(w / 2, h / 2, w, h, 0x111111).setOrigin(0.5);
-
-            // Title
-            this.add.text(w / 2, 100, 'Select Your Hero', {
-                font: 'bold 64px Arial',
-                fill: '#ffffff'
-            }).setOrigin(0.5);
-
-            // Container for Heroes
-            // Calculate dynamic spacing for ANY number of heroes
-            const count = 4; // Warrior, Huntress, Plague Doctor, Locked
-            const cardWidth = 300; // From createHeroCard
-            const spacing = 50;
-            const totalW = (count * cardWidth) + ((count - 1) * spacing);
-
-            // Start X to center the whole group
-            const startX = (w - totalW) / 2 + (cardWidth / 2); // Center of first card
-            const gap = cardWidth + spacing;
-
-            const heroKeys = ['warrior', 'huntress', 'plague_doctor', 'locked_1'];
-
-            heroKeys.forEach((key, index) => {
-                const x = startX + (index * gap);
-                const y = h / 2;
-
-                this.createHeroCard(x, y, key);
-            });
+            backdrop(this, 0.6, ACTS[0]);
+            caption(this, w / 2, 111, 'Rogue-Match', 'bold 70px Georgia', '#ffe4aa');
+            caption(this, w / 2, 184, 'CHOOSE YOUR HERO', 'bold 24px Arial', '#d2e3e5');
+            for (const side of [-1, 1]) {
+                this.add.rectangle(w / 2 + side * 228, 184, 146, 2, 0xb49052);
+            }
+            Object.keys(HEROES).forEach((id, i) => this.createHeroCard(w / 2 + (i - 1) * 484, id));
+            const save = readRun();
+            if (save) {
+                this.createContinue(w / 2, h - 140, save);
+            } else {
+                caption(this, w / 2, 906, 'Line up 3 or more matching tiles to fight.', 'bold 30px Georgia', '#ffe4aa');
+                caption(this, w / 2, 958, 'Click a tile, hover over a neighbor to preview, then click to swap.',
+                    '26px Arial', '#e3eff0');
+                caption(this, w / 2, 1003, 'Your run saves on the map. Open ? for the game guide.',
+                    '22px Arial', '#adcbcf');
+            }
         } catch (error) {
             console.error('[HeroSelectScene] CRITICAL ERROR in create():', error);
             console.error(error.stack);
         }
     }
 
-    createHeroCard(x, y, heroId) {
-        const heroData = HEROES[heroId];
-        const isUnlocked = !!heroData;
+    createContinue(x, y, save) {
+        const { player, selectedHeroId, currentActIndex, currentTier } = save;
+        const act = ACTS[currentActIndex];
+        const panel = this.add.rectangle(x, y, 1050, 110, 0x14252a)
+            .setStrokeStyle(2, 0xbfa268).setInteractive({ useHandCursor: true });
+        this.add.text(x - 480, y, 'CONTINUE  ›', { font: 'bold 34px Arial', color: '#ffe096' }).setOrigin(0, 0.5);
+        this.add.text(x - 210, y - 19, `${heroLabel(selectedHeroId, save.specialization)}   ·   ${act.name}`, {
+            font: 'bold 26px Arial', color: '#ffffff'
+        }).setOrigin(0, 0.5);
+        const detail = `Node ${currentTier + 1} / ${act.length}     •     HP ${player.currentHP}/${player.maxHP}`
+            + `     •     ${player.gold} Gold`;
+        this.add.text(x - 210, y + 20, detail, { font: '22px Arial', color: '#accacb' }).setOrigin(0, 0.5);
+        panel.on('pointerover', () => panel.setFillStyle(0x224047));
+        panel.on('pointerout', () => panel.setFillStyle(0x14252a));
+        panel.on('pointerdown', () => {
+            if (!this.inputEnabled) return;
+            if (!restoreRun(runManager, readRun())) return this.scene.restart();
+            this.inputEnabled = false;
+            this.scene.start('MapScene');
+        });
+    }
 
-        const cardContainer = this.add.container(x, y);
-
-        // Card BG
-        const bg = this.add.rectangle(0, 0, 300, 500, 0x222222).setStrokeStyle(4, 0x555555);
-        if (isUnlocked) bg.setStrokeStyle(4, 0xaa8800); // Gold border for available hero
-
-        // Hero Image / Placeholder
-        let image;
-        if (isUnlocked && this.textures.exists(heroData.texture)) {
-            image = this.add.image(0, -50, heroData.texture);
-            // Fit inside card
-            const scaleX = 280 / image.width;
-            const scaleY = 350 / image.height;
-            const configScale = heroData.scale || 1.0;
-            const scale = Math.min(scaleX, scaleY) * configScale;
-            image.setScale(scale);
+    createHeroCard(x, id) {
+        const hero = HEROES[id];
+        const warrior = id === 'warrior';
+        const frame = this.add.rectangle(x, 537, 450, 604, 0x0b1624, 0.94).setStrokeStyle(2, 0xb49052);
+        const plate = this.add.rectangle(x, 396, 426, 298, 0x172b38);
+        const art = this.add.image(x, 398, hero.texture);
+        art.setScale(282 / Math.max(art.width, art.height));
+        caption(this, x, 586, hero.name, 'bold 37px Georgia', '#fff0d9');
+        const skills = caption(this, x, 636, '', 'bold 22px Arial', '#eacc8b');
+        const hint = caption(this, x, 689, '', '22px Arial', '#d2e3e5', 415);
+        let choice = hero;
+        const choose = loadout => {
+            choice = loadout;
+            plate.setFillStyle(choice === BERSERKER ? 0x43222b : 0x172b38);
+            const names = choice.skills.map(key => SKILL_DATA[key].name);
+            skills.setText([hero.maxHP + ' HP', ...names].join('   ·   '));
+            hint.setText(choice.style);
+        };
+        choose(hero);
+        if (warrior) {
+            for (const [offset, loadout] of [[-102, hero], [102, BERSERKER]]) {
+                const label = loadout === BERSERKER ? 'Berserker' : 'Guardian';
+                const button = action(this, x + offset, 784, 192, label, () => this.begin(id, loadout), true);
+                button.first.on('pointerover', () => choose(loadout)).on('pointerout', () => choose(hero));
+            }
         } else {
-            image = this.add.text(0, -50, '?', { fontSize: '96px', color: '#555' }).setOrigin(0.5);
+            action(this, x, 784, 396, 'Start run', () => this.begin(id, hero), true);
         }
+        frame.setInteractive({ useHandCursor: true })
+            .on('pointerover', () => frame.setStrokeStyle(3, 0xffdd9b))
+            .on('pointerout', () => frame.setStrokeStyle(2, 0xb49052))
+            .on('pointerdown', () => this.begin(id, choice));
+    }
 
-        // Name
-        const nameText = this.add.text(0, 150, isUnlocked ? heroData.name : 'Coming Soon', {
-            font: 'bold 32px Arial',
-            fill: isUnlocked ? '#ffd700' : '#888888'
-        }).setOrigin(0.5);
-
-        cardContainer.add([bg, image, nameText]);
-
-        if (isUnlocked) {
-            // Interactive Logic
-            bg.setInteractive({ useHandCursor: true });
-
-            bg.on('pointerover', () => {
-                this.tweens.add({
-                    targets: cardContainer,
-                    scale: 1.1,
-                    duration: 200,
-                    ease: 'Back.out'
-                });
-                bg.setStrokeStyle(4, 0xffffff);
-            });
-
-            bg.on('pointerout', () => {
-                this.tweens.add({
-                    targets: cardContainer,
-                    scale: 1.0,
-                    duration: 200,
-                    ease: 'Power2'
-                });
-                bg.setStrokeStyle(4, 0xaa8800);
-            });
-
-            bg.on('pointerdown', () => {
-                if (!this.inputEnabled) return; // Prevent early clicks
-                console.log('Hero Selected:', heroId);
-                // Start Run
-                runManager.startNewRun(heroId);
-                this.scene.start('MapScene');
-            });
-        } else {
-            // Locked visual
-            bg.setAlpha(0.5);
-        }
+    begin(id, loadout) {
+        if (!this.inputEnabled) return;
+        if (readRun() && !window.confirm('Start a new run and replace your saved run?')) return;
+        this.inputEnabled = false;
+        runManager.startNewRun(id, loadout.specialization);
+        this.scene.start('MapScene');
     }
 }

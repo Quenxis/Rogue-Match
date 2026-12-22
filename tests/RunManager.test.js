@@ -3,6 +3,57 @@ import { ACTS } from '../src/data/acts.js';
 
 describe('RunManager - Map Generation & Logic', () => {
 
+    it.each([[0, 'slime', ['rat']], [1, 'wolf', ['spider', 'ent']]])(
+        'avoids a regular rematch only on connected paths in act index %i', (act, previous, alternatives) => {
+            runManager.resetRun();
+            runManager.currentActIndex = act;
+            const node = { type: 'BATTLE', enemyId: previous, status: 'LOCKED' };
+            const start = { ...node, status: 'AVAILABLE', next: [0, 1, 2] };
+            const next = [{ ...node }, { ...node, type: 'EVENT' }, { ...node, enemyId: alternatives[0] }, { ...node }];
+            runManager.map = [[start], next];
+            runManager.enterNode(start);
+            runManager.completeLevel();
+            expect(alternatives).toContain(next[0].enemyId);
+            expect(next[0].status).toBe('AVAILABLE');
+            expect(next[1].enemyId).toBe(previous);
+            expect(next[2].enemyId).toBe(alternatives[0]);
+            expect(next[3]).toEqual(node);
+            runManager.resetRun();
+        }
+    );
+
+    it('clears progression, inventory and player stats before a new hero starts', () => {
+        runManager.startNewRun('plague_doctor');
+        runManager.startNextAct();
+        runManager.currentTier = 3;
+        runManager.enterNode(runManager.map[3][0]);
+        runManager.unlockMastery('mana_rare_focus');
+        runManager.addRelic('regeneration_stone');
+        runManager.addGold(50);
+        runManager.addPotion({ id: 'potion_heal' });
+        runManager.player.maxHP += 10;
+
+        runManager.resetRun();
+
+        expect(runManager.map).toEqual([]);
+        expect(runManager.currentNode).toBeNull();
+        expect(runManager.currentTier).toBe(0);
+        expect(runManager.currentActIndex).toBe(0);
+        expect(runManager.selectedHeroId).toBeNull();
+        expect(runManager.matchMasteries.size).toBe(0);
+        expect(runManager.player).toEqual({
+            currentHP: 0, maxHP: 0, gold: 0, deck: [], relics: [], potions: []
+        });
+
+        runManager.startNewRun('huntress');
+        expect(runManager.player).toEqual({
+            currentHP: 70, maxHP: 70, gold: 10, deck: ['AIMED_SHOT'], relics: ['quiver_of_plenty'], potions: []
+        });
+        expect(runManager.matchMasteries.size).toBe(0);
+        expect(runManager.currentActIndex).toBe(0);
+        expect(runManager.map.length).toBeGreaterThan(0);
+    });
+
     it('should generate a map with 12 tiers', () => {
         runManager.startNewRun();
         const map = runManager.map;
@@ -99,11 +150,10 @@ describe('RunManager - Map Generation & Logic', () => {
         }
     });
 
-    // Current RunManager._ensureFairness() does not guarantee a Treasure on every start path
-    // (fails randomly, e.g. Seed 0/1). Skipped pending map-balance design decision.
-    it.skip('should ensure every Start Node can reach at least one Treasure', () => {
-        for (let k = 0; k < 10; k++) {
+    it('should ensure every Start Node can reach at least one Treasure', () => {
+        for (let k = 0; k < 100; k++) {
             runManager.startNewRun();
+            if (k % 2) runManager.startNextAct();
             const map = runManager.map;
             const startNodes = map[0];
 
@@ -136,6 +186,29 @@ describe('RunManager - Map Generation & Logic', () => {
                     throw new Error(`Start Node ${startNode.id} has NO path to a Treasure! Seed: ${k}`);
                 }
             });
+        }
+    });
+
+    it('preserves ordinary rooms in narrow tiers when adding reachable treasures', () => {
+        let seed = 42;
+        const random = vi.spyOn(Math, 'random').mockImplementation(() => {
+            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+            return seed / 4294967296;
+        });
+        try {
+            for (let i = 0; i < 200; i++) {
+                runManager.currentActIndex = i % 2;
+                runManager.generateMap();
+                for (const tier of runManager.map.slice(3, 7)) {
+                    if (tier.length === 3) {
+                        expect(tier.some(node => ['BATTLE', 'EVENT'].includes(node.type))).toBe(true);
+                    }
+                    expect(tier.every(node => node.type === 'TREASURE')).toBe(false);
+                }
+            }
+        } finally {
+            random.mockRestore();
+            runManager.resetRun();
         }
     });
 

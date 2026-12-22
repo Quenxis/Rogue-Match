@@ -1,0 +1,107 @@
+import { APP_VERSION } from './Version.js';
+import { HEROES } from '../data/heroes.js';
+import { ENEMIES } from '../data/enemies.js';
+import { OPPORTUNITIES } from '../combat/Opportunities.js';
+
+const HISTORY = 'rogue-match.combat-history';
+const outcomes = ['Victory', 'Defeat', 'Event defeat'];
+const limit = 5;
+let memory;
+
+// Only the live battle scene attaches a tracker. Preview swaps never write to the run.
+export class BattleStats {
+    constructor(combat) {
+        this.entry = combat.player.currentHP;
+        this.rounds = 1;
+        this.skills = [];
+    }
+
+    recordIntent(intent, technique) {
+        // Count only resolved challenges with a counter. Partial reductions are not full counters.
+        if (typeof technique?.countered !== 'boolean' || intent.alreadyEnraged) return;
+        if (intent.technique === 'SOUL_ROOTS' && !intent.roots.length) return;
+        if (intent.technique === 'PICKPOCKET' && !technique.steal && !intent.broken) return;
+        if (intent.seedId != null && !technique.seedId && !intent.broken) return;
+        let skill = this.skills.find(row => row.name === technique.name);
+        if (!skill) {
+            skill = { name: technique.name, counters: 0, attempts: 0 };
+            this.skills.push(skill);
+        }
+        skill.attempts++;
+        if (technique.countered) skill.counters++;
+    }
+
+    finish(run, combat) {
+        if (this.finished) return;
+        this.finished = true;
+        const { player, enemy, enemyId, opportunity } = combat;
+        const event = opportunity && {
+            kind: opportunity.kind,
+            result: opportunity.status === 'won' ? opportunity.reward : 'Missed',
+            debug: !!opportunity.debug
+        };
+        run.battles.push({
+            version: APP_VERSION, act: run.currentActIndex + 1, node: run.currentTier + 1,
+            enemyId, rounds: this.rounds, entry: this.entry, exit: player.currentHP,
+            dealt: enemy.hpLost, taken: player.hpLost,
+            // Includes revives and excludes overhealing. HP outside combat is never counted.
+            healed: player.currentHP + player.hpLost - this.entry,
+            skills: this.skills, event
+        });
+    }
+}
+
+const count = n => Number.isSafeInteger(n) && n >= 0;
+
+export function validBattles(rows) {
+    if (!Array.isArray(rows)) return [];
+    return rows.filter(row => row && Object.hasOwn(ENEMIES, row.enemyId)
+        && typeof row.version === 'string'
+        && [row.act, row.node, row.rounds, row.entry, row.exit, row.dealt, row.taken, row.healed].every(count)
+        && Array.isArray(row.skills) && row.skills.every(s => typeof s?.name === 'string'
+            && count(s.counters) && count(s.attempts) && s.counters <= s.attempts))
+        .map(row => {
+            const event = row.event;
+            if (!event || (Object.hasOwn(OPPORTUNITIES, event.kind) && typeof event.result === 'string')) return row;
+            return { ...row, event: undefined };
+        });
+}
+
+export function recentRuns() {
+    if (memory) return [...memory];
+    try {
+        const saved = JSON.parse(localStorage.getItem(HISTORY));
+        if (Array.isArray(saved)) {
+            return saved.filter(r => outcomes.includes(r?.outcome) && Object.hasOwn(HEROES, r.hero))
+                .slice(0, limit).map(r => ({ ...r, battles: validBattles(r.battles) }));
+        }
+    } catch {
+        // History is optional, independent of the playable checkpoint.
+    }
+    return [];
+}
+
+export function archiveRun(run, outcome) {
+    if (run.runOutcome || !outcomes.includes(outcome)) return;
+    run.runOutcome = outcome;
+    const report = { hero: run.selectedHeroId, specialization: run.specialization, outcome, battles: run.battles };
+    const history = [report, ...recentRuns()].slice(0, limit);
+    try {
+        localStorage.setItem(HISTORY, JSON.stringify(history));
+        memory = undefined;
+    } catch {
+        memory = history;
+    }
+}
+
+export function totals(battles) {
+    const sum = { dealt: 0, taken: 0, healed: 0, rounds: 0, counters: 0, attempts: 0 };
+    for (const battle of battles) {
+        for (const key of ['dealt', 'taken', 'healed', 'rounds']) sum[key] += battle[key];
+        for (const skill of battle.skills) {
+            sum.counters += skill.counters;
+            sum.attempts += skill.attempts;
+        }
+    }
+    return sum;
+}

@@ -1,4 +1,5 @@
 import { runManager } from './RunManager.js';
+import { POTION_DATA } from './Constants.js';
 import { logManager } from './LogManager.js';
 import { RELICS } from '../data/relics.js';
 import { ENEMIES } from '../data/enemies.js'; // Import Enemies
@@ -182,15 +183,10 @@ export function initDebugTools() {
         },
 
         getPotion: (id) => {
-            const POTIONS = {
-                'potion_heal': { id: 'potion_heal', name: 'Health Potion', type: 'POTION', effect: 'Heal 20 HP', color: 0xff0000 },
-                'potion_mana': { id: 'potion_mana', name: 'Mana Potion', type: 'POTION', effect: 'Gain 10 Mana', color: 0x0000ff },
-                'potion_strength': { id: 'potion_strength', name: 'Strength Potion', type: 'POTION', effect: '+2 Str for Combat', color: 0xffaa00 }
-            };
-
-            if (POTIONS[id]) {
-                if (runManager.addPotion(POTIONS[id])) {
-                    logManager.log(`<strong>CHEAT: Added ${POTIONS[id].name}</strong>`, 'info');
+            const potion = Object.values(POTION_DATA).find(item => item.id === id);
+            if (potion) {
+                if (runManager.addPotion({ ...potion })) {
+                    logManager.log(`<strong>CHEAT: Added ${potion.name}</strong>`, 'info');
                     EventBus.emit('ui:refresh_topbar');
                 } else {
                     console.warn('Inventory full?');

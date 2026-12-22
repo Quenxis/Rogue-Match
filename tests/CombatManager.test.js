@@ -46,6 +46,59 @@ describe('CombatManager - Logic & AI', () => {
         expect(cm.turn).toBe('PLAYER');
     });
 
+    it('consumes both Focus stacks on a free Aimed Shot and charges full cost for the next shot', () => {
+        runManager.startNewRun('huntress');
+        runManager.unlockMastery('mana_rare_focus');
+        cm = new CombatManager(mockScene, { enemyId: 'slime' });
+        window.grid.grid = [Array.from({ length: 9 }, () => ({ type: 'SWORD' }))];
+        cm.resolveMatchGroup('MANA', 4);
+        cm.resolveMatchGroup('MANA', 4);
+        expect(cm.player.statusManager.getStack(STATUS_TYPES.FOCUS)).toBe(2);
+        const mana = cm.player.mana;
+        expect(cm.skillSystem.execute('AIMED_SHOT')).toBe(true);
+        expect(cm.player.mana).toBe(mana);
+        expect(cm.player.statusManager.getStack(STATUS_TYPES.FOCUS)).toBe(0);
+        expect(cm.skillSystem.execute('AIMED_SHOT')).toBe(true);
+        expect(cm.player.mana).toBe(mana - 5);
+        expect(cm.skillSystem.execute('AIMED_SHOT')).toBe(false);
+    });
+
+    it.each([
+        { block: 6, hp: 30, lost: 0 },
+        { block: 4, hp: 30, lost: 2 },
+        { block: 0, hp: 3, lost: 3 }
+    ])('Extraction heals twice the actual HP lost (Block $block, HP $hp)', ({ block, hp, lost }) => {
+        runManager.startNewRun('plague_doctor');
+        cm = new CombatManager(mockScene, { enemyId: 'slime' });
+        cm.player.currentHP = 20;
+        cm.player.mana = 3;
+        cm.enemy.currentHP = hp;
+        cm.enemy.block = block;
+        cm.enemy.statusManager.applyStack(STATUS_TYPES.TOXIN, 6);
+        expect(cm.skillSystem.execute('EXTRACTION')).toBe(true);
+        expect(cm.enemy.statusManager.getStack(STATUS_TYPES.TOXIN)).toBe(0);
+        expect(cm.enemy.currentHP).toBe(hp - lost);
+        expect(cm.player.currentHP).toBe(20 + lost * 2);
+        expect(runManager.player.currentHP).toBe(cm.player.currentHP);
+    });
+
+    it.each([
+        { block: 10, hp: 30, lost: 0 },
+        { block: 4, hp: 30, lost: 6 },
+        { block: 0, hp: 3, lost: 3 }
+    ])('Vampiric Blade heals half the actual HP lost (Block $block, HP $hp)', ({ block, hp, lost }) => {
+        runManager.startNewRun('warrior');
+        runManager.unlockMastery('sword_epic_vampiric_blade');
+        cm = new CombatManager(mockScene, { enemyId: 'slime' });
+        cm.player.currentHP = 20;
+        cm.enemy.currentHP = hp;
+        cm.enemy.block = block;
+        cm.resolveMatchGroup('SWORD', 5);
+        expect(cm.enemy.currentHP).toBe(hp - lost);
+        expect(cm.player.currentHP).toBe(20 + Math.floor(lost / 2));
+        expect(runManager.player.currentHP).toBe(cm.player.currentHP);
+    });
+
     it('should generate intents based on weights (basic check)', () => {
         cm = new CombatManager(mockScene, { enemyId: 'slime' });
         cm.generateEnemyIntent();

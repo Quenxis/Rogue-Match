@@ -18,8 +18,7 @@ const CONFIG = {
     [STATUS_TYPES.BARRICADE]: { max: 1, category: 'BUFF' },
     [STATUS_TYPES.GREED_CURSE]: { max: 1, category: 'DEBUFF' },
     [STATUS_TYPES.TOXIN]: { max: 999, category: 'DEBUFF', persistent: true },
-    [STATUS_TYPES.WEAKNESS]: { max: 99, category: 'DEBUFF' },
-    [STATUS_TYPES.INVULNERABLE]: { max: 99, category: 'BUFF' }
+    [STATUS_TYPES.WEAKNESS]: { max: 99, category: 'DEBUFF' }
 };
 
 export class StatusEffectManager {
@@ -49,7 +48,7 @@ export class StatusEffectManager {
         if (added > 0) {
             this.stacks[type] = newTotal;
             if (!silent) {
-                logManager.log(`${this.entity.name} gained ${added} ${type} (Total: ${newTotal})`, 'info');
+                (this.entity.logger ?? logManager).log(`${this.entity.name} gained ${added} ${type} (Total: ${newTotal})`, 'info');
             }
         }
     }
@@ -74,7 +73,7 @@ export class StatusEffectManager {
                 this.removeStack(type, amount);
                 const removed = initial - this.stacks[type];
                 if (removed > 0) {
-                    logManager.log(`${this.entity.name} cleansed ${removed} ${type}!`, 'heal');
+                    (this.entity.logger ?? logManager).log(`${this.entity.name} cleansed ${removed} ${type}!`, 'heal');
                 }
             }
         });
@@ -90,7 +89,7 @@ export class StatusEffectManager {
         const bleed = this.getStack(STATUS_TYPES.BLEED);
         if (bleed > 0) {
             this.entity.takeDamage(bleed);
-            logManager.log(`${this.entity.name} took ${bleed} bleed damage.`, 'damage');
+            (this.entity.logger ?? logManager).log(`${this.entity.name} took ${bleed} bleed damage.`, 'damage');
         }
 
         // REGEN: Heal
@@ -106,12 +105,14 @@ export class StatusEffectManager {
         }
     }
 
-    onTurnEnd() {
+    onTurnEnd({ retainStrength = false } = {}) {
         // DECAY Logic
         // Bleed, Regen, Vulnerable decay by 1.
         // TOXIN is persistent (0 decay).
         // THORNS moved to Start (Reactive).
-        [STATUS_TYPES.BLEED, STATUS_TYPES.REGEN, STATUS_TYPES.VULNERABLE, STATUS_TYPES.STRENGTH, STATUS_TYPES.WEAKNESS].forEach(type => {
+        const decay = [STATUS_TYPES.BLEED, STATUS_TYPES.REGEN, STATUS_TYPES.VULNERABLE, STATUS_TYPES.WEAKNESS];
+        if (!retainStrength) decay.push(STATUS_TYPES.STRENGTH);
+        decay.forEach(type => {
             if (this.stacks[type] > 0) {
                 this.removeStack(type, 1);
             }
@@ -128,7 +129,7 @@ export class StatusEffectManager {
         const thorns = this.getStack(STATUS_TYPES.THORNS);
         if (thorns > 0 && attacker) {
             attacker.takeDamage(thorns);
-            logManager.log(`${attacker.name} took ${thorns} thorns damage!`, 'damage');
+            (this.entity.logger ?? logManager).log(`${attacker.name} took ${thorns} thorns damage!`, 'damage');
         }
     }
 

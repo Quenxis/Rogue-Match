@@ -10,15 +10,18 @@ import { MapScene } from '../scenes/MapScene.js';
 import { RewardScene } from '../scenes/RewardScene.js';
 import { ShopScene } from '../scenes/ShopScene.js';
 import { EventScene } from '../scenes/EventScene.js';
+import { VaultScene } from '../scenes/VaultScene.js';
 import { TreasureScene } from '../scenes/TreasureScene.js';
 import { logManager } from './LogManager.js';
 import { initDebugTools } from './DebugTools.js';
 import { DebugView } from '../view/DebugView.js';
+import { installRunStats } from '../view/RunStatsView.js';
 
 import { HeroSelectScene } from '../scenes/HeroSelectScene.js';
 import { RestScene } from '../scenes/RestScene.js';
 
-export const APP_VERSION = '0.3.57';
+import { createVersionWatermark } from '../view/UIHelper.js';
+export { APP_VERSION } from './Version.js';
 
 const config = {
     type: Phaser.AUTO,
@@ -26,7 +29,10 @@ const config = {
     height: 1080,
     parent: 'game-container',
     backgroundColor: '#000000',
-    scene: [BootScene, HeroSelectScene, MapScene, BattleScene, RewardScene, ShopScene, EventScene, TreasureScene, RestScene], // BootScene -> HeroSelectScene
+    scene: [
+        BootScene, HeroSelectScene, MapScene, BattleScene, RewardScene, ShopScene,
+        EventScene, TreasureScene, RestScene, VaultScene
+    ],
     scale: {
         mode: Phaser.Scale.FIT,
         autoCenter: Phaser.Scale.CENTER_BOTH
@@ -41,10 +47,12 @@ const config = {
 let game = null;
 
 export function startGame() {
+    createVersionWatermark();
     logManager.init('log-content');
     logManager.log('<strong>Game Started</strong>', 'turn');
     initDebugTools();
     const game = new Phaser.Game(config); // Keep local const
     window.game = game; // Expose global
     window.debugView = new DebugView();
+    installRunStats(game);
 }

@@ -1,0 +1,138 @@
+import { runManager } from '../core/RunManager.js';
+import { RELICS } from '../data/relics.js';
+import { masteryManager, TRIGGERS } from './MasteryManager.js';
+
+export const gemNames = {
+    SWORD: 'Sword', BOW: 'Bow', SHIELD: 'Shield', POTION: 'Potion', MANA: 'Mana', COIN: 'Coin'
+};
+
+// Only relics directly triggered by matching these gems. Turn-end effects stay in All relics.
+const matchRelics = {
+    SWORD: ['serrated_fang'],
+    BOW: ['quiver_of_plenty', 'spellstring'],
+    SHIELD: ['cracked_shield'],
+    POTION: ['corrupted_flask', 'healing_herb'],
+    MANA: ['arcane_overflow'],
+    COIN: ['golden_armor', 'greed_pact', 'merchants_blade']
+};
+
+function relatedRelics(type, size) {
+    const ids = matchRelics[type].filter(id => id !== 'quiver_of_plenty' || size >= 4);
+    if (size >= 4) ids.push('vampire_ring');
+    ids.push('gamblers_die');
+    return ids.filter(id => runManager.hasRelic(id));
+}
+
+function owned() {
+    return Array.from(runManager.matchMasteries, id => masteryManager.getTrait(id))
+        .filter(trait => trait && masteryManager.isAvailableToHero(trait));
+}
+
+function coverage(trait, ids) {
+    if (trait.trigger === TRIGGERS.PASSIVE) return [3, 4, 5];
+    return [3, 4, 5].filter(n => masteryManager.bestMatchTrigger(trait.type, ids, n) === trait.trigger);
+}
+
+function range(sizes) {
+    const first = sizes[0];
+    const last = sizes.at(-1);
+    if (last === 5) return `${first}+`;
+    return first === last ? String(first) : `${first}–${last}`;
+}
+
+export function buildEntries(filter, size = 3) {
+    const entries = [];
+    if (filter !== 'RELICS') {
+        for (const trait of owned()) {
+            const sizes = coverage(trait, runManager.matchMasteries);
+            if (filter !== 'ALL' && (trait.type !== filter || !sizes.includes(size))) continue;
+            const trigger = trait.trigger === TRIGGERS.PASSIVE ? 'Passive' : `Match ${range(sizes)}`;
+            entries.push({ ...trait, label: `${trigger}   ·   Rank ${trait.rank}` });
+        }
+    }
+    const relics = filter === 'RELICS' ? runManager.getRelics()
+        : filter === 'ALL' ? [] : relatedRelics(filter, size);
+    for (const id of relics) {
+        const relic = RELICS[id];
+        if (relic) entries.push({ ...relic, id, label: relic.heroSpecific ? 'Hero relic' : 'Relic' });
+    }
+    return entries;
+}
+
+// These are explanations of existing interactions, never modifiers to the draft or damage.
+const pairings = [
+    ['merchants_blade', 'greed_pact', 'Tripled Gold counts toward the Blade’s damage cap.'],
+    ['merchants_blade', 'coin_uncommon_pockets', 'Extra Gold from Deep Pockets adds damage up to the cap.'],
+    ['merchants_blade', 'golden_armor', 'Your first Coin match both attacks and adds Block.'],
+    ['spellstring', 'mana_battery', 'Opening Mana helps you cast before your first Bow match.'],
+    ['spellstring', 'quiver_of_plenty', 'After casting, a Bow match of 4+ can deal extra damage and refund a move.'],
+    ['gamblers_die', 'quiver_of_plenty', 'A lucky Bow match of 4+ can refund two moves within the shared cap.'],
+    ['serrated_fang', 'sword_rare_serrated_edge', 'Serrated Edge applies Bleed before the Fang checks for it.'],
+    ['mirror_armor', 'tortoise_shell', 'The Shell adds Block before Mirror Armor deals damage.'],
+    ['mirror_armor', 'heavy_plating', 'Opening Block can fuel Mirror Armor on turn one.'],
+    ['mirror_armor', 'golden_armor', 'Your first Coin match adds Block for Mirror Armor.'],
+    ['mirror_armor', 'enduring_guard', 'Keep Block between turns for another Mirror Armor hit.'],
+    ['arcane_overflow', 'mana_uncommon_flow', 'Extra Mana from Essence Flow counts toward overflow.'],
+    ['arcane_overflow', 'mana_battery', 'Starting Mana leaves less room before your matches overflow.'],
+    ['healing_herb', 'corrupted_flask', 'With Corrupted Flask, the herb deals damage instead of healing.'],
+    ['mana_battery', 'mana_epic_surge', 'Starting Mana can power up an early Mana Surge.'],
+    ['golden_armor', 'warrior_countercut', 'A Coin match can meet the Block requirement for Countercut.'],
+    ['greed_pact', 'coin_uncommon_pockets', 'Greed Pact also triples the extra Gold from this Mastery.']
+];
+
+function pairing(id) {
+    for (const [a, b, text] of pairings) {
+        const other = id === a ? b : id === b ? a : null;
+        if (!other || !(runManager.hasRelic(other) || runManager.hasMastery(other))) continue;
+        return { name: (RELICS[other] ?? masteryManager.getTrait(other)).name, text };
+    }
+    return null;
+}
+
+function masteryNote(trait) {
+    const ids = new Set([...runManager.matchMasteries, trait.id]);
+    const sizes = coverage(trait, ids);
+    const label = `${gemNames[trait.type]}   ·   Match ${range(sizes)}`;
+    const sameGem = owned().filter(other => other.type === trait.type);
+    const displaced = sameGem.filter(other => coverage(other, ids).length
+        < coverage(other, runManager.matchMasteries).length);
+    if (displaced.length) {
+        const names = displaced.map(t => t.name).join(' + ');
+        return { label, text: `Replaces ${names} only on these matches.` };
+    }
+    const pair = pairing(trait.id);
+    if (pair) return { label, text: pair.text };
+    const together = sameGem.filter(t => sizes.some(n => coverage(t, ids).includes(n)));
+    if (together.length) {
+        const extra = together.length > 1 ? ` and ${together.length - 1} more` : '';
+        return { label, text: `Can trigger alongside ${together[0].name}${extra}.` };
+    }
+    if (sameGem.length) return { label, text: 'Adds a new match size. Your other tiers stay active.' };
+    return { label, text: `Your first ${gemNames[trait.type]} Mastery this run.` };
+}
+
+export function getRewardNote(choice) {
+    const p = runManager.player;
+    switch (choice.type) {
+        case 'TRAIT':
+            return masteryNote(masteryManager.getTrait(choice.id));
+        case 'RELIC': {
+            const pair = pairing(choice.id);
+            if (pair) return { label: 'With ' + pair.name, text: pair.text };
+            if (choice.id === 'travelers_backpack') {
+                return { label: 'After equipping', text: `${p.currentHP + 25} / ${p.maxHP + 25} HP` };
+            }
+            return { label: 'After equipping', text: `Relics   ${p.relics.length} → ${p.relics.length + 1}` };
+        }
+        case 'GOLD':
+            return { label: 'After collecting', text: `${p.gold} → ${p.gold + choice.value} Gold` };
+        case 'POTION':
+            return { label: 'Potion belt', text: `${p.potions.length} → ${p.potions.length + 1} of 3 slots filled` };
+        case 'HEAL':
+        case 'MAX_HP': {
+            const max = p.maxHP + (choice.type === 'MAX_HP' ? choice.value : 0);
+            const hp = Math.min(max, p.currentHP + choice.value);
+            return { label: 'After collecting', text: `${p.currentHP}/${p.maxHP} → ${hp}/${max} HP` };
+        }
+    }
+}

@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
+import { treasureChest } from '../src/view/TreasureChest.js';
 import { runManager } from '../src/core/RunManager.js';
-import { REWARD_TYPES } from '../src/logic/RewardService.js';
+import { REWARD_TYPES, rewardService } from '../src/logic/RewardService.js';
 
 if (typeof globalThis.Phaser === 'undefined') {
     globalThis.Phaser = {
@@ -15,6 +16,7 @@ const { RewardScene } = await import('../src/scenes/RewardScene.js');
 
 describe('RewardScene (B4)', () => {
     function createSceneStub(scene) {
+        scene.time = { now: 1000 };
         scene.topBar = { render: vi.fn() };
         scene.scene = { start: vi.fn() };
         scene.renderCurrentStage = vi.fn(() => {
@@ -25,6 +27,91 @@ describe('RewardScene (B4)', () => {
 
     beforeEach(() => {
         runManager.startNewRun('warrior');
+    });
+
+    it('offers Masteries on regular wins 1, 2, 3, 5, 7 across acts and resets between runs', () => {
+        const offers = [];
+        for (let win = 1; win <= 8; win++) {
+            if (win === 5) runManager.startNextAct();
+            const node = runManager.map[runManager.currentTier][0];
+            node.type = 'BATTLE';
+            runManager.enterNode(node);
+            const plan = rewardService.victoryPlan(node.type, runManager.regularWins, runManager.currentActIndex);
+            if (plan.mastery) offers.push(win);
+            runManager.completeLevel();
+            runManager.completeLevel();
+            expect(runManager.regularWins).toBe(win);
+        }
+        expect(offers).toEqual([1, 2, 3, 5, 7]);
+        runManager.startNewRun();
+        expect(runManager.regularWins).toBe(0);
+    });
+
+    it('separates event supplies, elite relics, first boss double rewards and final victory', () => {
+        expect(rewardService.victoryPlan('EVENT', 1, 0)).toEqual({ mastery: false });
+        expect(rewardService.victoryPlan('BOSS', 3, 0)).toEqual({ relic: true, mastery: true });
+        expect(rewardService.victoryPlan('BOSS', 3, 1)).toEqual({ victory: true });
+        const scene = createSceneStub(new RewardScene());
+        const plan = rewardService.victoryPlan('ELITE', 2, 0);
+        expect(plan).toEqual({ relic: true, mastery: false });
+        const choice = { type: 'RELIC', id: 'vampire_ring' };
+        scene.init({ rewards: { ...plan, choices: [choice] } });
+        scene.handleChoice(choice);
+        scene.handleChoice(choice);
+        expect(runManager.hasRelic(choice.id)).toBe(true);
+        expect(scene.renderCurrentStage).not.toHaveBeenCalled();
+        expect(scene.scene.start).toHaveBeenCalledOnce();
+    });
+
+    it('constructs the shared chest before opening its lid in either room', () => {
+        const graphic = new Proxy({}, { get: () => () => graphic });
+        const star = vi.fn(x => ({ x }));
+        const add = { container: () => graphic, graphics: () => graphic, image: () => graphic, star };
+        const tweens = { add: vi.fn() };
+        for (const forest of [true, false]) {
+            const open = treasureChest({ add, tweens }, 0, 0, forest);
+            expect(add.star).not.toHaveBeenCalled();
+            open();
+            expect(add.star).toHaveBeenCalled();
+            add.star.mockClear();
+        }
+    });
+
+    it('offers one unowned treasure, then 50 Gold when all eligible relics are taken', () => {
+        const ids = runManager.getAvailableRelicIds(false, runManager.getAllStartingRelics());
+        const last = ids.pop();
+        runManager.player.relics.push(...ids);
+        const relic = rewardService.treasure();
+        expect(relic).toEqual({ type: 'RELIC', id: last });
+        const scene = createSceneStub(new RewardScene());
+        const node = runManager.map[0][0];
+        node.type = 'TREASURE';
+        runManager.enterNode(node);
+        scene.init({ treasure: true, rewards: { gold: 0, mastery: false, choices: [relic] } });
+        scene.handleChoice(relic);
+        scene.handleChoice(relic);
+        expect(runManager.regularWins).toBe(0);
+        expect(runManager.currentTier).toBe(1);
+        expect(runManager.hasRelic(last)).toBe(true);
+        expect(scene.scene.start).toHaveBeenCalledOnce();
+        expect(rewardService.treasure()).toEqual({ type: 'GOLD', value: 50 });
+    });
+
+    it('offers distinct potions and falls back to usable rewards with a full belt', () => {
+        const scene = createSceneStub(new RewardScene());
+        scene.init({ rewards: { mastery: false } });
+        expect(scene.stage).toBe('SUPPLIES');
+        const [coins, a, b] = rewardService.generateSupplies();
+        expect(coins.type).toBe('GOLD');
+        expect(a.potion.id).not.toBe(b.potion.id);
+        scene.handleChoice(a);
+        scene.handleChoice(b);
+        expect(runManager.player.potions).toEqual([a.potion]);
+        runManager.addPotion(a.potion);
+        runManager.addPotion(b.potion);
+        expect(rewardService.generateSupplies()).toEqual([coins]);
+        runManager.player.currentHP -= 3;
+        expect(rewardService.generateSupplies()[1]).toMatchObject({ type: 'HEAL', value: 3 });
     });
 
     it('should preserve tier 0 instead of falling back to tier 1', () => {
@@ -56,8 +143,16 @@ describe('RewardScene (B4)', () => {
         expect(completeSpy).not.toHaveBeenCalled();
         expect(scene.scene.start).not.toHaveBeenCalled();
 
-        // Step 2: pick a Mastery/utility reward
+        // A rapid second click on the same position must not select a new card.
         const startGold = runManager.player.gold;
+        scene.time.now += 150;
+        scene.handleChoice({ type: REWARD_TYPES.GOLD, value: 40 });
+        expect(runManager.player.gold).toBe(startGold);
+        expect(completeSpy).not.toHaveBeenCalled();
+        expect(scene.scene.start).not.toHaveBeenCalled();
+
+        // Step 2: pick a Mastery/utility reward once the click guard expires.
+        scene.time.now += 400;
         scene.handleChoice({ type: REWARD_TYPES.GOLD, value: 40 });
         expect(runManager.player.gold).toBe(startGold + 40);
         expect(completeSpy).toHaveBeenCalledTimes(1);

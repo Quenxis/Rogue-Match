@@ -1,9 +1,12 @@
 
 import { EventBus } from '../core/EventBus.js';
+import { pickVault } from '../logic/Vault.js';
 import { runManager } from '../core/RunManager.js';
 import { masteryManager } from '../logic/MasteryManager.js';
 import { RELICS } from '../data/relics.js';
 import { ACTS } from '../data/acts.js';
+import { OPPORTUNITIES } from '../combat/Opportunities.js';
+import { prepareStops } from '../logic/RouteOffers.js';
 import { STATUS_TYPES, EVENTS } from '../core/Constants.js';
 import { logManager } from '../core/LogManager.js';
 
@@ -257,9 +260,55 @@ export class DebugView {
             }
         });
 
+        for (const [kind, def] of Object.entries(OPPORTUNITIES)) {
+            addCheat('Next battle · ' + def.name, () => {
+                if (!window.game?.scene.isActive('MapScene')) return;
+                runManager.debugOpportunity = { kind, round: 1, debug: true };
+                this.toggle();
+            });
+        }
+
+        for (const type of ['VAULT', 'TREASURE']) {
+            addCheat('Play ' + type + ' (use one map node)', () => {
+                const scenes = window.game?.scene;
+                if (!scenes?.isActive('MapScene')) return;
+                const node = runManager.map[runManager.currentTier]?.find(n => n.status === 'AVAILABLE');
+                if (!node || ['BOSS', 'REST'].includes(node.type)) return;
+                node.type = type;
+                if (type === 'VAULT') node.vaultId = pickVault(runManager.currentActIndex);
+                this.toggle();
+                scenes.getScene('MapScene').handleNodeClick(node);
+            });
+        }
+
+        addCheat('Play Forge / Willow (use one map node)', () => {
+            const scenes = window.game?.scene;
+            if (!scenes?.isActive('MapScene')) return;
+            const map = scenes.getScene('MapScene');
+            const node = runManager.map[runManager.currentTier]?.find(n => n.status === 'AVAILABLE' && n.type !== 'BOSS');
+            if (!node) return;
+            node.type = 'EVENT';
+            node.eventId = runManager.currentActIndex ? 'whispering_willow' : 'ember_forge';
+            prepareStops(runManager, map.cache.json.get('events'));
+            this.toggle();
+            map.handleNodeClick(node);
+        });
+
         addCheat('Unlock All Masteries', () => {
-            masteryManager.traits.forEach((t, id) => runManager.unlockMastery(id));
+            masteryManager.traits.forEach((trait, id) => {
+                if (masteryManager.isAvailableToHero(trait)) runManager.unlockMastery(id);
+            });
             this.render();
+        });
+
+        addCheat('Jump to Rest Site (map)', () => {
+            const scenes = window.game?.scene;
+            if (!scenes?.isActive('MapScene') || scenes.isActive('BattleScene')) return;
+            const camp = runManager.map.flat().find(node => node.type === 'REST' && node.status !== 'COMPLETED');
+            if (!camp || camp.tier < runManager.currentTier) return;
+            runManager.currentTier = camp.tier;
+            this.toggle();
+            scenes.getScene('MapScene').handleNodeClick(camp);
         });
 
         addCheat('Jump to Next Act', () => {
@@ -281,7 +330,7 @@ export class DebugView {
     }
 
     renderMasteries() {
-        const traits = Array.from(masteryManager.traits.values());
+        const traits = Array.from(masteryManager.traits.values()).filter(trait => masteryManager.isAvailableToHero(trait));
         const byType = {};
         traits.forEach(t => {
             if (!byType[t.type]) byType[t.type] = [];

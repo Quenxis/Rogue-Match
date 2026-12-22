@@ -1,0 +1,181 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BattleStats, recentRuns, totals } from '../src/core/RunStats.js';
+import { runManager as run } from '../src/core/RunManager.js';
+import { readRun, saveRun, restoreRun, clearRun, finishBattle } from '../src/core/RunSave.js';
+import { EventBus } from '../src/core/EventBus.js';
+import { EVENTS } from '../src/core/Constants.js';
+import { CombatManager } from '../src/combat/CombatManager.js';
+import { showRunResult } from '../src/view/RunSummary.js';
+import { APP_VERSION } from '../src/core/Version.js';
+
+let combat;
+let store;
+
+function start(enemyId = 'dragon') {
+    combat = new CombatManager({ time: { delayedCall: vi.fn() } }, { enemyId });
+    combat.battleStats = new BattleStats(combat);
+    combat.init();
+    return combat.battleStats;
+}
+
+beforeEach(() => {
+    store = new Map();
+    vi.stubGlobal('localStorage', {
+        getItem: key => store.get(key) ?? null,
+        setItem: (key, value) => store.set(key, value),
+        removeItem: key => store.delete(key)
+    });
+    run.startNewRun('huntress');
+});
+
+afterEach(() => {
+    combat?.destroy();
+    combat = null;
+    run.resetRun();
+    vi.unstubAllGlobals();
+});
+
+describe('Local combat records', () => {
+    it.each(['Victory', 'Defeat'])('captures the final fight before resetting on %s', async outcome => {
+        run.startNewRun('warrior', 'berserker');
+        run.startNextAct();
+        run.currentTier = run.map.length - 1;
+        const room = run.currentTier + 1;
+        start('corrupted_treant');
+        combat.enemy.takeDamage(11);
+        finishBattle(run, combat, outcome);
+        await Promise.resolve();
+        if (outcome === 'Victory') run.currentTier++;
+        const scene = { start: vi.fn() };
+        showRunResult({ scene }, run);
+        expect(scene.start).toHaveBeenCalledWith('HeroSelectScene', {
+            summary: expect.objectContaining({
+                victory: outcome === 'Victory', hero: 'warrior', specialization: 'berserker',
+                act: 1, room, enemy: 'corrupted_treant', fights: 1, rounds: 1, dealt: 11
+            })
+        });
+        expect(run.selectedHeroId).toBeNull();
+        expect(run.battles).toHaveLength(0);
+        expect(recentRuns()[0]).toMatchObject({ outcome, battles: [expect.objectContaining({ dealt: 11 })] });
+    });
+
+    it('keeps the Warrior style for finished run comparisons', () => {
+        run.startNewRun('warrior', 'berserker');
+        clearRun(run, 'Defeat');
+        run.startNewRun('warrior');
+        expect(recentRuns()[0]).toMatchObject({ hero: 'warrior', specialization: 'berserker' });
+    });
+
+    it('captures the final Sword hit when Parry kills the player during the match', async () => {
+        run.player.currentHP = 1;
+        run.unlockMastery('sword_rare_parry');
+        start();
+        const lose = () => finishBattle(run, combat, 'Defeat');
+        EventBus.on(EVENTS.GAME_OVER, lose);
+        try {
+            combat.resolveMatchGroup('SWORD', 4);
+            await Promise.resolve();
+            expect(recentRuns()[0].battles[0]).toMatchObject({ entry: 1, exit: 0, dealt: 10, taken: 1 });
+        } finally {
+            EventBus.off(EVENTS.GAME_OVER, lose);
+        }
+    });
+
+    it('excludes theft with an empty purse and a lost target from counter rates', () => {
+        const stats = start();
+        stats.recordIntent({ technique: 'PICKPOCKET' }, { countered: true, steal: 0 });
+        stats.recordIntent({ technique: 'CURSED_SEED', seedId: 'old' }, { countered: true, seedId: null });
+        expect(stats.skills).toEqual([]);
+    });
+
+    it('keeps in-memory history isolated when the report prepends the active run', async () => {
+        vi.resetModules();
+        const stats = await import('../src/core/RunStats.js');
+        vi.stubGlobal('localStorage', undefined);
+        stats.archiveRun(run, 'Defeat');
+        stats.recentRuns().unshift({ outcome: 'In progress' });
+        expect(stats.recentRuns()).toHaveLength(1);
+        expect(stats.recentRuns()[0].outcome).toBe('Defeat');
+    });
+
+    it('counts HP actually lost, excluding Block, overkill and overhealing, once per fight', () => {
+        const stats = start();
+        combat.player.addBlock(5);
+        combat.player.takeDamage(9);
+        combat.player.heal(99);
+        combat.enemy.addBlock(12);
+        combat.enemy.takeDamage(200);
+        stats.finish(run, combat);
+        stats.finish(run, combat);
+        expect(run.battles).toHaveLength(1);
+        expect(run.battles[0]).toMatchObject({
+            act: 1, node: 1, version: APP_VERSION, rounds: 1, entry: 70, exit: 70,
+            dealt: 100, taken: 4, healed: 4, skills: []
+        });
+    });
+
+    it('records a revive, a second lethal hit and the last round of a lost fight', () => {
+        run.addRelic('phoenix_feather');
+        const stats = start();
+        combat.player.takeDamage(500);
+        combat.startPlayerTurn();
+        combat.player.takeDamage(500);
+        stats.finish(run, combat);
+        expect(run.battles[0]).toMatchObject({ rounds: 2, entry: 70, taken: 105, healed: 35, exit: 0 });
+    });
+
+    it('counts resolved techniques only, distinguishing partial reductions and full counters', () => {
+        const stats = start();
+        combat.executeEnemyIntent();
+        combat.generateEnemyIntent();
+        combat.enemy.currentIntent.matched = 3;
+        combat.getTechnique();
+        combat.executeEnemyIntent();
+        combat.enemy.forcedIntents.push(combat.enemy.moveset[1]);
+        combat.generateEnemyIntent();
+        combat.enemy.currentIntent.matched = 6;
+        combat.executeEnemyIntent();
+        combat.generateEnemyIntent();
+        stats.finish(run, combat);
+        expect(run.battles[0].skills).toEqual([{ name: 'Inferno', counters: 1, attempts: 2 }]);
+        expect(totals(run.battles)).toMatchObject({ counters: 1, attempts: 2, taken: 45 });
+    });
+
+    it('restores only checkpointed battles and archives a finished run independently of Continue', () => {
+        const stats = start();
+        stats.finish(run, combat);
+        run.startNextAct();
+        expect(saveRun(run)).toBe(true);
+        run.startNewRun('warrior');
+        expect(run.battles).toEqual([]);
+        expect(restoreRun(run, readRun())).toBe(true);
+        expect(run.battles).toHaveLength(1);
+        clearRun(run, 'Victory');
+        run.resetRun();
+        expect(readRun()).toBeNull();
+        expect(recentRuns()[0]).toMatchObject({ outcome: 'Victory', hero: 'huntress' });
+        expect(recentRuns()[0].battles).toHaveLength(1);
+    });
+
+    it('accepts saves without metrics and ignores corrupt optional history', () => {
+        saveRun(run);
+        const old = readRun();
+        delete old.battles;
+        expect(restoreRun(run, old)).toBe(true);
+        expect(run.battles).toEqual([]);
+        store.set('rogue-match.combat-history', '{broken');
+        expect(recentRuns()).toEqual([]);
+        expect(restoreRun(run, { ...old, battles: [null, { enemyId: 'rat' }] })).toBe(true);
+        expect(run.battles).toEqual([]);
+    });
+
+    it('keeps only the five latest completed runs, including event deaths', () => {
+        for (let i = 0; i < 6; i++) {
+            run.resetRun();
+            run.selectedHeroId = i ? 'warrior' : 'huntress';
+            clearRun(run, 'Event defeat');
+        }
+        expect(recentRuns()).toHaveLength(5);
+        expect(recentRuns().every(row => row.hero === 'warrior' && row.outcome === 'Event defeat')).toBe(true);
+    });
+});

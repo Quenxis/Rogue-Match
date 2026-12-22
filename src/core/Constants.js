@@ -3,9 +3,10 @@
  * @description Single Source of Truth for all game constants.
  */
 
-export const EVENTS = {
+export const EVENTS = Object.freeze({
     // Combat
     MATCHES_FOUND: 'combat:matches_found',
+    MATCH_GROUP_RESOLVED: 'combat:match_group_resolved',
     PLAYER_ATTACK: 'combat:player_attack',
     PLAYER_HEAL: 'combat:player_heal',
     PLAYER_DEFEND: 'combat:player_defend',
@@ -47,7 +48,7 @@ export const EVENTS = {
     ENTITY_HEALED: 'entity:healed',
     ENTITY_DAMAGED: 'entity:damaged',
     ENTITY_DEFENDED: 'entity:defended'
-};
+});
 
 export const ASSETS = {
     HERO: 'hero_sprite',
@@ -81,6 +82,7 @@ export const SKILLS = {
     FIREBALL: 'FIREBALL',
     HEAL: 'HEAL',
     SHIELD_SLAM: 'SHIELD_SLAM',
+    RECKONING: 'RECKONING',
     AIMED_SHOT: 'AIMED_SHOT',
     EXTRACTION: 'EXTRACTION',
     OUTBREAK: 'OUTBREAK'
@@ -104,6 +106,18 @@ export const SKILL_DATA = {
         name: 'Heal',
         desc: 'Restore 10 HP'
     },
+    RECKONING: {
+        cost: 8,
+        damage: 8,
+        missingHpScale: 16,
+        icon: 'SWORD',
+        color: 0xdd482c,
+        name: 'Reckoning',
+        get desc() {
+            const half = this.damage + this.missingHpScale / 2;
+            return `Deal ${this.damage} DMG. Blood Rage increases damage as HP falls (${half} at half HP).`;
+        }
+    },
     SHIELD_SLAM: {
         cost: 8, // Mana Cost
         shieldCost: 6, // Block/Shield Cost
@@ -111,7 +125,7 @@ export const SKILL_DATA = {
         icon: 'ability_3',
         color: 0x2222aa,
         name: 'Shield Slam',
-        desc: 'Spend your block and mana to deal 14 DMG'
+        desc: 'Spend 6 Block to deal 14 DMG.'
     },
     AIMED_SHOT: {
         cost: 5,
@@ -121,7 +135,7 @@ export const SKILL_DATA = {
         icon: 'ability_4', // User provided icon
         color: 0x22aa22,
         name: 'Aimed Shot',
-        desc: 'Deal 12 Piercing DMG +☠️\nRequirements: 9 or less [icon:icon_sword]on grid'
+        desc: 'Deal 12 piercing DMG and apply 1 Vulnerable.\nRequires 9 or fewer [icon:icon_sword] on the board.'
     },
     EXTRACTION: {
         cost: 3,
@@ -130,7 +144,7 @@ export const SKILL_DATA = {
         icon: 'ability_5', // Placeholder
         color: 0x88ff00,
         name: 'Extraction',
-        desc: 'Consume all [c:#39ff14]☣️[/c] stacks on the enemy.\nDeal damage equal to the number of [c:#39ff14]☣️[/c] consumed. Heal for 200% of the damage dealt.'
+        desc: 'Consume all ☣️. Deal 1 DMG per stack.\nHeal for twice the HP lost by the enemy.'
     },
     OUTBREAK: {
         cost: 8,
@@ -139,7 +153,7 @@ export const SKILL_DATA = {
         icon: 'ability_6', // Placeholder
         color: 0x44cc00,
         name: 'Outbreak',
-        desc: 'Convert 3 gems into [icon:icon_potion].\nWhen used, if the enemy has 6+ [c:#39ff14]☣️[/c]\n-> gain 1 Move.'
+        desc: 'Convert 3 gems into [icon:icon_potion].\nAt 6+ ☣️ gain 1 Move (subject to the turn limit).'
     }
 };
 
@@ -155,7 +169,13 @@ export const GRID_STATUS = {
     TRASH: 'TRASH'
 };
 
+// Gravity and refill start together. Keep the same settling margin before checking the next wave.
+export const GEM_DROP = Object.freeze({ delay: 200, duration: 400, ease: 'Bounce.easeOut' });
+export const GRID_SETTLE_MS = GEM_DROP.delay + GEM_DROP.duration + 300;
+
 export const GAME_SETTINGS = {
+    MAX_MANA: 15,
+    MAX_BONUS_MOVES: 2,
     MAX_MOVES: 3,
     GRID_ROWS: 8,
     GRID_COLS: 8,
@@ -181,8 +201,6 @@ export const STATUS_TYPES = {
     THORNS: 'THORNS',
     FOCUS: 'FOCUS',
     CRITICAL: 'CRITICAL',
-    WEAKNESS: 'WEAKNESS',
-    INVULNERABLE: 'INVULNERABLE',
     BARRICADE: 'BARRICADE', // Block retention
     VULNERABLE: 'VULNERABLE', // New Debuff
     WEAKNESS: 'WEAKNESS', // Deals 25% less damage
@@ -206,7 +224,16 @@ export const MATCH_MASTERY = {
 };
 
 export const POTION_DATA = {
-    HEAL: { value: 20 },
-    MANA: { value: 10 },
-    STRENGTH: { value: 2 }
+    HEAL: {
+        id: 'potion_heal', name: 'Health Potion', type: 'POTION', value: 20, cost: 30,
+        effect: 'Heal 20 HP', color: 0xff0000, icon: '❤️'
+    },
+    MANA: {
+        id: 'potion_mana', name: 'Mana Potion', type: 'POTION', value: 10, cost: 40,
+        effect: 'Gain up to 10 Mana', color: 0x0000ff, icon: '💧'
+    },
+    STRENGTH: {
+        id: 'potion_strength', name: 'Strength Potion', type: 'POTION', value: 2, cost: 50,
+        effect: '+2 per Sword on next match', color: 0xffaa00, icon: '💪'
+    }
 };

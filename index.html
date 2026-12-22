@@ -4,13 +4,40 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>RogueMatch</title>
+    <title>Rogue-Match</title>
+    <link rel="icon" href="assets/items/coin.png">
     <link rel="stylesheet" href="style.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.80.1/phaser.min.js"></script>
 </head>
 
 <body>
     <div id="game-container"></div>
+    <span id="game-version"></span>
+    <button id="open-stats" type="button">Run stats</button>
+    <dialog id="run-stats" aria-labelledby="stats-title">
+        <header>
+            <h2 id="stats-title">Combat record</h2>
+            <select aria-label="Choose run"></select>
+            <button type="button" aria-label="Close" id="close-stats">×</button>
+        </header>
+        <section aria-label="Run totals"></section>
+        <div class="stats-scroll">
+            <table>
+                <thead><tr>
+                    <th>Act · Node</th><th>Enemy</th><th>Rounds</th><th>HP in → out</th>
+                    <th>Dealt</th><th>Taken</th><th>Healed</th><th>Full counters</th><th>Opportunity</th>
+                </tr></thead>
+                <tbody></tbody>
+            </table>
+            <p id="stats-empty">Finish a battle to see its results here.</p>
+        </div>
+        <footer>
+            <span>Completed battles only. Damage counts HP lost on each side. Healing includes revives.<br>
+                Full counters count resolved abilities only. Partial reductions do not count.</span>
+            <button type="button" id="copy-stats">Copy report</button>
+        </footer>
+        <textarea hidden readonly aria-label="Report to copy"></textarea>
+    </dialog>
     <div id="ui-overlay">
         <!-- UI Elements can be injected here if really needed, but keeping it empty for now -->
     </div>

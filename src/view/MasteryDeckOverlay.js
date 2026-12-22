@@ -1,157 +1,150 @@
 import { runManager } from '../core/RunManager.js';
-import { masteryManager } from '../logic/MasteryManager.js';
-import { MasteryCard } from './MasteryCard.js';
+import { HEROES, heroLabel } from '../data/heroes.js';
+import { buildEntries, gemNames } from '../logic/BuildGuide.js';
+
+const pageSize = 8;
+const gold = '#edca85';
+const muted = '#a4bdce';
 
 export class MasteryDeckOverlay extends Phaser.GameObjects.Container {
     constructor(scene) {
         super(scene, 0, 0);
-        this.scene = scene;
-        this.setDepth(3000);
-        this.setScrollFactor(0);
-        this.setVisible(false);
-
+        this.setDepth(3000).setScrollFactor(0).setVisible(false);
+        const { width, height } = scene.scale;
+        this.add(scene.add.rectangle(width / 2, height / 2, width, height, 0x040a12, 0.94).setInteractive());
+        this.add(scene.add.rectangle(960, 540, 1720, 958, 0x0d1826).setStrokeStyle(2, 0x95784f));
+        this.add(scene.add.rectangle(312, 600, 420, 833, 0x101f2e));
+        this.content = scene.add.container(0, 0);
+        this.add(this.content);
+        this.filter = 'ALL';
+        this.sizeChoice = 3;
         this.page = 0;
-        this.cards = []; // Track active card objects
-
-        this._buildLayout();
-        this.scene.add.existing(this);
-    }
-
-    _buildLayout() {
-        const width = this.scene.scale.width;
-        const height = this.scene.scale.height;
-        const centerX = width / 2;
-        const centerY = height / 2;
-
-        // Overlay BG
-        const overlay = this.scene.add.rectangle(centerX, centerY, width, height, 0x000000, 0.95).setInteractive();
-        this.add(overlay);
-
-        // Border
-        const border = this.scene.add.rectangle(centerX, centerY, width - 10, height - 10, 0x000000, 0).setStrokeStyle(4, 0x00aaff);
-        this.add(border);
-
-        // Title
-        const title = this.scene.add.text(centerX, 40, 'MASTERY DECK', {
-            font: 'bold 40px Arial', fill: '#00aaff', stroke: '#000000', strokeThickness: 4
-        }).setOrigin(0.5);
-        this.add(title);
-
-        // Close Button
-        const closeBtn = this.scene.add.text(width - 50, 50, '✕', {
-            font: 'bold 50px Arial', fill: '#ff4444'
-        }).setOrigin(0.5).setInteractive({ useHandCursor: true })
-            .on('pointerdown', () => this.toggle(false));
-        this.add(closeBtn);
-
-        // Content Container for Cards
-        this.cardContainer = this.scene.add.container(0, 0);
-        this.add(this.cardContainer);
+        scene.add.existing(this);
     }
 
     toggle(forceState = null) {
-        const newState = forceState !== null ? forceState : !this.visible;
-        this.setVisible(newState);
+        this.setVisible(forceState ?? !this.visible);
+        if (!this.visible) return;
+        this.filter = runManager.matchMasteries.size ? 'ALL' : 'RELICS';
+        this.sizeChoice = 3;
+        this.page = 0;
+        this.refresh();
+    }
 
-        if (this.visible) {
-            this.page = 0;
-            this.refresh();
-        }
+    text(x, y, value, font, color, center = false, wrap = 0) {
+        const style = { font, color, lineSpacing: 4 };
+        if (wrap) style.wordWrap = { width: wrap };
+        const line = this.scene.add.text(x, y, value, style).setOrigin(center ? 0.5 : 0, 0.5).setResolution(2);
+        this.content.add(line);
+        return line;
+    }
+
+    button(x, y, w, h, active, onClick) {
+        const base = active ? 0x294351 : 0x182b3c;
+        const rect = this.scene.add.rectangle(x, y, w, h, base).setInteractive({ useHandCursor: true });
+        if (active) rect.setStrokeStyle(2, 0xcda760);
+        rect.on('pointerover', () => rect.setFillStyle(0x304b60));
+        rect.on('pointerout', () => rect.setFillStyle(base));
+        rect.on('pointerdown', onClick);
+        this.content.add(rect);
+    }
+
+    gem(x, y, key, size) {
+        const image = this.scene.add.image(x, y, key);
+        this.content.add(image.setScale(size / Math.max(image.width, image.height)));
+    }
+
+    refreshStats() {
+        const hero = heroLabel(runManager.selectedHeroId, runManager.specialization);
+        const player = runManager.player;
+        const stats = `${hero}     ·     ${player.currentHP}/${player.maxHP} HP     ·     ${player.gold} Gold`;
+        this.stats.setText(stats);
     }
 
     refresh() {
-        this.cardContainer.removeAll(true);
-        this.cards = [];
+        this.content.removeAll(true);
+        this.text(151, 123, 'Your build', 'bold 43px Georgia', '#fff1d7');
+        this.stats = this.text(570, 125, '', '25px Arial', muted);
+        this.refreshStats();
+        this.button(1740, 123, 66, 60, false, () => this.toggle(false));
+        this.text(1740, 122, '×', '38px Arial', '#ffffff', true);
 
-        const traitsIds = Array.from(runManager.matchMasteries) || [];
-        const width = this.scene.scale.width;
-        const height = this.scene.scale.height;
-        const centerX = width / 2;
-
-        if (traitsIds.length === 0) {
-            this.cardContainer.add(this.scene.add.text(centerX, height / 2, 'No Traits collected yet.', {
-                font: 'italic 32px Arial', fill: '#888888'
-            }).setOrigin(0.5));
-            return;
-        }
-
-        // --- GRID CONFIG ---
-        const cardW = 230;
-        const cardH = 320;
-        const gap = 20;
-        const startY = 120;
-
-        const availableW = width - 100;
-        const availableH = height - 200;
-
-        let cols = Math.floor(availableW / (cardW + gap));
-        let rows = Math.floor(availableH / (cardH + gap));
-        cols = Math.max(1, cols);
-        rows = Math.max(1, rows);
-
-        const itemsPerPage = cols * rows;
-        const totalPages = Math.ceil(traitsIds.length / itemsPerPage);
-
-        // Clamp Page
-        if (this.page < 0) this.page = 0;
-        if (this.page >= totalPages) this.page = totalPages - 1;
-
-        // Slice Data
-        const startIdx = this.page * itemsPerPage;
-        const pageTraitsIds = traitsIds.slice(startIdx, startIdx + itemsPerPage);
-
-        // Render Cards
-        const totalGridW = cols * cardW + (cols - 1) * gap;
-        const startX = centerX - totalGridW / 2 + cardW / 2;
-        const renderStartY = startY + cardH / 2;
-
-        pageTraitsIds.forEach((id, index) => {
-            const trait = masteryManager.traits.get(id);
-            if (!trait) return;
-
-            const col = index % cols;
-            const row = Math.floor(index / cols);
-            const x = startX + col * (cardW + gap);
-            const y = renderStartY + row * (cardH + gap);
-
-            const card = new MasteryCard(this.scene, x, y, trait, cardW, cardH);
-            card.disableInteractive(); // Deck is view-only, no hand cursor needed
-            this.cardContainer.add(card);
-            this.cards.push(card);
+        const labels = { ALL: 'All Masteries', RELICS: 'All relics', ...gemNames };
+        const all = buildEntries('ALL');
+        const relics = buildEntries('RELICS');
+        Object.entries(labels).forEach(([key, title], index) => {
+            const y = index < 2 ? 249 + index * 84 : 487 + (index - 2) * 84;
+            const selected = this.filter === key;
+            this.button(312, y, 352, 70, selected, () => {
+                this.filter = key;
+                this.page = 0;
+                this.refresh();
+            });
+            if (index >= 2) this.gem(177, y, key, 44);
+            this.text(index < 2 ? 162 : 221, y, title, 'bold 24px Arial', selected ? gold : '#e1ecf5');
+            if (index < 2) {
+                this.text(447, y, String(index ? relics.length : all.length), 'bold 23px Arial', muted, true);
+            }
         });
-
-        // --- PAGINATION ---
-        if (totalPages > 1) {
-            const controlsY = height - 60;
-
-            // Page Indicator
-            this.cardContainer.add(this.scene.add.text(centerX, controlsY, `Page ${this.page + 1} / ${totalPages}`, {
-                font: 'bold 24px Arial', fill: '#ffffff'
-            }).setOrigin(0.5));
-
-            // Prev
-            if (this.page > 0) {
-                const prev = this.scene.add.text(centerX - 120, controlsY, '◄ Prev', {
-                    font: 'bold 24px Arial', fill: '#00aaff', backgroundColor: '#222222', padding: { x: 10, y: 5 }
-                }).setOrigin(0.5).setInteractive({ useHandCursor: true })
-                    .on('pointerdown', () => {
-                        this.page--;
-                        this.refresh();
-                    });
-                this.cardContainer.add(prev);
-            }
-
-            // Next
-            if (this.page < totalPages - 1) {
-                const next = this.scene.add.text(centerX + 120, controlsY, 'Next ►', {
-                    font: 'bold 24px Arial', fill: '#00aaff', backgroundColor: '#222222', padding: { x: 10, y: 5 }
-                }).setOrigin(0.5).setInteractive({ useHandCursor: true })
-                    .on('pointerdown', () => {
-                        this.page++;
-                        this.refresh();
-                    });
-                this.cardContainer.add(next);
+        this.text(153, 419, 'FILTER BY GEM', 'bold 18px Arial', muted);
+        const byGem = !!gemNames[this.filter];
+        const entries = byGem ? buildEntries(this.filter, this.sizeChoice) : this.filter === 'ALL' ? all : relics;
+        this.text(570, 247, labels[this.filter] + (byGem ? ' matches' : ''), 'bold 35px Georgia', '#fff1d7');
+        if (byGem) {
+            [3, 4, 5].forEach((size, i) => {
+                const x = 1325 + i * 172;
+                this.button(x, 245, 156, 58, size === this.sizeChoice, () => {
+                    this.sizeChoice = size;
+                    this.page = 0;
+                    this.refresh();
+                });
+                const label = size === 5 ? '5+' : size;
+                this.text(x, 245, 'Match ' + label, 'bold 22px Arial', '#fff1d7', true);
+            });
+        }
+        const hint = byGem ? 'Eligible bonuses for this match size. Conditions and turn limits still apply.'
+            : this.filter === 'ALL' ? 'Passives stack with the highest matching tier. Select a gem to compare sizes.'
+                : 'Equipped for this run. Select a gem to see which relics trigger on a match.';
+        this.text(570, 302, hint, '22px Arial', muted);
+        const pages = Math.max(1, Math.ceil(entries.length / pageSize));
+        this.page = Math.min(this.page, pages - 1);
+        const start = this.page * pageSize;
+        entries.slice(start, start + pageSize).forEach((entry, i) => {
+            this.drawEntry(566 + (i % 2) * 613, 345 + Math.floor(i / 2) * 149, entry);
+        });
+        if (!entries.length) {
+            this.text(1168, 602, 'No bonuses yet', 'bold 32px Georgia', gold, true);
+            const hint = byGem ? 'This match still gives its normal effect.' : 'Find upgrades on your journey.';
+            this.text(1168, 652, hint, '23px Arial', muted, true);
+        }
+        if (pages > 1) {
+            this.text(1170, 966, `${this.page + 1}  /  ${pages}`, '22px Arial', muted, true);
+            for (const step of [-1, 1]) {
+                if (this.page + step < 0 || this.page + step >= pages) continue;
+                const x = 1170 + 160 * step;
+                this.button(x, 966, 134, 54, false, () => {
+                    this.page += step;
+                    this.refresh();
+                });
+                this.text(x, 966, step < 0 ? '‹  Prev' : 'Next  ›', 'bold 22px Arial', gold, true);
             }
         }
+    }
+
+    drawEntry(x, y, entry) {
+        this.content.add(this.scene.add.rectangle(x, y, 594, 136, 0x162635).setOrigin(0));
+        if (entry.icon) this.text(x + 46, y + 43, entry.icon, '40px "Segoe UI Emoji"', '#ffffff', true);
+        else this.gem(x + 46, y + 43, entry.type, 50);
+        const name = this.text(x + 89, y + 28, entry.name, 'bold 25px Arial', '#fff5e3');
+        if (name.width > 478) name.setScale(478 / name.width);
+        const category = entry.heroId ? HEROES[entry.heroId].name + '   ·   ' : '';
+        const label = entry.icon ? entry.label : `${entry.label}   ·   ${category}${entry.rarity}`;
+        this.text(x + 89, y + 59, label, 'bold 18px Arial', entry.icon ? gold : '#81d5c1');
+        const effect = entry.icon ? entry.description
+            : entry.description.replace(/^Match-[345] /, '').replace(' (Match-3 tier)', '');
+        const desc = effect.replace(/\[icon:icon_(\w+)\]/g, (_, key) => gemNames[key.toUpperCase()])
+            .replace(/\s+/g, ' ');
+        const body = this.text(x + 23, y + 101, desc, '20px Arial', '#d2deea', false, 550);
+        if (body.height > 58) body.setScale(58 / body.height);
     }
 }

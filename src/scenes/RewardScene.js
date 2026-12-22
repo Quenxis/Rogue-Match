@@ -1,8 +1,12 @@
+import { backdrop } from '../view/RouteUI.js';
 import { runManager } from '../core/RunManager.js';
 import { rewardService, REWARD_TYPES } from '../logic/RewardService.js';
 import { RELICS } from '../data/relics.js';
 import { TopBar } from '../view/TopBar.js';
 import { MasteryCard } from '../view/MasteryCard.js';
+import { getRewardNote } from '../logic/BuildGuide.js';
+
+const STAGE_CLICK_GUARD_MS = 400;
 
 export class RewardScene extends Phaser.Scene {
     constructor() {
@@ -11,11 +15,14 @@ export class RewardScene extends Phaser.Scene {
 
     init(data = {}) {
         const rewards = data.rewards || {};
+        this.treasure = !!data.treasure;
         this.baseGold = rewards.gold ?? 10;
         this.specialChoices = Array.isArray(rewards.choices) ? rewards.choices : [];
         this.tier = data.tier !== undefined ? data.tier : (runManager.currentTier ?? 0);
-        this.stage = this.specialChoices.length > 0 ? 'RELIC' : 'MASTERY';
+        this.offerMastery = rewards.mastery ?? true;
+        this.stage = this.specialChoices.length ? 'RELIC' : this.offerMastery ? 'MASTERY' : 'SUPPLIES';
         this.hasChosen = false;
+        this.acceptChoiceAt = 0;
         this.goldAdded = false;
         this.rewardCards = [];
         this.subtitleText = null;
@@ -24,36 +31,34 @@ export class RewardScene extends Phaser.Scene {
     create() {
         const centerX = this.scale.width / 2;
 
-        // Overlay Background (Opaque to hide potential visual artifacts)
-        this.add.rectangle(centerX, this.scale.height / 2, this.scale.width, this.scale.height, 0x000000, 1.0);
-
-        // UI: Top Bar
-        this.topBar = new TopBar(this);
-
-        // Title
-        this.add.text(centerX, this.scale.height * 0.15, 'VICTORY!', {
-            font: 'bold 48px Arial',
-            fill: '#ffd700',
-            stroke: '#000000',
-            strokeThickness: 6
-        }).setOrigin(0.5);
-
-        // Base Gold
-        const goldY = this.scale.height * 0.22;
-        this.add.text(centerX, goldY, `Base Loot: 💰 +${this.baseGold}`, {
-            font: '24px Arial', fill: '#ffff00'
-        }).setOrigin(0.5);
+        const { height } = this.scale;
+        backdrop(this, 0.61);
 
         // Add base gold immediately
-        if (!this.goldAdded) {
+        if (!this.goldAdded && !this.treasure) {
             runManager.addGold(this.baseGold);
             this.goldAdded = true;
         }
 
-        // Subtitle (updated per stage)
-        this.subtitleText = this.add.text(centerX, this.scale.height * 0.3, '', {
-            font: 'bold 28px Arial', fill: '#ffffff'
+        this.topBar = new TopBar(this);
+        this.add.text(centerX, 131, this.treasure ? 'T R E A S U R E' : 'V I C T O R Y', {
+            font: 'bold 26px Arial', color: '#f3cd85'
         }).setOrigin(0.5);
+        this.subtitleText = this.add.text(centerX, 203, '', {
+            font: 'bold 58px Georgia', color: '#fff2d6'
+        }).setOrigin(0.5);
+        if (!this.treasure) {
+            this.add.image(centerX - 101, 273, 'COIN').setDisplaySize(36, 36);
+            this.add.text(centerX + 21, 273, `+${this.baseGold} Gold collected`, {
+                font: '24px Arial', color: '#ffe49c'
+            }).setOrigin(0.5);
+        }
+        const build = this.add.text(centerX, height - 108, '📖   View your build', {
+            font: 'bold 24px Arial', color: '#f4ddac', backgroundColor: '#192a35', padding: { x: 30, y: 15 }
+        }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+        build.on('pointerover', () => build.setBackgroundColor('#2c4551'));
+        build.on('pointerout', () => build.setBackgroundColor('#192a35'));
+        build.on('pointerdown', () => this.topBar.toggleMasteryDeck());
 
         this.renderCurrentStage();
     }
@@ -72,16 +77,18 @@ export class RewardScene extends Phaser.Scene {
         this.hasChosen = false;
 
         const centerX = this.scale.width / 2;
-        const startY = this.scale.height * 0.58;
-        const gapX = 260;
+        const startY = this.scale.height * 0.565;
+        const gapX = 442;
 
-        const choices = this.stage === 'RELIC'
-            ? this.specialChoices
-            : rewardService.generateRewards(this.tier);
-
-        if (this.subtitleText) {
-            this.subtitleText.setText(this.stage === 'RELIC' ? 'CHOOSE A RELIC' : 'CHOOSE A MASTERY');
-        }
+        const choices = this.stage === 'RELIC' ? this.specialChoices
+            : this.stage === 'SUPPLIES' ? rewardService.generateSupplies() : rewardService.generateRewards(this.tier);
+        const twoStages = this.specialChoices.length && this.offerMastery;
+        const labels = {
+            RELIC: twoStages ? 'Choose a relic  ·  1 / 2' : 'Choose a relic',
+            MASTERY: twoStages ? 'Choose a reward  ·  2 / 2' : 'Choose a reward',
+            SUPPLIES: 'Take supplies'
+        };
+        this.subtitleText?.setText(this.treasure ? 'Take your treasure' : labels[this.stage]);
 
         const startX = centerX - ((choices.length - 1) * gapX) / 2;
         choices.forEach((choice, index) => {
@@ -90,36 +97,40 @@ export class RewardScene extends Phaser.Scene {
     }
 
     createRewardCard(x, y, choice) {
-        let cardData = { ...choice };
+        let cardData = { ...choice, rarity: choice.rarity ?? 'SUPPLY' };
 
         if (choice.type === 'RELIC') {
             const relic = RELICS[choice.id];
             cardData = {
                 type: 'SHIELD',
+                icon: relic?.icon,
                 name: relic ? relic.name : choice.id,
                 rarity: 'RELIC',
                 description: relic ? relic.description : ''
             };
         } else if (choice.type === REWARD_TYPES.GOLD) {
             cardData.type = 'COIN';
-            if (!cardData.name) cardData.name = `+${choice.value} Gold`;
+            if (!cardData.title) cardData.name = `+${choice.value} Gold`;
             if (!cardData.description) cardData.description = `Gain ${choice.value} Gold.`;
-        } else if (choice.type === REWARD_TYPES.HEAL) {
+        } else if (choice.type === REWARD_TYPES.HEAL || choice.type === REWARD_TYPES.MAX_HP) {
             cardData.type = 'POTION';
-        } else if (choice.type === REWARD_TYPES.MAX_HP) {
-            cardData.type = 'POTION';
+        } else if (choice.type === REWARD_TYPES.POTION) {
+            cardData.icon = choice.potion.icon;
         } else if (choice.type === REWARD_TYPES.TRAIT && choice.gemType) {
             cardData.type = choice.gemType;
         }
 
-        const card = new MasteryCard(this, x, y, cardData, 240, 360);
+        cardData.note = getRewardNote(choice);
+        const card = new MasteryCard(this, x, y, cardData, 404, 540);
         this.add.existing(card);
         this.rewardCards.push(card);
 
         card.bg.on('pointerover', () => {
-            this.tweens.add({ targets: card, scale: 1.05, duration: 100 });
+            this.tweens.killTweensOf(card);
+            this.tweens.add({ targets: card, scale: 1.035, duration: 100 });
         })
             .on('pointerout', () => {
+                this.tweens.killTweensOf(card);
                 this.tweens.add({ targets: card, scale: 1.0, duration: 100 });
             })
             .on('pointerdown', () => {
@@ -128,7 +139,7 @@ export class RewardScene extends Phaser.Scene {
     }
 
     handleChoice(choice) {
-        if (this.hasChosen) return;
+        if (this.hasChosen || this.time.now < this.acceptChoiceAt) return;
         this.hasChosen = true;
 
         if (this.stage === 'RELIC') {
@@ -144,7 +155,13 @@ export class RewardScene extends Phaser.Scene {
                 this.topBar.render();
             }
 
+            if (!this.offerMastery) {
+                this.finishRewards();
+                return;
+            }
             this.stage = 'MASTERY';
+            // The new cards occupy the same positions. Ignore the second click of a double-click.
+            this.acceptChoiceAt = this.time.now + STAGE_CLICK_GUARD_MS;
             this.renderCurrentStage();
             return;
         }
@@ -152,6 +169,11 @@ export class RewardScene extends Phaser.Scene {
         if (choice.type === REWARD_TYPES.TRAIT) {
             runManager.unlockMastery(choice.id);
             console.log(`[Reward] Gained Trait: ${choice.title}`);
+        } else if (choice.type === REWARD_TYPES.POTION) {
+            if (!runManager.addPotion(choice.potion)) {
+                this.hasChosen = false;
+                return;
+            }
         } else if (choice.type === REWARD_TYPES.GOLD) {
             runManager.addGold(choice.value);
         } else if (choice.type === REWARD_TYPES.HEAL) {
@@ -163,7 +185,10 @@ export class RewardScene extends Phaser.Scene {
             if (this.topBar && this.topBar.render) this.topBar.render();
         }
 
-        // Proceed
+        this.finishRewards();
+    }
+
+    finishRewards() {
         runManager.completeLevel();
         this.scene.start('MapScene');
     }

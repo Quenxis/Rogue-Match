@@ -1,8 +1,10 @@
 import { TopBar } from '../view/TopBar.js';
 import { runManager } from '../core/RunManager.js';
-import { AssetFactory } from '../view/AssetFactory.js';
-import { createVersionWatermark } from '../view/UIHelper.js';
 import { RELICS } from '../data/relics.js';
+import { POTION_DATA } from '../core/Constants.js';
+import { Merchant, RELIC_PRICE, RESTOCK_PRICE, salePrice } from '../logic/RouteOffers.js';
+import { getRewardNote } from '../logic/BuildGuide.js';
+import { action, backdrop, caption, effectText } from '../view/RouteUI.js';
 
 export class ShopScene extends Phaser.Scene {
     constructor() {
@@ -10,190 +12,108 @@ export class ShopScene extends Phaser.Scene {
     }
 
     create() {
-        // UI TopBar
+        backdrop(this);
         this.topBar = new TopBar(this);
+        this.merchant = new Merchant(runManager, runManager.currentNode?.stock);
+        this.items = this.add.container(0, 0);
+        this.pendingSale = null;
+
+        caption(this, 960, 125, 'The Merchant', 'bold 55px Georgia', '#ffedca');
+        action(this, 269, 126, 256, '📖   Your build', () => this.topBar.toggleMasteryDeck());
+        action(this, 1650, 126, 256, 'Leave shop  ›', () => {
+            runManager.completeLevel();
+            this.scene.start('MapScene');
+        });
+        this.refresh();
+    }
+
+    refresh() {
+        this.items.removeAll(true);
         this.topBar.render();
-
-        const centerX = this.scale.width / 2;
-        const centerY = this.scale.height / 2;
-
-        // Background
-        this.add.rectangle(centerX, centerY, this.scale.width, this.scale.height, 0x111111);
-
-        // Title
-        this.add.text(centerX, 80, 'MERCHANT', { font: '32px Arial', fill: '#ffd700' }).setOrigin(0.5); // Lowered slightly
-
-        // Gold Display (Handled by TopBar now, but we can keep a shop specific one or remove)
-        // Removing duplicate gold display for cleaner UI
-        // this.goldText = ...
-
-        // Exit Button
-        const exitBtn = this.add.text(centerX, this.scale.height - 50, 'Leave Shop', {
-            font: '24px Arial',
-            fill: '#ffffff',
-            backgroundColor: '#444444',
-            padding: { x: 20, y: 10 }
-        })
-            .setOrigin(0.5)
-            .setInteractive({ useHandCursor: true })
-            .on('pointerdown', () => {
-                runManager.completeLevel();
-                this.scene.start('MapScene');
-            });
-
-        exitBtn.on('pointerover', () => exitBtn.setStyle({ fill: '#ffff00' }));
-        exitBtn.on('pointerout', () => exitBtn.setStyle({ fill: '#ffffff' }));
-
+        const { replacements, relics } = this.merchant;
+        const { gold, potions } = runManager.player;
+        const canRestock = replacements > 0 && gold >= RESTOCK_PRICE;
+        const label = replacements
+            ? `Replace ${replacements} unsold   ·   ${RESTOCK_PRICE} Gold` : 'No more stock';
+        this.items.add([
+            caption(this, 158, 232, 'RELICS', 'bold 22px Arial', '#edcc88', undefined, 'left'),
+            caption(this, 1030, 232, 'One restock per visit', '21px Arial', '#adbfcd'),
+            action(this, 1510, 232, 500, label, canRestock ? () => {
+                if (this.merchant.restock()) this.afterTrade();
+            } : null),
+            caption(this, 158, 667, 'POTIONS', 'bold 22px Arial', '#edcc88', undefined, 'left'),
+            caption(this, 1630, 667, `Belt   ·   ${potions.length} / 3`, '22px Arial', '#b8d5d9')
+        ]);
+        if (!relics.length) {
+            this.items.add(caption(this, 960, 459, 'All available relics collected.', '28px Georgia', '#cee0ea'));
+        }
         this.generateShopItems();
+        this.items.add(caption(this, 960, 891, 'Sell a potion for half its price', 'bold 23px Arial', '#e4ceaa'));
+        if (!potions.length) {
+            this.items.add(caption(this, 960, 961, 'Your belt is empty', '22px Arial', '#a8bbca'));
+        }
+        potions.forEach((potion, i) => {
+            const x = 960 + (i - (potions.length - 1) / 2) * 465;
+            const selected = this.pendingSale === i;
+            const text = `${selected ? 'Confirm' : 'Sell'} ${potion.name}   ·   +${salePrice(potion)} Gold`;
+            this.items.add(action(this, x, 963, 445, text, () => {
+                if (selected) {
+                    if (this.merchant.sell(i)) this.afterTrade();
+                } else {
+                    this.pendingSale = i;
+                    this.refresh();
+                }
+            }, selected));
+        });
+    }
 
-        createVersionWatermark(this);
+    afterTrade() {
+        this.pendingSale = null;
+        this.refresh();
     }
 
     generateShopItems() {
-        // --- ROW 1: RELICS ---
-        const startingRelics = runManager.getAllStartingRelics();
-        let availableRelics = runManager.getAvailableRelicIds(false, startingRelics);
-        // Shuffle and take 3
-        availableRelics.sort(() => Math.random() - 0.5);
-        const relicIds = availableRelics.slice(0, 3);
-
-        const relicItems = relicIds.map(id => {
-            const r = RELICS[id];
-            return {
-                id: id,
-                name: r.name,
-                cost: 100, // Relic Price
-                type: 'RELIC',
-                effect: r.description,
-                color: r.color || 0x888888,
-                icon: r.icon
-            };
+        this.merchant ??= new Merchant(runManager);
+        const center = this.scale.width / 2;
+        const relics = this.merchant.relics;
+        relics.forEach((id, i) => {
+            const { name, icon, description } = RELICS[id];
+            const x = center + (i - (relics.length - 1) / 2) * 544;
+            this.createShopCard(x, 455, { id, name, icon, effect: description, type: 'RELIC', cost: RELIC_PRICE });
         });
-
-        // --- ROW 2: POTIONS ---
-        const potItems = [
-            { id: 'potion_heal', name: 'Health Potion', cost: 30, type: 'POTION', effect: 'Heal 20 HP', color: 0xff0000, icon: '❤️' },
-            { id: 'potion_mana', name: 'Mana Potion', cost: 40, type: 'POTION', effect: 'Gain 10 Mana', color: 0x0000ff, icon: '💧' },
-            { id: 'potion_strength', name: 'Strength Potion', cost: 50, type: 'POTION', effect: '+2 Str for Combat', color: 0xffaa00, icon: '💪' }
-        ];
-
-        // RENDER ROW 1 (Relics) at Y = 300
-        const centerX = this.scale.width / 2;
-        const gap = 250;
-        const startX = centerX - gap;
-
-        relicItems.forEach((item, index) => {
-            // Center one is at X. Left is X-gap, Right is X+gap
-            // If we have fewer than 3, center them? Logic below assumes 3 for now, or just centers based on length.
-            const xOffset = (index - (relicItems.length - 1) / 2) * gap;
-            this.createShopCard(centerX + xOffset, 300, item);
-        });
-
-        // RENDER ROW 2 (Potions) at Y = 600
-        potItems.forEach((item, index) => {
-            const xOffset = (index - (potItems.length - 1) / 2) * gap;
-            this.createShopCard(centerX + xOffset, 550, item);
+        Object.values(POTION_DATA).forEach((item, i, potions) => {
+            this.createShopCard(center + (i - (potions.length - 1) / 2) * 544, 774, item);
         });
     }
 
     createShopCard(x, y, item) {
-        const container = this.add.container(x, y);
-
-        const h = 220;
-        const w = 200;
-        const bg = this.add.rectangle(0, 0, w, h, 0x222222).setStrokeStyle(2, 0x666666);
-
-        // Header (Type)
-        const typeText = this.add.text(0, -90, item.type, { font: '12px Arial', fill: '#888888' }).setOrigin(0.5);
-
-        const nameText = this.add.text(0, -65, item.name, { font: 'bold 16px Arial', fill: '#ffffff', wordWrap: { width: w - 20 }, align: 'center' }).setOrigin(0.5);
-
-        // Icon Config
-        let iconObj;
-        if (item.icon && item.icon.length < 5) {
-            // Emoji / Text Icon
-            // Background circle
-            this.add.circle(0, -10, 35, item.color, 0.3).setStrokeStyle(2, item.color); // Add to scene not container first? No, add to container later.
-            // Wait, need to add to container.
-            const circle = this.add.circle(0, -10, 35, item.color, 0.3).setStrokeStyle(2, item.color);
-            const emoji = this.add.text(0, -10, item.icon, { fontSize: '40px' }).setOrigin(0.5);
-            container.add([circle, emoji]);
-        } else {
-            // Default / Sprite placeholder
-            const circle = this.add.circle(0, -10, 30, item.color);
-            container.add(circle);
+        const isRelic = item.type === 'RELIC';
+        const sold = this.merchant.sold.has(item.id);
+        const full = !isRelic && runManager.player.potions.length >= 3;
+        const canBuy = !sold && !full && runManager.player.gold >= item.cost;
+        const price = `${item.cost} Gold`;
+        const label = sold ? 'Sold' : full ? 'Belt full' : canBuy ? 'Buy   ·   ' + price : 'Need ' + price;
+        const height = isRelic ? 338 : 156;
+        const top = -height / 2;
+        const bg = this.add.rectangle(0, 0, 516, height, 0x0d1b2b, 0.97)
+            .setStrokeStyle(2, isRelic ? 0xb5945c : 0x547888);
+        const content = [
+            bg,
+            caption(this, -207, top + 44, item.icon, '45px "Segoe UI Emoji"', '#ffffff'),
+            caption(this, -160, top + 33, item.name, 'bold 27px Georgia', '#fff1d7', 397, 'left'),
+            caption(this, isRelic ? 0 : -160, top + (isRelic ? 112 : 66), effectText(item.effect),
+                isRelic ? '22px Arial' : '20px Arial', '#d2deea', isRelic ? 462 : 402, isRelic ? 'center' : 'left')
+        ];
+        if (isRelic && !sold) {
+            const note = getRewardNote(item);
+            content.push(caption(this, 0, 11, note.label, 'bold 19px Arial', '#81d5c1'));
+            content.push(caption(this, 0, 55, note.text, '20px Arial', '#bdd4da', 462));
         }
-
-        const descText = this.add.text(0, 45, item.effect, { font: '12px Arial', fill: '#aaaaaa', align: 'center', wordWrap: { width: w - 20 } }).setOrigin(0.5);
-
-        const costText = this.add.text(0, 80, `${item.cost} G`, { font: 'bold 20px Arial', fill: '#ffd700' }).setOrigin(0.5);
-
-        const buyBtnBase = this.add.rectangle(0, 110, w - 20, 30, 0x00aa00).setInteractive({ useHandCursor: true });
-        const buyBtnText = this.add.text(0, 110, 'BUY', { font: '16px Arial', fill: '#ffffff' }).setOrigin(0.5);
-
-        // Add remaining elements
-        container.add([bg, typeText, nameText, descText, costText, buyBtnBase, buyBtnText]);
-        // Note: Icon added conditionally above to be behind text if needed, but z-order in container is purely insertion order.
-        // Actually I didn't add the conditionally created icon to container correctly in the `else` block? 
-        // Logic above `container.add([circle, emoji])` works.
-        // Let's ensure Z-order: BG -> Circle -> Emoji -> Text.
-        // My `container.add` at the end adds BG on TOP of emoji if I am not careful.
-        // Let's reorder:
-        container.sendToBack(bg);
-
-        // Logic
-        buyBtnBase.on('pointerdown', () => {
-            this.buyItem(item, container, buyBtnBase);
-        });
-
-        // Initial Price Check
-        if (runManager.player.gold < item.cost) {
-            costText.setFill('#ff0000');
-        }
-    }
-
-    buyItem(item, container, button) {
-        if (runManager.player.gold >= item.cost) {
-            // Try add to inventory
-            let success = false;
-
-            if (item.type === 'POTION') {
-                success = runManager.addPotion(item);
-            } else if (item.type === 'RELIC') {
-                success = runManager.addRelic(item.id);
-            }
-
-            if (success) {
-                runManager.spendGold(item.cost);
-                this.topBar.render();
-
-                // Feedback
-                const successText = this.add.text(0, 0, 'SOLD!', { font: '24px Arial', fill: '#00ff00', stroke: '#000000', strokeThickness: 4 }).setOrigin(0.5);
-                container.add(successText);
-
-                button.disableInteractive().setFillStyle(0x333333); // Disable button
-
-                // Dim the whole card
-                container.setAlpha(0.5);
-
-            } else {
-                let msg = 'Inventory Full!';
-                if (item.type === 'RELIC') msg = 'Already Owned!'; // addRelic returns false if owned (or failed)
-                this.showFeedback(container.x, container.y, msg);
-            }
-        } else {
-            this.showFeedback(container.x, container.y, 'Not Enough Gold!');
-        }
-    }
-
-    showFeedback(x, y, message) {
-        const text = this.add.text(x, y, message, { font: '20px Arial', fill: '#ff0000', stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5);
-        this.tweens.add({
-            targets: text,
-            y: y - 50,
-            alpha: 0,
-            duration: 1000,
-            onComplete: () => text.destroy()
-        });
+        const buy = action(this, 0, -top - 40, 464, label, canBuy ? () => {
+            if (this.merchant.buy(item)) this.afterTrade();
+        } : null, canBuy);
+        const card = this.add.container(x, y, [...content, buy]);
+        if (sold) card.setAlpha(0.52);
+        this.items.add(card);
     }
 }

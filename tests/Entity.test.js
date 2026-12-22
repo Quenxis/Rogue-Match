@@ -105,4 +105,14 @@ describe('Entity.takeDamage ordering (B5)', () => {
         expect(a.currentHP).toBe(15);
         expect(b.currentHP).toBe(17);
     });
+
+    it('caps Invulnerable at a single hit even after repeated applications (B16)', () => {
+        const target = new Entity('Target', 20);
+        target.statusManager.applyStack(STATUS_TYPES.INVULNERABLE, 1);
+        target.statusManager.applyStack(STATUS_TYPES.INVULNERABLE, 2);
+        expect(target.statusManager.getStack(STATUS_TYPES.INVULNERABLE)).toBe(1);
+        expect(target.takeDamage(5)).toBe(0);
+        expect(target.takeDamage(5)).toBe(5);
+        expect(target.currentHP).toBe(15);
+    });
 });

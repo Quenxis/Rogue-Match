@@ -1,4 +1,5 @@
 import { Entity } from './Entity.js';
+import { GAME_SETTINGS } from '../../core/Constants.js';
 
 export class Player extends Entity {
     constructor(maxHP) {
@@ -15,7 +16,7 @@ export class Player extends Entity {
     }
 
     addMana(amount) {
-        this.mana += amount;
+        this.mana = Math.min(GAME_SETTINGS.MAX_MANA, this.mana + amount);
     }
 
     addGold(amount) {

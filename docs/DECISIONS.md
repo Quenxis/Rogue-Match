@@ -10,56 +10,90 @@ Per `AGENTS.md`, the human project owner is the final authority on game directio
 
 | Decision | Outcome & Implementation Status | Evidence |
 | :--- | :--- | :--- |
-| **Elite / Boss victory rewards** | Give a Relic **in addition to** the Match Mastery draft (two-stage `RewardScene`: `RELIC` stage first, then `MASTERY` stage). **Implemented.** | `src/scenes/BattleScene.js`, `src/scenes/RewardScene.js` (`7646a11`), `tests/RewardScene.test.js` |
+| **Mastery pacing experiment** | Offer drafts on regular wins 1, 2, 3, 5, 7 and every other win thereafter, counting across both acts. Elites offer a relic. The Act 1 boss offers a relic followed by a draft. | `src/logic/RewardService.js`, `tests/RewardScene.test.js` |
+| **Campfire training** | Spend a rest site on healing or upgrading one owned Mastery for this run. Relics remain uncapped. | `src/scenes/RestScene.js`, `tests/MasteryRanks.test.js` |
 | **Thorns vs. full Block** | Thorns keep firing even when an incoming attack is fully absorbed by Block (`actualDamage === 0`), provided the defender survives. **Implemented.** | `src/combat/entities/Entity.js`, `src/combat/StatusEffectManager.js` (`bf7058e`), `tests/Entity.test.js` |
 | **`thief` event encounter** | Redirected `'thief'` in `events.json` (`mysterious_stranger`) to `'slime'` for now; the `mysterious_stranger` event remains design-unfinished. **Implemented.** | `src/data/events.json` (`5fc50a0`), `tests/EventData.test.js` |
 | **0 HP in an event** | Reaching 0 HP from an event outcome triggers a standard run defeat (`resetRun()` + return to `HeroSelectScene`). **Implemented.** | `src/scenes/EventScene.js` (`5fc50a0`), `tests/EventData.test.js` |
 
 ---
 
-## 2. Open Decisions (Owner Input Required)
+## 2. Sprint 1 direction and pending decisions
 
-### 2.1 Core Progression & Game Direction (`OPEN`)
-- **Question:** What should the primary run-building progression system be — **Gem Mastery** (`MasteryManager`), **runes** (empty `src/logic/runes/` directory), or a **skill-deck**?
-- **Owner's stated direction:** Build variety in the spirit of *Hades*, with **Match-3 replacing cards** and **hero skills acting as the "hand"**.
-- **Current state in code:** Only Gem Mastery (`src/logic/MasteryManager.js`, 25 traits) and fixed starting Hero Skills (`src/data/heroes.js`) are implemented; no rune system (`src/logic/runes/` is empty) and no skill acquisition/upgrade system exist yet.
+The owner approved three heroes and two acts, Windows first, autosave after each node,
+metaprogression without permanent stat growth, and deferring runes. The browser build saves one
+local map checkpoint. Local Phaser and Vite are a separate step. The desktop wrapper,
+web demo, Steam Cloud, history and specific unlocks are still open.
 
-### 2.2 Bow / Huntress Build Support (`OPEN`)
-- **Question:** Should `BOW` gems remain global or become Huntress-exclusive, and how should Bow Match Mastery traits (`MATCH_MASTERY.BOW_RUPTURE`, `CombatManager.js` line `609` TODO) and Bow Match-4/5 bonuses work?
-- **Current state in code:** `GridData.js` spawns `BOW` gems for all heroes; `MasteryManager.js` has `0` Bow traits; `TopBar.js` Guide claims unimplemented Vulnerable bonuses on Bow Match-4/5.
+Each starting style has fixed skills for the run. The owner approved a Warrior pilot alongside
+the Treasure room refresh and a non-combat Match-3 Vault. Guardian keeps the original build.
+Berserker is available directly for testing. Both share Warrior Masteries. Unlock requirements,
+The owner selected variant A for playtesting. Blood Rage scales only Reckoning with the percentage
+of HP missing at cast time. The skill costs 8 Mana before Focus and requires no charges or prior hit.
+Damage tuning, Vault frequency and rewards remain open. See [current rules](CURRENT_STATE.md).
+Bow stays global for this experiment. Its 3/4/5 piercing damage has no innate Vulnerable bonus.
+[Sprint 2](SPRINT_2.md) experiments with five shared Bow traits and two traits per hero.
+Skill upgrades and any alternative progression system need further design review.
 
-### 2.3 `potion_strength` and `corrupted_flask` Text vs. Code (`OPEN`)
-- **`potion_strength`:** `ShopScene.js` (`line 77`) and `DebugTools.js` (`line 188`) describe `'+2 Str for Combat'`, whereas `CombatManager.js` (`line 378`) consumes all `STRENGTH` stacks on the first Sword match and `StatusEffectManager.js` (`line 114`) decays `STRENGTH` by `1` per turn end. Decide whether to rewrite the potion description/effect or introduce combat-persistent Strength.
-- **`corrupted_flask`:** `src/data/relics.js` (`line 149`) describes `Match 3: +3 ☣️ / Match 4: +5 ☣️ / Match 5: +8 ☣️` and `reset ☣️ to 0`, whereas `CombatManager.js` (`lines 484`–`485`, `735`–`736`) awards `3` Toxin for Match 3, `5` Toxin for all `size >= 4`, and subtracts `12` (`stacks -= 12`, preserving overflow). Decide whether Match 5 should grant `+8` Toxin and reset vs. overflow, or update the text.
+Sprint 1 tests single-use Strength, 3/5/8 Toxin with overflow, Match-4 Parry,
+12 tiers per act and optional Treasure access from every start. These are working rules
+under the delegated experiment, separate from the permanent decisions in §1.
 
-### 2.4 Target Platforms & Build Packaging (`OPEN`)
-- **Question:** Which platforms will be targeted for the Steam release (Windows only, or Windows/macOS/Linux; web demo?), and what packaging stack (e.g., Vite + Electron/Tauri) should replace the CDN Phaser setup (`index.html`)?
+## 3. Balance and variability
 
-### 2.5 Save & Persistence Scope (`OPEN`)
-- **Question:** What persistence is required — mid-run save/resume across sessions, meta-progression unlocks (e.g. unlocking hero slot 4), run history/statistics, and Steam Cloud support?
-- **Current state in code:** Only user settings (`SettingsManager.js`) and Combat Log window layout (`CombatLogView.js`) persist in `localStorage`.
+The owner approved optional in-battle events with light animation to vary runs.
+The [Living Encounters playtest](CURRENT_STATE.md#living-encounters) keeps the tactical enemy balance.
+On 500 two-act routes with uniform choices and seed 98831, 1,545 of 6,197 regular battles scheduled
+an opportunity (24.9%, mean 3.09 per run). This measures scheduling only. The second round may never
+start in short battles. Use player reports to judge frequency, reward value and changes in play.
 
-### 2.6 Other Pending Design Questions (`OPEN`)
-- **Map Treasure guarantee:** `tests/RunManager.test.js:104` is skipped because `RunManager._ensureFairness()` does not guarantee every start node can reach a Treasure.
-- **Act lengths:** `src/data/acts.js` specifies `length: 10` for Act 1 and `12` for Act 2, while `RunManager.generateMap()` hardcodes `12` tiers for all acts.
-- **`sword_rare_parry` trigger tier:** `MasteryManager.js` registers `TRIGGERS.MATCH_4` while its description says `Match-3`.
+The owner selected **tactical difficulty (B)** for the base game, with a path toward more demanding
+unlockable challenges (C) later. This playtest changes two enemy decisions, the early attack cadence
+and healing on Potion triples. See [current rules and local reports](CURRENT_STATE.md#dark-dungeon-playtest).
+Difficulty selection and unlocks remain future work.
 
----
+Mean HP lost from full health in isolated encounters, including losses, rounded to one decimal.
+The comparison used the greedy policy and seeds 1–12 from `tools/balance.mjs` per hero and enemy.
+The five scenario tuples below replace the legacy case list for this measurement only.
 
-## 3. Owner-Observed Balance & Variability Problems
+| Act / tier index / drafts / enemy | v0.3.85 | Tactical |
+| --- | ---: | ---: |
+| 1 / 0 / 0 / slime | 1.5 | 2.3 |
+| 1 / 0 / 0 / rat | 3.2 | 4.0 |
+| 1 / 5 / 3 / orc | 29.8 | 35.6 |
+| 1 / 5 / 3 / dragon | 34.4 | 37.3 |
+| 2 / 4 / 6 / wolf | 38.1 | 38.9 |
 
-### Owner Observations (Playtest Feedback)
-- Too little run-to-run variability
-- Heroes feel too strong
-- Runs are too easy
-- Player power level rises too fast
+The two Orc bonuses initially stacked, costing 38.4 HP on average. The final variant caps the bonus
+at 4 to keep this regular fight below the Dragon in this sample. The Warrior still lost 52 HP on average
+against the Orc. Check the hero gap in actual runs before raising pressure further.
+These small automated samples do not predict player win rates or the difficulty of a full run.
 
-### Design-Phase Analysis Findings (Code-Verified Status)
+The Dark Dungeon playtest gives each regular enemy and the elite a visible technique.
+The first boss retains its four-turn pattern. See [current rules](CURRENT_STATE.md#dark-dungeon-playtest).
+Across 1,000 sampled routes per act, adjacent identical regular enemies occurred on 693 dungeon
+and 688 forest routes before the change, zero after it. The comparison used seed 98831,
+uniform starts and outgoing edges, with rerolls isolated from the route random stream.
+This measures encounter variety only.
 
-| Finding | Classification | Verification from Current Code & Data |
-| :--- | :--- | :--- |
-| **No per-tier enemy scaling** | `MEASURED` | Verified in `src/core/RunManager.js` (`_assignEnemyToNode`, lines `565`–`590`) and `src/combat/CombatManager.js` (`lines 45`–`56`): `Enemy` is created directly from static `ENEMIES[enemyId].maxHP` and `moveset` with zero scaling by `tier` or `currentActIndex`. |
-| **Weak Act 2 enemy damage** | `MEASURED` | Verified in `src/data/enemies.js`: Act 2 regular enemies deal `8` (`spider`), `14` (`wolf`), and `10` (`ent`), compared to Act 1 `rat` (`10`), `skeleton` (`12` / `18`), and `orc` (`15`). |
-| **Uncapped Mana & extra moves** | `MEASURED` | Verified in `src/combat/entities/Player.js` (`addMana` has no cap) and `src/combat/CombatManager.js` / `src/logic/MasteryManager.js` / `src/combat/skills/SkillSystem.js` (`currentMoves++` from `quiver_of_plenty`, `sword_rare_blade_waltz`, and `OUTBREAK` has no cap). |
-| **Stacking Match-3/4/5 triggers** | `MEASURED` | Verified in `src/combat/CombatManager.js` (`resolveMatchGroup`, lines `393`–`619`): `if (size >= 3)`, `if (size >= 4)`, and `if (size >= 5)` are separate non-exclusive `if` blocks, so a Match-5 fires `PASSIVE` + `MATCH_3` + `MATCH_4` + `MATCH_5` traits cumulatively. |
-| **Win-rate / power-curve impact** | `ESTIMATED` | No automated run simulator or balance telemetry exists in the repository; the quantitative pacing calculations derived from code/data in `docs/DESIGN_ANALYSIS_ROUND1.md` are marked `[ESTIMATED]` (alongside what cannot be determined without live simulation). |
+**Future proposal, pending owner approval.** Try one visible affix per act with a single
+rule and a clear player response. Announce it on entry and show its effects in the swap preview.
+Consider optional higher difficulty after a victory. No affixes are active in this build.
+
+The Sprint 3 playtest uses three ranks per Mastery. Each campfire allows one rank increase
+or healing up to 30% of max HP. Final values are open to tuning. The amount on the preview
+and in combat comes from the same rank definition. Removing a Mastery clears its rank.
+
+Non-draft regular wins and event battles offer supplies. Event encounters do not advance
+the regular battle counter. Defeating the final boss goes directly to victory with final gold.
+On 1,000 simulated two-act routes, mean pre-final draft opportunities fell from 15.121 to 8.457.
+Routes used seed 98831 with uniform starting nodes and uniform outgoing edges, assuming every
+combat was won. This measures offers, excludes optional event battles and does not predict win rate.
+
+Owner feedback identified repetitive runs, high starting power, fast power growth and low difficulty.
+The previous implementation stacked trait tiers, allowed repeated free casts at two Focus,
+offered Rare traits from the first reward, and used a regular Ent as a forest elite.
+
+See [Sprint 1 measurements](SPRINT_1.md) for reproduction commands, the selected caps, rarity rolls,
+scaling and encounter outcomes for all three heroes. Test complete runs with human players before
+freezing the numbers. The observed Warrior gap and limited number of distinct builds remain open.

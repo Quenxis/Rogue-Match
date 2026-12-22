@@ -1,58 +1,164 @@
 [
     {
-        "id": "shrine_01",
-        "title": "Ancient Shrine",
-        "description": "You find a dusty shrine covered in cobwebs. A faint hum comes from within.",
-        "image": "event_shrine_bg",
+        "id": "ember_forge", "act": 0, "title": "The Ember Forge", "emblem": "SWORD",
+        "hint": "Trade a relic or pay for a new one",
+        "description": "A smith with hands of coal holds up her last casting. She needs metal for the next one. Your heirloom and backpack are safe.",
         "options": [
             {
-                "text": "Pray (Heal 20 HP)",
-                "resultText": "You feel warm light embracing you.",
-                "effects": {
-                    "heal": 20
+                "text": "Melt down the selected relic", "resultText": "The old metal sings as it melts. The smith hands you her work.",
+                "effects": { "tradeRelic": true, "relic": true },
+                "withoutSpare": {
+                    "text": "Bottle the furnace heat", "resultText": "The smith seals a spark inside a copper vial.",
+                    "effects": { "potion": "STRENGTH" }
                 }
             },
             {
-                "text": "Desecrate (Gain 50 Gold, Lose 5 HP)",
-                "resultText": "You grab the gold, but the shrine shocks you!",
-                "effects": {
-                    "gold": 50,
-                    "damage": 5
-                }
+                "text": "Pay for fresh metal", "resultText": "She weighs your coins and wraps the casting in leather.",
+                "effects": { "gold": -85, "relic": true }
+            },
+            { "text": "Pump the bellows for a few coins", "resultText": "Your sleeves smell of smoke.", "effects": { "gold": 12 } }
+        ]
+    },
+    {
+        "id": "whispering_willow", "act": 1, "title": "The Whispering Willow", "emblem": "MANA",
+        "hint": "Train a Mastery for blood or a Mana Potion",
+        "description": "The willow knows every move you have made. Its branches trace a better one. A trickle of blood or a vial of mana will make it yours.",
+        "options": [
+            {
+                "text": "Press your palm to a thorn", "resultText": "The lesson settles into your bones.",
+                "effects": { "damage": 12, "train": true }
             },
             {
-                "text": "Leave",
-                "resultText": "You walk away, leaving the shrine undisturbed.",
-                "effects": {}
+                "text": "Water the roots with mana", "resultText": "The bark drinks every drop. The branches repeat the lesson.",
+                "effects": { "tradePotion": "MANA", "train": true }
+            },
+            { "text": "Rest beneath the branches", "resultText": "The whispering subsides.", "effects": { "heal": 8 } },
+            { "text": "Leave quietly", "resultText": "A leaf brushes your shoulder.", "effects": {} }
+        ]
+    },
+    {
+        "id": "shrine_01", "act": 0, "title": "Ancient Shrine", "emblem": "SHIELD",
+        "description": "Beneath the dust, a golden bowl still holds a single drop of light. A heap of offerings lies at its feet.",
+        "options": [
+            {
+                "text": "Pray", "resultText": "A little warmth returns to your bones.",
+                "effects": { "heal": 20 }
+            },
+            {
+                "text": "Take the offerings", "resultText": "The coins burn a mark into your palm.",
+                "effects": { "gold": 50, "damage": 5 }
+            },
+            {
+                "text": "Leave the shrine", "resultText": "The light flickers as you pass.", "effects": {}
             }
         ]
     },
     {
-        "id": "mysterious_stranger",
-        "title": "Mysterious Stranger",
-        "description": "A hooded figure approaches you in the dark corridor. 'Care to test your luck?' he whispers.",
-        "image": "event_stranger_bg",
+        "id": "mysterious_stranger", "act": 0, "title": "Mysterious Stranger", "emblem": "COIN",
+        "description": "A hooded stranger rolls a coin across his knuckles. Something bubbles inside the sack beside him.",
         "options": [
             {
-                "text": "Gamble (Pay 20 Gold, 50% chance for Relic)",
-                "resultText": "You hand over the gold...",
-                "effects": {
-                    "gold": -20,
-                    "gamble_relic": 0.5
-                }
+                "text": "Call the toss", "resultText": "The stranger flips the coin.",
+                "effects": { "gold": -20, "gamble_relic": 0.5 }
             },
             {
-                "text": "Attack (Simple Battle)",
-                "resultText": "The stranger draws a blade!",
-                "effects": {
-                    "start_battle": "slime"
-                }
+                "text": "Challenge him", "resultText": "He opens the sack and steps back.",
+                "effects": { "start_battle": "slime" }
+            },
+            { "text": "Walk away", "resultText": "You keep your purse close.", "effects": {} }
+        ]
+    },
+    {
+        "id": "sunken_armory", "act": 0, "title": "Sunken Armory", "emblem": "SWORD",
+        "description": "Water fills the old armory. A brass chain leads down to a sealed chest. A ferryman offers to raise it for a price.",
+        "options": [
+            {
+                "text": "Hire the ferryman", "resultText": "The ferryman hands you the contents and keeps the chest.",
+                "effects": { "gold": -65, "relic": true }
             },
             {
-                "text": "Ignore",
-                "resultText": "You brush past him.",
-                "effects": {}
+                "text": "Dive for the chest", "resultText": "Rusted blades cut deep on the way back up.",
+                "effects": { "damage": 14, "relic": true }
+            },
+            { "text": "Stay on dry ground", "resultText": "The chain slips beneath the water.", "effects": {} }
+        ]
+    },
+    {
+        "id": "last_distillation", "act": 0, "title": "The Last Distillation", "emblem": "POTION",
+        "description": "A copper still ticks in an abandoned laboratory. There is enough heat left for a single brew.",
+        "options": [
+            {
+                "text": "Collect the blue vapor", "resultText": "The bottle vibrates in your hand.",
+                "effects": { "potion": "MANA" }
+            },
+            {
+                "text": "Bottle the red sediment", "resultText": "A bitter scent fills the room.",
+                "effects": { "potion": "HEAL" }
+            },
+            {
+                "text": "Salvage the copper", "resultText": "You sell the coils to a passing scavenger.",
+                "effects": { "gold": 18 }
             }
+        ]
+    },
+    {
+        "id": "bloodroot", "act": 1, "title": "Bloodroot", "emblem": "POTION",
+        "description": "A red root curls around your wrist. It can close your wounds now, or take some blood to grow a second heart.",
+        "options": [
+            {
+                "text": "Drink the sap", "resultText": "The root dries to a brittle husk.",
+                "effects": { "heal": 18 }
+            },
+            {
+                "text": "Feed the root", "resultText": "A second pulse answers your own.",
+                "effects": { "damage": 8, "maxHP": 5 }
+            },
+            { "text": "Pull free", "resultText": "The roots reach for another traveler.", "effects": {} }
+        ]
+    },
+    {
+        "id": "silk_toll", "act": 1, "title": "The Silk Toll", "emblem": "tex_giant_spider",
+        "description": "A silk merchant hangs upside down over the trail. She wants a potion for her brood. Her best prize is wrapped in a silver cocoon.",
+        "options": [
+            {
+                "text": "Trade for the cocoon", "resultText": "Eight careful legs unravel the silver thread.",
+                "effects": { "tradePotion": true, "gold": -40, "relic": true }
+            },
+            {
+                "text": "Sell a bottle", "resultText": "She pays in coins stamped with tiny webs.",
+                "effects": { "tradePotion": true, "gold": 45 }
+            },
+            { "text": "Slip past", "resultText": "You leave without disturbing the web.", "effects": {} }
+        ]
+    },
+    {
+        "id": "pack_trail", "act": 1, "title": "The Missing Courier", "emblem": "tex_dire_wolf",
+        "description": "A courier has scrambled up a dead oak. Below, a wolf guards a torn satchel. The courier offers his last coins if you draw it away.",
+        "options": [
+            {
+                "text": "Face the wolf", "resultText": "The courier drops his purse. The wolf turns toward you.",
+                "effects": { "gold": 38, "start_battle": "wolf" }
+            },
+            {
+                "text": "Grab a loose flask", "resultText": "You catch the rolling flask before it reaches the roots.",
+                "effects": { "potion": "STRENGTH" }
+            },
+            { "text": "Keep your distance", "resultText": "You follow a quieter path.", "effects": {} }
+        ]
+    },
+    {
+        "id": "moonwell", "act": 1, "title": "The Moonwell", "emblem": "MANA",
+        "description": "The moon shines in the well despite the canopy. An inscription promises a gift to anyone who returns a piece of the night sky.",
+        "options": [
+            {
+                "text": "Drop a coin into the well", "resultText": "A blue vial rises to the surface.",
+                "effects": { "gold": -10, "heal": 10, "potion": "MANA" }
+            },
+            {
+                "text": "Offer a Mana Potion", "resultText": "A ribbon of starlight settles beneath your skin.",
+                "effects": { "tradePotion": "MANA", "maxHP": 4, "heal": 12 }
+            },
+            { "text": "Follow the moonlight", "resultText": "The reflection slowly fades.", "effects": {} }
         ]
     }
 ]

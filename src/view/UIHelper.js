@@ -1,13 +1,9 @@
-import { APP_VERSION } from '../core/Game.js';
+import { APP_VERSION } from '../core/Version.js';
 
-export function createVersionWatermark(scene) {
-    const { width, height } = scene.scale;
-
-    const text = scene.add.text(width - 10, height - 10, `v${APP_VERSION}`, {
-        font: '16px monospace', // Increased from 12px
-        fill: '#ffffff',
-        alpha: 0.5
-    }).setOrigin(1, 1).setDepth(1000).setScrollFactor(0).setResolution(2);
-
-    return text;
+// Keep the loaded version visible across scene transitions and in screenshots.
+export function createVersionWatermark() {
+    const versioned = new URL(import.meta.url).pathname.startsWith(`/build/${APP_VERSION}/`);
+    const label = versioned ? `v${APP_VERSION}` : `v${APP_VERSION} · static`;
+    document.getElementById('game-version').textContent = label;
+    document.title = `Rogue-Match · ${label}`;
 }

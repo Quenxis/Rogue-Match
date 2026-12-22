@@ -4,7 +4,7 @@
  * @dependencies None
  */
 
-class EventBusImpl {
+export class EventBusImpl {
     constructor() {
         this.events = {};
     }

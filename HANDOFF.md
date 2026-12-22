@@ -6,27 +6,73 @@
 
 ## Current State
 
-- **Playable prototype (`v0.3.57` on `main`, stabilized and documented on `dev`)**: Full core loop runs in a browser — Hero Select (3 playable heroes + 1 locked placeholder) -> 12-tier Map -> Combat / Elite / Boss / Event / Shop / Treasure / Rest -> Act 1 -> Act 2 -> Victory screen.
+- Browser loop: three heroes, Warrior style selection and two 12-tier acts. The opening screen explains
+  swap previews. The map shows room progress and a legend. Victory, combat defeat and event defeat
+  all show the last room and combat totals. View report opens the latest record before choosing a hero.
+  On the map, use Shift+D → Cheats → Play VAULT or Play TREASURE. Each consumes one non-boss,
+  non-camp node. See [the playtest rules](docs/CURRENT_STATE.md) for seals and Blood Rage.
 - **Logic & rendering**: Partially decoupled (`src/logic/` and `src/combat/` run headless in Node under Vitest), though `CombatManager`, `GridData`, and `SkillSystem` still rely on `window.grid` / `window.combat`, `RunManager` singleton, and `scene.time.delayedCall`.
-- **Stability**: 13 bug-fix commits across `fix/phase2-stability` (`1c832d7`–`ddcd847`) and `fix/phase2b-stability` (`7646a11`–`624fe3e`) resolved major crashes, listener/timer leaks, turn-end softlocks, and Act 2 enemy wiring. Several QA follow-ups and medium/low debt items remain `OPEN`.
-- **Content & polish gaps**: No sound effects (only `assets/audio/bgm_main.mp3`), placeholder sprites on Act 2 enemies, 2 events in `src/data/events.json`, incomplete Bow/Huntress Mastery support, no run save/resume persistence, and no bundler/Steam packaging (Desktop wrapper / Electron / Steamworks not set up).
-- **Automated tests**: `npm.cmd test` runs Vitest (`13` test files, `64 passed | 1 skipped (65)` as of `2026-12-21`).
+- **Stability**: 13 bug-fix commits across `fix/phase2-stability` (`1c832d7`–`ddcd847`) and `fix/phase2b-stability` (`7646a11`–`624fe3e`) resolved major crashes, listener/timer leaks, turn-end softlocks, and Act 2 enemy wiring. Sprint 1 covers the four subsequent QA follow-ups. See [Sprint 1](docs/SPRINT_1.md).
+- [Sprint 2](docs/SPRINT_2.md) adds Bow and hero Masteries, varied drafts and unique art for all five forest enemies.
+- Both acts use technique icons, hover hints and first-wave previews. Try the Slime's marked gem,
+  the Dragon's second turn and the Burrower's Mana threshold. See [current rules](docs/CURRENT_STATE.md).
+- Adjacent regular battles now avoid the last enemy on the chosen route in both acts.
+- Ten events split across the two acts. Hover over available events and shops for a hint.
+  The merchant buys potions at half price and can restock unsold relics once per visit for 25 Gold.
+- **Content & polish gaps** include missing sound effects, dedicated event art and no bundler or Steam packaging.
+- The map saves one local checkpoint. Continue on hero selection resumes the last saved map.
+- Select a gem and hover over an adjacent gem to see first-wave effects and their sources.
+- The [Sprint 3 experiment](docs/DECISIONS.md) spaces out Mastery drafts and offers campfire training.
+  From the map use Shift+D → Cheats → Jump to Rest Site (map) after taking a Mastery.
+- Six new general relics support Block, Mana and Bleed builds. Ignoring Cursed Seed now grants the
+  Guardian both Block and Thorns. These values still need playtesting.
+- The book shows the run's Masteries and relics by gem and match size. Reward cards explain
+  tier changes, selected pairings and resource totals. Try View your build before picking.
+- The [tactical playtest](docs/DECISIONS.md) changes Berserk, Inferno, early pressure and Potion triples.
+  Run stats opens the current battle record and five recent finished runs. Copy report for playtest feedback.
+- [Living Encounters](docs/CURRENT_STATE.md#living-encounters) adds optional animated challenges in regular battles.
+  To try one on the map, use Shift+D → Cheats → Next battle, then enter a regular fight.
+- On the map, use Shift+D → Relics to try Merchant's Blade, Spellstring or Gambler's Die.
+  Only the active lucky gem sits under the board. See the top bar for conditional relic states.
+- [0.4.0 playtest candidate](docs/CHANGELOG_0.4.0.md) includes the Ember Forge, Whispering Willow
+  and the Sun & Moon challenge. Use a fresh run for a new challenge schedule.
+- Battles use the [Sunken Gaol](docs/art/SUNKEN_GAOL.md) and [Cursed Grove](docs/art/CURSED_GROVE.md).
+  Spellstring's icon lights up after a successful cast until the first Bow match or turn end.
+- The owner accepted the animation pass at v0.4.43. Before drawing a new fighter, read
+  [Preparing fighters for animation](docs/art/CHARACTER_MOTION.md).
+- All three heroes and eleven enemies have combat motion. Check the Dire Wolf's eye during
+  Blood Hunt and the two moving sets of Guardian thorns after an unresolved Cursed Seed.
+- The boots and paws follow the weight shift above a fixed contact point. Watch the Warrior's
+  shield rim during guard and the Crystal Burrower's two claws during its attack.
+- The Spider alternates its two hind legs. Check the Huntress's bow against her cloak and the
+  Young Dragon's cheek against the near wing at full extension.
+- **Automated tests** — `npm.cmd test` runs 278 tests in 27 files.
 
 ## How to Run the Game
 
 Because the game uses native ES6 modules (`<script type="module">` in `index.html`) and loads `src/data/events.json` and `assets/` via HTTP, opening `index.html` via `file://` fails CORS checks. Serve the repository root over HTTP:
 
 ```powershell
-python -m http.server 8765
+node tools/serve.mjs
 ```
 
-Then open `http://localhost:8765` in a browser (with internet access, because `index.html` loads Phaser `3.80.1` from `cdnjs.cloudflare.com`).
+Open [the local playtest](http://127.0.0.1:8766/). Phaser 3.80.1 still loads from cdnjs.
+The tab title and lower-right label show the loaded version. Tabs on the same origin share one save.
+Reloading discards unfinished node progress. The server serves the current and previous snapshots under versioned paths
+with caching disabled. Restart the server after changing the preview tool itself.
 
-Alternative local servers:
-- Node: `npx http-server .`
-- VS Code Live Server extension
+On page load or `node tools/serve.mjs --stamp`, the tool compares the contents of `index.html`,
+`style.css`, `src/` and `assets/` with the last fingerprint in `src/core/Version.js`.
+Each changed snapshot increments the patch number once. Docs, tests, line-ending differences in text
+files and the stamp itself do not bump it. Keep the generated file with its working tree.
+Numbering is local to this development line. Static HTTP servers show the last stamp with a
+`static` suffix and cannot ensure that loaded modules and assets match it.
 
-Press `` ` `` or `Shift+D` in-game to open the DOM debug console (`src/view/DebugView.js`), or use `window.cheats` in DevTools (`src/core/DebugTools.js`).
+Press `` ` `` or `Shift+D` in-game to open the DOM debug console
+(`src/view/DebugView.js`), or use `window.cheats` in DevTools (`src/core/DebugTools.js`).
+Keep the dev menu enabled on all hosts. Only prepare separate playtest builds or archives
+when the owner explicitly requests one.
+Reports are shared manually via Run stats → Copy report.
 
 ## How to Run Tests
 
@@ -46,11 +92,11 @@ npm.cmd run test:watch
 
 *(On macOS/Linux, run `npm test` / `npm run test:watch`.)*
 
-See `docs/TESTING_STRATEGY.md` for test coverage, the 1 skipped test, and manual browser smoke-test steps.
+See `docs/TESTING_STRATEGY.md` for test coverage, and manual browser smoke-test steps.
 
 ## Where to Read Next
 
-Read these documents in order:
+Use these references as needed for the current task.
 
 1. `README.md` — concise public-facing project overview and run instructions
 2. `docs/PROJECT_OVERVIEW.md` — concept, target identity, and design pillars
@@ -65,13 +111,12 @@ Historical reference snapshots (captured prior to the stability fixes):
 - `docs/AUDIT_PHASE1.md` — original Phase 1 read-only audit + independent review (historical baseline)
 - `docs/DESIGN_ANALYSIS_ROUND1.md` — Round 1 data & balance analysis (historical baseline)
 
-## First 5 Steps for the New Team
+## Starting work
 
 1. **Read `AGENTS.md` and `docs/DECISIONS.md`** — align on project ownership rules (never commit/push or make major design changes without owner approval) and open design questions.
-2. **Run `npm.cmd test` and boot the game locally** via `python -m http.server 8765`, then play through Act 1 in a browser using `docs/TESTING_STRATEGY.md` as a smoke checklist.
-3. **Review `dev` vs `main`** — `main` (`41216b4`, `0.3.57` baseline) does not yet include the agent setup, Vitest, 13 stability fixes (`1c832d7`–`624fe3e`), or handoff docs, all of which are consolidated on `dev`. Review `git log main..dev` and keep working on isolated branches off `dev` (or merge `dev` into `main` when owner approves).
-4. **Resolve the 4 open QA follow-ups** listed in `docs/TECHNICAL_DEBT.md` (`regeneration_stone` destroy/dead guard, `RewardScene` RELIC->MASTERY click guard, `animatePrismaticResonance` missing `data.onComplete` fallback, `animateOutbreak` empty-targets guard).
-5. **Get owner sign-off on core direction** (`docs/DECISIONS.md` §2 and §3: Gem Mastery vs runes vs skill-deck, Bow/Huntress support, `potion_strength` / `corrupted_flask` spec, target platforms, save scope, scaling/trigger balance) before starting new feature or balance work.
+2. Check `git status --short --branch`. Preserve existing work and use an isolated branch from `dev` for new tasks.
+3. Follow the verification scope in `AGENTS.md`. Use [Sprint 1 measurements](docs/SPRINT_1.md) for balance questions.
+   The owner handles subjective playtesting. The team covers technical checks.
 
 ## Documentation TODO List
 

@@ -34,6 +34,20 @@ describe('Event data and EventScene defeat handling (B13)', () => {
         });
     });
 
+    it('offers furnace heat without a spare relic and keeps the original trade for later visits', () => {
+        runManager.startNewRun('huntress');
+        const events = JSON.parse(readFileSync(new URL('../src/data/events.json', import.meta.url), 'utf8'));
+        const scene = Object.create(EventScene.prototype);
+        scene.cache = { json: { get: () => events } };
+        scene.init({ eventId: 'ember_forge' });
+        expect(scene.event.options[0].effects).toEqual({ potion: 'STRENGTH' });
+        runManager.addRelic('golden_armor');
+        scene.init({ eventId: 'ember_forge' });
+        expect(scene.event.options[0].effects.tradeRelic).toBe(true);
+        expect(scene.selectedId).toBe('golden_armor');
+        runManager.resetRun();
+    });
+
     it('should trigger standard defeat (resetRun + HeroSelectScene) when event damage drops HP to 0', () => {
         runManager.startNewRun('warrior');
         runManager.player.currentHP = 5;
@@ -69,7 +83,9 @@ describe('Event data and EventScene defeat handling (B13)', () => {
 
         delayedCallbacks[0].cb();
         expect(resetSpy).toHaveBeenCalledTimes(1);
-        expect(startSpy).toHaveBeenCalledWith('HeroSelectScene');
+        expect(startSpy).toHaveBeenCalledWith('HeroSelectScene', {
+            summary: expect.objectContaining({ victory: false, enemy: null, room: 1, hero: 'warrior' })
+        });
 
         resetSpy.mockRestore();
     });

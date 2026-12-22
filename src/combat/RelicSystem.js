@@ -12,9 +12,12 @@ import { logManager } from '../core/LogManager.js';
 export class RelicSystem {
     constructor(combatManager) {
         this.combatManager = combatManager;
+        this.events = combatManager.events ?? EventBus;
+        this.logger = combatManager.logger ?? logManager;
 
         // Bind methods to ensure correct 'this' context when called by EventBus
         this.onMatchesFound = this.onMatchesFound.bind(this);
+        this.onMatchGroupResolved = this.onMatchGroupResolved.bind(this);
         this.onVictory = this.onVictory.bind(this);
         this.onDefend = this.onDefend.bind(this);
         this.onTurnStart = this.onTurnStart.bind(this);
@@ -26,22 +29,24 @@ export class RelicSystem {
     }
 
     bindEvents() {
-        EventBus.on(EVENTS.MATCHES_FOUND, this.onMatchesFound, this);
-        EventBus.on(EVENTS.VICTORY, this.onVictory, this);
-        EventBus.on(EVENTS.ENTITY_DAMAGED, this.onDefend, this);
-        EventBus.on(EVENTS.TURN_START, this.onTurnStart, this);
-        EventBus.on(EVENTS.ITEM_SWAPPED, this.onSwap, this);
-        EventBus.on(EVENTS.ITEM_SWAP_REVERTED, this.onSwapReverted, this);
-        EventBus.on(EVENTS.TURN_END, this.onTurnEnd, this);
+        this.events.on(EVENTS.MATCHES_FOUND, this.onMatchesFound, this);
+        this.events.on(EVENTS.MATCH_GROUP_RESOLVED, this.onMatchGroupResolved);
+        this.events.on(EVENTS.VICTORY, this.onVictory, this);
+        this.events.on(EVENTS.ENTITY_DAMAGED, this.onDefend, this);
+        this.events.on(EVENTS.TURN_START, this.onTurnStart, this);
+        this.events.on(EVENTS.ITEM_SWAPPED, this.onSwap, this);
+        this.events.on(EVENTS.ITEM_SWAP_REVERTED, this.onSwapReverted, this);
+        this.events.on(EVENTS.TURN_END, this.onTurnEnd, this);
     }
     destroy() {
-        EventBus.off(EVENTS.MATCHES_FOUND, this.onMatchesFound, this);
-        EventBus.off(EVENTS.VICTORY, this.onVictory, this);
-        EventBus.off(EVENTS.ENTITY_DAMAGED, this.onDefend, this);
-        EventBus.off(EVENTS.TURN_START, this.onTurnStart, this);
-        EventBus.off(EVENTS.ITEM_SWAPPED, this.onSwap, this);
-        EventBus.off(EVENTS.ITEM_SWAP_REVERTED, this.onSwapReverted, this);
-        EventBus.off(EVENTS.TURN_END, this.onTurnEnd, this);
+        this.events.off(EVENTS.MATCHES_FOUND, this.onMatchesFound, this);
+        this.events.off(EVENTS.MATCH_GROUP_RESOLVED, this.onMatchGroupResolved);
+        this.events.off(EVENTS.VICTORY, this.onVictory, this);
+        this.events.off(EVENTS.ENTITY_DAMAGED, this.onDefend, this);
+        this.events.off(EVENTS.TURN_START, this.onTurnStart, this);
+        this.events.off(EVENTS.ITEM_SWAPPED, this.onSwap, this);
+        this.events.off(EVENTS.ITEM_SWAP_REVERTED, this.onSwapReverted, this);
+        this.events.off(EVENTS.TURN_END, this.onTurnEnd, this);
     }
 
     get combatContext() {
@@ -53,7 +58,7 @@ export class RelicSystem {
         return {
             player: cm.player,
             enemy: cm.enemy,
-            log: (msg) => logManager.log(msg, 'relic'),
+            log: (msg) => this.logger.log(msg, 'relic'),
             emitState: () => cm.emitState(),
             get maxMoves() { return cm.maxMoves; },
             set maxMoves(v) { cm.maxMoves = v; },
@@ -62,7 +67,7 @@ export class RelicSystem {
             get currentMoves() { return cm.currentMoves; },
             set currentMoves(v) { cm.currentMoves = v; },
             get manager() { return cm; },
-            emitEvent: (event, data) => EventBus.emit(event, data)
+            emitEvent: (event, data) => this.events.emit(event, data)
         };
     }
 
@@ -78,7 +83,7 @@ export class RelicSystem {
                     const triggered = relic.hooks[hookName](context, ...args);
                     if (triggered) {
                         anyTriggered = true;
-                        EventBus.emit(EVENTS.RELIC_TRIGGERED, { relicId: id });
+                        this.events.emit(EVENTS.RELIC_TRIGGERED, { relicId: id });
                     }
                 } catch (e) {
                     console.error(`Error in relic hook ${id}.${hookName}: `, e);
@@ -108,6 +113,14 @@ export class RelicSystem {
         });
     }
 
+    // See this group's Masteries before the next group in the same wave can change the target.
+    onMatchGroupResolved({ combat, type, manaOverflow, goldAmount }) {
+        if (combat !== this.combatManager) return;
+        this.triggerHook('onMatchGroup', type, manaOverflow);
+        // Golden Armor protects against reflected damage regardless of acquisition order.
+        if (goldAmount > 0) this.triggerHook('onCoinMatch', goldAmount);
+    }
+
     onVictory() {
         this.triggerHook('onVictory');
     }
@@ -125,7 +138,8 @@ export class RelicSystem {
         this.triggerHook('onDefend', data.rawAmount || 0, data.hadBlock);
     }
 
-    onTurnStart() {
+    onTurnStart({ firstTurn = false } = {}) {
+        if (firstTurn) this.triggerHook('onCombatStart');
         this.triggerHook('onTurnStart');
     }
 
@@ -139,5 +153,8 @@ export class RelicSystem {
 
     onTurnEnd() {
         this.triggerHook('onTurnEnd');
+        // Resolve Block payoffs after gains and penalties, regardless of inventory order.
+        const { player, enemy } = this.combatManager;
+        if (!player.isDead && !enemy.isDead) this.triggerHook('afterTurnEnd');
     }
 }

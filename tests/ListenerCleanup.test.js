@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import { EventBus } from '../src/core/EventBus.js';
-import { EVENTS } from '../src/core/Constants.js';
+import { EVENTS, GRID_SETTLE_MS } from '../src/core/Constants.js';
 
 if (typeof globalThis.Phaser === 'undefined') {
     globalThis.Phaser = {
@@ -16,7 +16,96 @@ const { CombatView } = await import('../src/view/CombatView.js');
 const { CombatLogView } = await import('../src/view/CombatLogView.js');
 const { TopBar } = await import('../src/view/TopBar.js');
 
+describe('Enemy intent hover', () => {
+    it('keeps the technique text on its own badge when moving directly to the attack', () => {
+        const view = Object.create(CombatView.prototype);
+        view.intentContainer = { x: 100, y: 80, visible: true };
+        view.showTooltip = vi.fn();
+        view.hideTooltip = vi.fn();
+        view.currentIntentTooltip = 'Attack (23)';
+        view.currentTechniqueTooltip = 'Heart Pulse';
+        const target = () => {
+            const icon = { visible: true, parentContainer: view.intentContainer };
+            icon.on = (event, handler) => { icon[event] = handler; };
+            view.bindIntentTooltip(icon);
+            return icon;
+        };
+        const badge = target();
+        view.techniqueBadge = { root: badge };
+        const sword = target();
+        badge.pointerover();
+        expect(view.showTooltip).toHaveBeenLastCalledWith(100, 80, 'Heart Pulse', true);
+        sword.pointerover();
+        badge.pointerout();
+        expect(view.hideTooltip).not.toHaveBeenCalled();
+        expect(view.showTooltip).toHaveBeenLastCalledWith(100, 80, 'Attack (23)', true);
+        sword.pointerout();
+        expect(view.hideTooltip).toHaveBeenCalledOnce();
+    });
+});
+
 describe('View listener cleanup and duplicate removal (B8)', () => {
+    it('drops a refill column in order, even with interleaved columns of different heights', () => {
+        const view = Object.create(GridView.prototype);
+        const drops = [];
+        view.scene = {
+            sys: {},
+            add: { sprite: (x, y) => ({ x, y, setDisplaySize() {} }) },
+            tweens: { add: config => drops.push(config) },
+            time: { delayedCall: vi.fn() }
+        };
+        Object.assign(view, {
+            tileSize: 90, offsetX: 120, offsetY: 165, sprites: {},
+            tokenContainer: { add() {} }, bindGemInput() {}
+        });
+        const newItems = [[2, 3], [0, 1], [0, 3], [1, 3]].map(([row, col], id) => ({
+            row, col, item: { id, type: 'SWORD' }
+        }));
+        view.animateRefill({ newItems });
+        const column = drops.filter(d => d.targets.x === view.getX(3)).sort((a, b) => a.y - b.y);
+        expect(column).toHaveLength(3);
+        for (const [i, drop] of column.entries()) {
+            expect(drop.targets.y).toBe(view.getY(i - 3));
+            expect(drop.y).toBe(view.getY(i));
+            expect(drop.delay).toBe(column[0].delay);
+            expect(drop.duration).toBe(column[0].duration);
+            expect(drop.ease).toBe(column[0].ease);
+        }
+        expect(view.sprites[1].y).toBe(view.getY(-1));
+        // A visible gem just below the incoming stack must land and bounce with it.
+        const visible = { x: view.getX(3), y: view.getY(0), setData: vi.fn() };
+        view.sprites.visible = visible;
+        view.overlays = { visible: {} };
+        view.animateGravity({ moves: [{ id: 'visible', fromRow: 0, toRow: 3, fromCol: 3, toCol: 3 }] });
+        const gravity = drops.at(-1);
+        expect(gravity.targets).toEqual([visible, view.overlays.visible]);
+        expect(gravity.ease).toBe('Bounce.easeOut');
+        expect(column[0]).toMatchObject({
+            ease: gravity.ease, duration: gravity.duration, delay: gravity.delay
+        });
+        expect(gravity.y - column[2].y).toBe(view.tileSize);
+        expect(GRID_SETTLE_MS).toBeGreaterThan(gravity.duration + gravity.delay);
+        expect(view.scene.time.delayedCall).toHaveBeenCalledWith(GRID_SETTLE_MS, expect.any(Function));
+    });
+
+    it.each([false, true])('supports preview on refilled gems (skip mode %s)', skipMode => {
+        const view = Object.create(GridView.prototype);
+        const sprite = { setDisplaySize() {}, setInteractive() {}, setData() {}, on: vi.fn() };
+        view.scene = {
+            sys: {}, add: { sprite: () => sprite }, tweens: { add() {} }, time: { delayedCall() {} }
+        };
+        view.skipMode = skipMode;
+        view.tokenContainer = { add() {} };
+        view.sprites = {};
+        view.matchPreview = { show: vi.fn(), clear: vi.fn() };
+        view.animateRefill({ newItems: [{ row: 0, col: 1, item: { id: 'refill', type: 'COIN' } }] });
+        const events = Object.fromEntries(sprite.on.mock.calls);
+        events.pointerover();
+        expect(view.matchPreview.show).toHaveBeenCalledWith(sprite);
+        events.pointerout();
+        expect(view.matchPreview.clear).toHaveBeenCalledOnce();
+    });
+
     it('GridView subscribes to GRID_GRAVITY exactly once and cleans up on destroy', () => {
         const view = Object.create(GridView.prototype);
         view.tokenContainer = { destroy: vi.fn() };
@@ -41,6 +130,10 @@ describe('View listener cleanup and duplicate removal (B8)', () => {
         view.bloodTimer = { remove: vi.fn() };
         view.movesPulse = { stop: vi.fn() };
         view.mistSprite = { destroy: vi.fn() };
+        const shadow = { destroy: vi.fn(), x: 100 };
+        view.shadows = [{ shadow, sprite: { x: 150 } }];
+        view.updateShadows();
+        expect(shadow.x).toBe(150);
 
         view.bindEvents();
         expect(EventBus.events[EVENTS.TURN_START]).toHaveLength(1);
@@ -56,6 +149,7 @@ describe('View listener cleanup and duplicate removal (B8)', () => {
         expect(view.bloodTimer).toBeNull();
         expect(view.movesPulse).toBeNull();
         expect(view.mistSprite).toBeNull();
+        expect(shadow.destroy).toHaveBeenCalledTimes(1);
     });
 
     it('CombatLogView unsubscribes settings toggle and wheel listener on destroy', () => {
@@ -76,20 +170,46 @@ describe('View listener cleanup and duplicate removal (B8)', () => {
         expect(wheelOff).toHaveBeenCalledWith('wheel', logView.onWheel);
     });
 
+    it('refreshes an open book on combat updates, rebuilding entries only when relics change', () => {
+        const bar = Object.create(TopBar.prototype);
+        bar.hpText = bar.goldText = { setText: vi.fn() };
+        bar.potionSlots = [];
+        bar.renderRelics = () => { bar.relicKey = 'enduring_guard'; };
+        bar.relicKey = 'enduring_guard|phoenix_feather';
+        const book = { visible: true, refresh: vi.fn(), refreshStats: vi.fn() };
+        bar.masteryDeck = book;
+        bar.render();
+        expect(book.refresh).toHaveBeenCalledOnce();
+        bar.render();
+        expect(book.refreshStats).toHaveBeenCalledOnce();
+        book.visible = false;
+        bar.render();
+        expect(book.refresh).toHaveBeenCalledOnce();
+        expect(book.refreshStats).toHaveBeenCalledOnce();
+    });
+
     it('TopBar unsubscribes relic_added and mastery_updated on destroy', () => {
         const topBar = Object.create(TopBar.prototype);
+        topBar.scene = { events: { off: vi.fn() } };
         topBar.render = () => {};
         topBar.onMasteryUpdated = () => {};
+        topBar.onRelicTriggered = () => {};
         topBar.relicTooltip = { destroy: vi.fn() };
         topBar.container = { destroy: vi.fn() };
 
         EventBus.on('ui:refresh_topbar', topBar.render);
         EventBus.on('relic_added', topBar.render);
+        EventBus.on(EVENTS.RELIC_TRIGGERED, topBar.onRelicTriggered);
+        EventBus.on(EVENTS.UI_UPDATE, topBar.refreshRelicStates);
         EventBus.on('mastery_updated', topBar.onMasteryUpdated);
 
         topBar.destroy();
+        expect(topBar.scene.events.off).toHaveBeenCalledWith('destroy', topBar.destroy, topBar);
+        expect(topBar.scene.events.off).toHaveBeenCalledWith('shutdown', topBar.destroy, topBar);
+        expect(EventBus.events[EVENTS.UI_UPDATE]).toHaveLength(0);
         expect(EventBus.events['ui:refresh_topbar']).toHaveLength(0);
         expect(EventBus.events['relic_added']).toHaveLength(0);
+        expect(EventBus.events[EVENTS.RELIC_TRIGGERED]).toHaveLength(0);
         expect(EventBus.events['mastery_updated']).toHaveLength(0);
     });
 });

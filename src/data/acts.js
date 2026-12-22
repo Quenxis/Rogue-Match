@@ -2,21 +2,25 @@ export const ACTS = [
     {
         id: 'act_1_dungeon',
         name: 'The Dark Dungeon',
-        length: 10,
+        length: 12,
+        scaling: { baseSteps: 0, hpPerStep: 0.04, damagePerStep: 1 },
         enemies: ['slime', 'rat', 'skeleton', 'orc'],
         elites: ['dragon'], // Mini-Bosses
         bosses: ['crystal_burrower'], // Main Boss
-        background: 'bg_dungeon',
-        combatOffsets: { x: 0, y: 0 }
+        background: 'bg_gaol',
+        floorY: 0.624,
+        combatOffsets: { x: 0, y: -34 }
     },
     {
         id: 'act_2_forest',
         name: 'The Cursed Forest',
-        length: 12, // Slightly longer
+        length: 12,
+        scaling: { baseSteps: 1, hpPerStep: 0.05, damagePerStep: 1 },
         enemies: ['spider', 'wolf', 'ent'],
-        elites: ['ent'], // Re-using Ent as Elite/Hard enemy for now, or maybe Wolf Pack? Let's use Ent.
+        elites: ['thorn_guardian'],
         bosses: ['corrupted_treant'],
-        background: 'bg_dungeon2',
-        combatOffsets: { x: 0, y: 20 } // Placeholder offset for Act 2
+        background: 'bg_grove',
+        floorY: 0.632,
+        combatOffsets: { x: 0, y: -25 }
     }
 ];

@@ -1,6 +1,12 @@
+import { backdrop } from '../view/RouteUI.js';
 import { runManager } from '../core/RunManager.js';
+import { masteryManager } from '../logic/MasteryManager.js';
 import { TopBar } from '../view/TopBar.js';
-import { GAME_SETTINGS } from '../core/Constants.js';
+import { RichTextHelper } from '../view/RichTextHelper.js';
+import { createCampfire } from '../view/Campfire.js';
+
+const PAGE_SIZE = 6;
+const RANKS = ['', 'I', 'II', 'III'];
 
 export class RestScene extends Phaser.Scene {
     constructor() {
@@ -10,92 +16,166 @@ export class RestScene extends Phaser.Scene {
     create() {
         this.hasActed = false;
         this.hasContinued = false;
-
-        // UI: TopBar
+        this.actionPending = false;
         this.topBar = new TopBar(this);
         this.topBar.setTitle('Rest Site');
 
-        const centerX = this.scale.width / 2;
-        const centerY = this.scale.height / 2;
+        backdrop(this);
+        this.options = this.add.container(0, 0);
+        const title = this.label(960, 133, 'At the Campfire', 56, '#ffe2ac', 'Georgia');
+        this.options.add([title, this.label(960, 198, 'Rest or train once before the boss.', 25)]);
+        this.options.add(this.add.rectangle(455, 598, 530, 666, 0x1d141c, 0.96).setStrokeStyle(2, 0x966041));
+        this.options.add(this.add.rectangle(1240, 598, 978, 666, 0x101928, 0.97).setStrokeStyle(2, 0x637b98));
+        this.options.add(this.label(455, 325, 'Recover', 36, '#ffc986', 'Georgia'));
+        this.options.add(this.label(1240, 325, 'Train a Mastery', 36, '#bde7ff', 'Georgia'));
+        this.options.add(createCampfire(this, 455, 653));
 
-        // Background (Reuse map bg, maybe tinited)
-        const bg = this.add.image(centerX, centerY, 'map_bg').setDepth(-10);
-        const scaleX = this.scale.width / bg.width;
-        const scaleY = this.scale.height / bg.height;
-        bg.setScale(Math.max(scaleX, scaleY));
-        bg.setTint(0x442222); // Reddish warm tint for campfire
+        this.ids = [...runManager.matchMasteries].filter(id => masteryManager.nextRank(id));
+        this.page = 0;
+        this.list = this.add.container(0, 0);
+        this.preview = this.add.container(0, 0);
+        this.options.add([this.list, this.preview]);
+        this.options.add(this.label(1240, 894, 'Upgrades last for this run.', 20, '#a3b8cc'));
+        if (this.ids.length) {
+            this.showPage(0);
+        } else {
+            this.options.add(this.label(1240, 575, 'No Masteries available to upgrade.', 28, '#a3b8cc'));
+        }
 
-        // Campfire Icon/Visual (Big emoji for now)
-        this.add.text(centerX, centerY - 100, '🔥', { fontSize: '120px' }).setOrigin(0.5);
-        this.add.text(centerX, centerY + 20, 'You found a safe spot to rest.', {
-            font: '24px Arial', fill: '#ffaa88'
-        }).setOrigin(0.5);
+        const { currentHP, maxHP } = runManager.player;
+        const heal = Math.min(maxHP - currentHP, Math.floor(maxHP * 0.3));
+        const hp = heal ? `${currentHP}  →  ${currentHP + heal} / ${maxHP}` : `${currentHP} / ${maxHP}`;
+        this.options.add(this.label(455, 744, `${hp} HP`, 30, '#afefba'));
+        this.options.add(this.label(455, 894, 'Restore up to 30% of max HP.', 20, '#d6b7a5'));
+        if (heal > 0) {
+            this.restBtn = this.createButton(455, 828, `REST   +${heal} HP`, 0x21644b, () => this.handleRest(heal));
+        } else if (this.ids.length) {
+            this.restBtn = this.label(455, 828, 'Already at full health', 24, '#c2aaa5');
+        } else {
+            this.restBtn = this.createButton(455, 828, 'CONTINUE', 0x43526d, () => this.handleContinue());
+        }
+    }
 
-        // Action Buttons Container
-        this.buttonsContainer = this.add.container(centerX, centerY + 150);
+    label(x, y, text, size, color = '#ebedf1', family = 'Arial') {
+        return this.add.text(x, y, text, { font: `${size}px ${family}`, color }).setOrigin(0.5).setResolution(2);
+    }
 
-        // REST BUTTON
-        const healAmount = Math.floor(runManager.player.maxHP * 0.30);
-        this.restBtn = this.createButton(0, 0, `REST (+${healAmount} HP)`, 0x228822, () => {
-            this.handleRest(healAmount);
+    showPage(page) {
+        this.page = page;
+        this.list.removeAll(true);
+        const start = page * PAGE_SIZE;
+        const ids = this.ids.slice(start, start + PAGE_SIZE);
+        this.rows = [];
+        ids.forEach((id, index) => {
+            const trait = masteryManager.getTrait(id);
+            const y = 422 + index * 71;
+            const row = this.add.rectangle(991, y, 409, 62, 0x1a283b).setInteractive({ useHandCursor: true });
+            row.on('pointerdown', () => this.selectMastery(id));
+            row.on('pointerover', () => row.setStrokeStyle(2, 0xffdd9d));
+            row.on('pointerout', () => row.setStrokeStyle(2, this.selectedId === id ? 0x94dafe : 0x34445b));
+            this.rows.push({ id, row });
+            const icon = this.add.image(823, y, trait.type).setDisplaySize(44, 44);
+            const name = this.label(858, y, trait.name, 23).setOrigin(0, 0.5);
+            if (name.width > 266) name.setScale(266 / name.width);
+            const rank = this.label(1157, y, RANKS[trait.rank], 22, '#ffdc9c', 'Georgia');
+            this.list.add([row, icon, name, rank]);
         });
+        const pages = Math.ceil(this.ids.length / PAGE_SIZE);
+        if (pages > 1) {
+            this.list.add(this.label(991, 850, `${page + 1} / ${pages}`, 23));
+            for (const step of [-1, 1]) {
+                const arrow = this.label(991 + step * 138, 850, step < 0 ? '‹  Prev' : 'Next  ›', 24, '#a8dafa');
+                arrow.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+                    if (!this.actionPending) this.showPage((page + step + pages) % pages);
+                });
+                this.list.add(arrow);
+            }
+        }
+        this.selectMastery(ids[0]);
+    }
 
-        this.buttonsContainer.add(this.restBtn);
+    selectMastery(id) {
+        if (this.actionPending || this.hasActed) return;
+        const next = masteryManager.nextRank(id);
+        if (!next) return;
+        this.selectedId = id;
+        for (const entry of this.rows) {
+            const selected = id === entry.id;
+            entry.row.setFillStyle(selected ? 0x294965 : 0x1a283b);
+            entry.row.setStrokeStyle(2, selected ? 0x94dafe : 0x34445b);
+        }
+        this.preview.removeAll(true);
+        const current = masteryManager.getTrait(id);
+        this.preview.add(this.label(1460, 422, next.name, 30, '#ffde9a', 'Georgia'));
+        this.showRank(current, 492, '#b5c3d6');
+        this.showRank(next, 650, '#9df2c8');
+        this.preview.add(this.createButton(1460, 828, `UPGRADE TO ${RANKS[next.rank]}`, 0x255780, () => {
+            this.handleUpgrade(id);
+        }));
+    }
+
+    showRank(trait, y, color) {
+        const line = this.add.container(1240, y + 13);
+        this.preview.add([this.label(1460, y, `RANK ${RANKS[trait.rank]}`, 21, color), line]);
+        RichTextHelper.renderRichText(this, line, trait.description, {
+            maxWidth: 420, fontSize: '22px', iconSize: 28, lineHeight: 32, color, center: true
+        });
     }
 
     createButton(x, y, label, color, callback) {
         const container = this.add.container(x, y);
-
-        const bg = this.add.rectangle(0, 0, 240, 60, color)
-            .setStrokeStyle(2, 0xffffff);
-
-        const text = this.add.text(0, 0, label, {
-            fontSize: '24px', fontStyle: 'bold', fill: '#ffffff'
-        }).setOrigin(0.5);
-
+        const bg = this.add.rectangle(0, 0, 320, 66, color).setStrokeStyle(2, 0xebcf9e);
+        const text = this.add.text(0, 0, label, { font: 'bold 23px Arial', color: '#ffffff' }).setOrigin(0.5);
         bg.setInteractive({ useHandCursor: true })
             .on('pointerdown', () => {
+                if (this.actionPending) return;
+                this.actionPending = true;
                 bg.disableInteractive();
                 this.tweens.add({
-                    targets: container, scale: 0.95, yoyo: true, duration: 100,
-                    onComplete: callback
+                    targets: container, scale: 0.96, yoyo: true, duration: 85,
+                    onComplete: () => {
+                        this.actionPending = false;
+                        callback();
+                    }
                 });
             })
-            .on('pointerover', () => bg.setFillStyle(color, 0.8))
+            .on('pointerover', () => bg.setFillStyle(color, 0.75))
             .on('pointerout', () => bg.setFillStyle(color, 1));
-
         container.add([bg, text]);
         return container;
     }
 
     handleRest(amount) {
         if (this.hasActed) return;
-        this.hasActed = true;
-
-        // Heal
+        const before = runManager.player.currentHP;
         runManager.applyEffect({ heal: amount });
-        this.topBar.render(); // Update HP bar
+        this.finishAction(`Rested   ·   +${runManager.player.currentHP - before} HP`);
+    }
 
-        // Visual Feedback
-        this.restBtn.destroy(); // Remove button
+    handleUpgrade(id) {
+        if (this.hasActed || !masteryManager.upgrade(id)) return;
+        const trait = masteryManager.getTrait(id);
+        this.finishAction(`${trait.name}   ·   Rank ${RANKS[trait.rank]}`);
+    }
 
-        this.add.text(this.scale.width / 2, this.scale.height / 2 + 150, "Rested.", {
-            fontSize: '32px', fill: '#00ff00', fontStyle: 'bold'
+    finishAction(message) {
+        this.hasActed = true;
+        this.topBar.render();
+        this.restBtn.destroy();
+        this.options?.destroy();
+        this.add.text(this.scale.width / 2, this.scale.height / 2 - 35, message, {
+            font: 'bold 44px Georgia', color: '#ffe2ac'
         }).setOrigin(0.5);
-
-        // Show Continue Button
-        this.time.delayedCall(800, () => {
-            const continueBtn = this.createButton(0, 100, "CONTINUE", 0x444444, () => {
+        this.time.delayedCall(400, () => {
+            this.createButton(this.scale.width / 2, this.scale.height / 2 + 76, 'CONTINUE', 0x34506b, () => {
                 this.handleContinue();
             });
-            this.buttonsContainer.add(continueBtn);
         });
     }
 
     handleContinue() {
         if (this.hasContinued) return;
         this.hasContinued = true;
-
         runManager.completeLevel();
         this.scene.start('MapScene');
     }

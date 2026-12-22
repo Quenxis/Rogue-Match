@@ -8,14 +8,19 @@ All development follows `AGENTS.md`:
 2. **Explain current behavior** and **propose a plan**, identifying risks and affected systems.
 3. **Wait for owner approval** before implementing non-trivial changes, changing architecture, or making design decisions.
 4. **Implement only the approved scope**, keeping commits focused — during stabilization across `fix/phase2-stability` and `fix/phase2b-stability`, the team used **one commit per bug with a regression test**.
-5. **Run tests and verify** (`npm.cmd test`, plus browser verification for UI/gameplay changes).
-6. **Independent review** via `code-reviewer` (`git diff` review; the implementer never reviews their own diff).
+5. **Verify** the affected behavior following the token budget and verification rules in `AGENTS.md`.
+6. **Independent review** via `code-reviewer` once per related implementation batch, scoped to the actual diff.
 7. **Update documentation** and summarize changed files and remaining risks.
+
+### Character art
+
+Plan motion and layer boundaries before painting a new fighter.
+See [Preparing fighters for animation](art/CHARACTER_MOTION.md).
 
 ### Key Rules from `AGENTS.md`
 - **Language:** Communicate with the project owner in **Czech**; write source code, identifiers, and technical documentation in **English**.
 - **Code quality:** No minification, max ~120 chars per line, one statement per line, no new dependencies without explanation, no silent public interface changes, no placeholders presented as finished features.
-- **Testing:** Run relevant tests after every implementation task; add regression tests for new gameplay behavior; never delete or weaken tests just to make them pass.
+- **Testing:** Share test results across the team. Give the owner one focused playtest for playable changes.
 - **Git safety:** Never work directly on `main`; use isolated branches or worktrees; never force-push; never delete project files without explicit approval; never commit or push without owner approval.
 
 ---

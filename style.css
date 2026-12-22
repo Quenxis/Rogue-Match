@@ -15,6 +15,20 @@ body {
     box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
 }
 
+#game-version {
+    position: fixed;
+    right: 6px;
+    bottom: 5px;
+    z-index: 1;
+    pointer-events: none;
+    user-select: none;
+    padding: 2px 6px;
+    border-radius: 3px;
+    color: #e4e6ed;
+    background: rgba(8, 10, 18, 0.82);
+    font: 600 13px monospace;
+}
+
 #main-wrapper {
     display: flex;
     align-items: flex-start;
@@ -37,3 +51,74 @@ body {
     pointer-events: auto;
     /* Re-enable clicks for specific UI elements */
 }
+
+#open-stats, #run-stats button, #run-stats select {
+    border: 1px solid #756044;
+    border-radius: 5px;
+    background: #162329;
+    color: #ffdfa3;
+    padding: 8px 14px;
+    font: 600 14px 'Segoe UI', sans-serif;
+    cursor: pointer;
+}
+
+#open-stats {
+    position: fixed;
+    left: 8px;
+    bottom: 6px;
+    z-index: 1;
+    padding: 4px 11px;
+    background: rgba(8, 15, 20, .87);
+}
+
+#open-stats:hover, #run-stats button:hover { border-color: #ffdfa3; }
+#run-stats button:disabled { opacity: .48; cursor: default; }
+#run-stats::backdrop { background: rgba(3, 5, 11, .8); }
+#run-stats {
+    box-sizing: border-box;
+    width: min(1120px, 96vw);
+    max-height: 92vh;
+    padding: clamp(14px, 2.4vw, 32px);
+    color: #f9f4e9;
+    background: linear-gradient(140deg, #172b30, #10171e 60%);
+    border: 1px solid #ad8b54;
+    border-radius: 12px;
+    box-shadow: 0 16px 70px #000b, inset 0 0 0 5px #11181d;
+    font-variant-numeric: tabular-nums;
+}
+
+#run-stats header, #run-stats footer, #run-stats section {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+#run-stats h2 { margin: 0 auto 0 0; font: bold 30px Georgia, serif; color: #ffe1aa; }
+#run-stats #close-stats { font-size: 24px; padding: 0 10px 4px; line-height: 1.25; }
+#run-stats select { max-width: 100%; }
+#run-stats section {
+    padding: 18px 0;
+    margin: 20px 0;
+    border-block: 1px solid #a48d5d55;
+    color: #b6c8ca;
+    text-transform: uppercase;
+    font-size: 12px;
+    letter-spacing: 1px;
+}
+
+#run-stats section div { flex: 1 0 auto; }
+#run-stats strong { display: block; font-size: 23px; color: #fff3da; letter-spacing: 0; }
+#run-stats section div:nth-child(3) strong, #run-stats td:nth-child(6) { color: #ffa08a; }
+#run-stats section div:nth-child(4) strong, #run-stats td:nth-child(7) { color: #83e5c4; }
+#run-stats .stats-scroll { max-height: 48vh; overflow: auto; }
+#run-stats table { border-spacing: 0; width: 100%; font-size: 15px; }
+#run-stats th, #run-stats td { padding: 10px; text-align: right; white-space: nowrap; }
+#run-stats th { position: sticky; top: 0; background: #10191f; font-size: 13px; color: #dec69a; }
+#run-stats td { border-bottom: 1px solid #ffffff0f; }
+#run-stats tr:nth-child(even) { background: #ffffff04; }
+#run-stats tbody tr:hover { background: #ffffff0c; }
+#run-stats tr > :is(:nth-child(-n+2), :nth-last-child(-n+2)) { text-align: left; }
+#run-stats tr > :nth-last-child(-n+2) { white-space: normal; min-width: 135px; }
+#run-stats footer { justify-content: space-between; color: #abc0c5; margin-top: 20px; font-size: 13px; }
+#run-stats textarea { margin-top: 10px; width: 98%; }

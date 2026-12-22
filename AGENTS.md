@@ -4,11 +4,15 @@
 Develop **Rogue-Match** into a polished, original, premium indie roguelike game for Steam combining Match-3 puzzle combat, tactical hero skills, relics, and replayable runs. Target a focused, highly polished indie game — not a content clone of *Slay the Spire*.
 
 ## Toolchain & Commands
-- **Run locally (HTTP server required for ES modules/CORS):** `python -m http.server 8765` -> open `http://localhost:8765`
+- **Run local playtests** with `node tools/serve.mjs` at `http://127.0.0.1:8766/`. Reuse the running server.
+- **Every playable change** needs a new version. Run `node tools/serve.mjs --stamp` before handoff
+  and report the resulting number. The preview also stamps on page load. Keep the generated
+  `src/core/Version.js` with the change. Never manually edit it or bump package.json for a playtest.
 - **Run tests (Windows PowerShell):** `npm.cmd test` (watch: `npm.cmd run test:watch`)
 - **Run tests (macOS/Linux):** `npm test` (watch: `npm run test:watch`)
-- **Entry points:** `index.html`, `src/core/Game.js` (`v0.3.57`), `vitest.config.js`
-- **Onboarding docs:** Read `HANDOFF.md`, `docs/CURRENT_STATE.md`, `docs/DECISIONS.md`, and `docs/TECHNICAL_DEBT.md` before starting work.
+- **Entry points:** `index.html`, `src/core/Game.js`, `vitest.config.js`
+- **Onboarding:** Start with `HANDOFF.md` and the relevant decisions. Use the state and debt docs as references.
+  For follow-ups, reuse context and read only relevant changes.
 
 ## Project Ownership & Autonomy Boundaries
 The human owner acts as studio owner / CEO and is the final authority on:
@@ -33,11 +37,26 @@ The human owner acts as studio owner / CEO and is the final authority on:
 - No minification; keep lines under ~120 characters, one statement per line, clear names, and meaningful abstractions.
 - Do not silently change public interfaces, and do not add placeholder implementations presented as finished features.
 
-## Testing & Verification
-- Run the full Vitest suite after every implementation task and add regression tests for bug fixes and new gameplay behavior.
-- Never delete or weaken tests just to make them pass; mark unverified claims explicitly.
-- Verify UI/gameplay changes in a real browser (check DevTools console for errors/warnings) before declaring done.
-- Report exact commands run and actual test results.
+## Division of work
+- The team builds playable features, proposes design options with trade-offs, creates and integrates assets,
+  diagnoses bugs and verifies technical correctness. Prioritize a small playable change over a long proposal.
+- The owner playtests for fun, difficulty, pacing and readability, selects art direction and makes final decisions.
+  Give the owner a specific comparison or observable outcome. Keep reproduction, logs and debugging with the team.
+- For a new asset series, show one representative sample in context before producing the batch.
+  Reuse approved styles and assets. Ask only for decisions that actually affect the next step.
+
+## Token budget and verification
+- Minimize token use by default. Keep plans and reports short, inspect focused diffs and summarize logs.
+- Default to one implementer. Use specialists for specific questions and share existing results.
+  Limit their context to the relevant files and request concise findings. Avoid duplicate QA and repeated full audits.
+- During implementation, test affected behavior. Add regressions for fixes and new gameplay rules.
+  Run fast Vitest once per completed batch of related code changes. Skip game tests for documentation-only changes.
+- For UI or gameplay, smoke-test the changed flow in a real browser and check the console.
+  Reserve broad regression passes, full playthroughs and large simulations for relevant risks,
+  release checks or explicit requests. A sprint ending alone does not require them.
+- Offer the owner a 2–3 minute player scenario with expected behavior and one focused feedback question.
+  Leave subjective gameplay feedback to the player. Mark anything unverified explicitly.
+- Never delete or weaken tests to make them pass. Report exact commands and concise results.
 
 ## Git Safety
 - Branch layout: `main` is the protected baseline; `dev` is the active integration branch.
@@ -48,9 +67,11 @@ The human owner acts as studio owner / CEO and is the final authority on:
 For every meaningful task:
 1. **Plan:** Inspect relevant files, explain current behavior, identify risks/affected systems, and propose a concise plan (wait for approval on non-trivial scope).
 2. **Implement:** Edit only the approved scope on an isolated branch; write/update regression tests.
-3. **Verify:** Run `npm.cmd test` / `npm test` and browser smoke checks (`docs/TESTING_STRATEGY.md`) when UI/gameplay is affected.
-4. **Review:** Have an independent reviewer inspect the actual `git diff` (implementer never reviews own change).
-5. **Document & Report:** Update `docs/` if behavior, debt, or decisions changed. Report to the owner in **Czech**: what changed, actual test output, a 2–3 minute browser test scenario, and remaining risks/open questions.
+3. **Verify:** Follow the scope above. Select relevant checks from `docs/TESTING_STRATEGY.md`.
+4. **Review:** Group related implementation changes into one independent review of the actual `git diff`.
+   Recheck only subsequent fixes and affected interactions. Routine documentation edits need no separate agent.
+5. **Document & Report:** Update relevant docs when behavior, debt or decisions change.
+   Briefly report changes, checks and remaining risks in **Czech**. Include a player scenario for playable changes.
 
 ## Communication
 - Communicate with the project owner in **Czech**.

@@ -1,6 +1,8 @@
 import { runManager } from '../core/RunManager.js';
-import { RELICS } from '../data/relics.js';
+import { rewardService } from '../logic/RewardService.js';
 import { TopBar } from '../view/TopBar.js';
+import { treasureChest } from '../view/TreasureChest.js';
+import { action, backdrop, caption } from '../view/RouteUI.js';
 
 export class TreasureScene extends Phaser.Scene {
     constructor() {
@@ -8,111 +10,29 @@ export class TreasureScene extends Phaser.Scene {
     }
 
     create() {
-        const centerX = this.scale.width / 2;
-        const centerY = this.scale.height / 2;
-
-        // UI Setup
-        this.add.rectangle(centerX, centerY, this.scale.width, this.scale.height, 0x111122); // Dark Blue BG
-
+        const x = this.scale.width / 2;
+        const forest = runManager.currentActIndex === 1;
+        backdrop(this, 0.5);
         this.topBar = new TopBar(this);
-        this.topBar.setTitle('TREASURE');
-
-        // Chest Visual
-        const chestY = this.scale.height * 0.45;
-        this.chest = this.add.text(centerX, chestY, '📦', { fontSize: '120px' }).setOrigin(0.5);
-        this.chest.setInteractive({ useHandCursor: true });
-
-        this.instruction = this.add.text(centerX, chestY + 150, 'Click to Open', {
-            font: '24px Arial', color: '#aaaaaa'
-        }).setOrigin(0.5);
-
-        this.chest.on('pointerdown', () => this.openChest());
-    }
-
-    openChest() {
-        this.chest.disableInteractive();
-        this.instruction.setVisible(false);
-        this.chest.setText('🎁'); // Open
-
-        // Pick Random Relic
-        const available = runManager.getAvailableRelicIds(); // Includes HeroSpecific filter now
-
-        let rewardId = null;
-        if (available.length > 0) {
-            rewardId = available[Math.floor(Math.random() * available.length)];
-        } else {
-            // Fallback: Gold
-            rewardId = 'gold_fallback';
-        }
-
-        if (rewardId === 'gold_fallback') {
-            runManager.addGold(50);
-            this.showReward('Bag of Gold', 'Found 50 Gold instead of a relic.', '💰', 0xffd700);
-        } else {
-            const relic = RELICS[rewardId];
-            runManager.addRelic(rewardId);
-            this.showReward(relic.name, relic.description, relic.icon, relic.color);
-        }
-
-        // Update UI
-        this.topBar.render();
-    }
-
-    showReward(name, desc, icon, color) {
-        const centerX = this.scale.width / 2;
-        const chestY = this.scale.height * 0.45;
-
-        // Shine Effect
-        const glow = this.add.circle(centerX, chestY, 10, color).setAlpha(0.5);
-        this.tweens.add({
-            targets: glow,
-            scale: 20,
-            alpha: 0,
-            duration: 1000
-        });
-
-        // Icon Pop
-        // Remove old chest text or overlay?
-        this.add.text(centerX, chestY, icon, { fontSize: '100px' }).setOrigin(0.5)
-            .setScale(0).setDepth(10);
-
-        this.tweens.add({
-            targets: this.add.text(centerX, chestY, icon, { fontSize: '100px' }).setOrigin(0.5).setDepth(10),
-            scale: 1,
-            duration: 500,
-            ease: 'Back.out'
-        });
-
-        // Text
-        const textY = chestY + 100;
-        this.add.text(centerX, textY, name, {
-            font: 'bold 36px Arial', fill: '#ffffff', stroke: '#000000', strokeThickness: 4
-        }).setOrigin(0.5).setAlpha(0).setY(textY + 30);
-
-        this.add.text(centerX, textY + 50, desc, {
-            font: '20px Arial', fill: '#cccccc'
-        }).setOrigin(0.5).setAlpha(0).setY(textY + 80);
-
-        // Animate Text In
-        this.tweens.add({
-            targets: [this.children.list[this.children.list.length - 1], this.children.list[this.children.list.length - 2]],
-            y: '-=30',
-            alpha: 1,
-            duration: 500,
-            delay: 300
-        });
-
-        // Continue Button
-        this.time.delayedCall(1200, () => {
-            const btnY = this.scale.height * 0.85;
-            const btn = this.add.text(centerX, btnY, 'CONTINUE', {
-                backgroundColor: '#444444', padding: { x: 20, y: 10 }, font: '20px Arial'
-            }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-
-            btn.on('pointerdown', () => {
-                runManager.completeLevel();
-                this.scene.start('MapScene');
+        this.topBar.setTitle('Treasure');
+        caption(this, x, 185, runManager.currentAct.name.toUpperCase(), 'bold 22px Arial', '#efd399');
+        caption(this, x, 253, forest ? 'The Verdant Cache' : 'The Gaoler’s Hoard',
+            'bold 58px Georgia', '#fff2d6');
+        const open = treasureChest(this, x, 546, forest);
+        const target = this.add.zone(x, 546, 438, 282).setInteractive({ useHandCursor: true });
+        let opened = false;
+        const reveal = () => {
+            if (opened) return;
+            opened = true;
+            target.disableInteractive();
+            button.setVisible(false);
+            open();
+            this.time.delayedCall(840, () => {
+                const rewards = { choices: [rewardService.treasure()], gold: 0, mastery: false };
+                this.scene.start('RewardScene', { treasure: true, rewards });
             });
-        });
+        };
+        const button = action(this, x, 831, 320, 'Open chest', reveal, true);
+        target.on('pointerdown', reveal);
     }
 }

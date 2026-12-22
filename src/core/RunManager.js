@@ -1,8 +1,10 @@
+import { placeVault } from '../logic/Vault.js';
 import { RELICS } from '../data/relics.js';
 import { ACTS } from '../data/acts.js';
-import { HEROES } from '../data/heroes.js';
+import { HEROES, BERSERKER, heroLoadout } from '../data/heroes.js';
 import { EventBus } from './EventBus.js';
 import { EVENTS } from './Constants.js';
+import { planOpportunities } from '../combat/Opportunities.js';
 
 export class RunManager {
     constructor() {
@@ -12,29 +14,8 @@ export class RunManager {
         }
         RunManager.instance = this;
 
-        const initialState = {
-            currentHP: 100,
-            maxHP: 60,
-            gold: 99,
-            relics: ['crimson_hourglass'], // Testing
-            potions: [],
-            deck: ['FIREBALL', 'HEAL']
-        };
-
-        this.player = new Proxy(initialState, {
-            set: (target, prop, value) => {
-                target[prop] = value;
-                return true;
-            }
-        });
-
-        this.map = [];
-        this.currentTier = 0;
-        this.currentActIndex = 0; // Start with Act 1
-        this.currentNode = null; // Track exact current node { tier, index }
-
-        // Initialize Masteries immediately to prevent Debug view crashes
-        this.matchMasteries = new Set();
+        this.player = {};
+        this.resetRun();
     }
 
     get currentAct() {
@@ -42,45 +23,52 @@ export class RunManager {
     }
 
     resetRun() {
+        this.lastCheckpoint = null;
+        this.battles = [];
+        this.opportunities = [];
+        this.debugOpportunity = null;
+        this.runOutcome = null;
         this.map = [];
         this.currentNode = null;
         this.currentTier = 0;
-        this.player.currentHP = 0; // Mark as dead/reset
+        this.currentActIndex = 0;
+        this.selectedHeroId = null;
+        this.specialization = undefined;
+        this.matchMasteries = new Set();
+        this.masteryRanks = new Map();
+        this.regularWins = 0;
+        this.previousDraft = [];
+        Object.assign(this.player, {
+            currentHP: 0,
+            maxHP: 0,
+            gold: 0,
+            relics: [],
+            potions: [],
+            deck: []
+        });
     }
 
-    startNewRun(heroId = 'warrior') {
-        // Reset Map & Progression FIRST
-        this.map = [];
-        this.currentTier = 0;
-        this.currentNode = null;
-        this.currentActIndex = 0;
+    startNewRun(heroId = 'warrior', specialization) {
+        this.resetRun();
 
         // Store Selected Hero ID
         this.selectedHeroId = heroId;
 
-        // Load Skills and Relics (Passives) from Hero Definition
-        // If heroId valid, use it, else default
-        const heroData = HEROES[heroId] || HEROES['warrior'];
+        const heroData = heroLoadout(heroId, specialization);
+        this.specialization = heroData.specialization;
 
         // Apply Hero Stats (with defaults if missing)
         this.player.maxHP = heroData.maxHP || 60; // Default 60
         this.player.currentHP = this.player.maxHP;
         this.player.gold = (heroData.gold !== undefined) ? heroData.gold : 15; // Default 15
 
-        this.player.relics = [];
-        this.player.potions = [];
-
         this.player.deck = heroData && heroData.skills ? [...heroData.skills] : ['SHIELD_SLAM'];
         // Merge starting relics
         const startingRelics = heroData && heroData.startingRelics ? [...heroData.startingRelics] : [];
         startingRelics.forEach(r => this.addRelic(r));
 
-        // Initialize Match Masteries (Empty by default, gained via gameplay)
-        this.matchMasteries = new Set();
-
-
-
         this.generateMap();
+        this.opportunities = planOpportunities();
     }
 
     // --- Match Mastery System ---
@@ -96,6 +84,7 @@ export class RunManager {
     removeMastery(masteryId) {
         if (this.matchMasteries.has(masteryId)) {
             this.matchMasteries.delete(masteryId);
+            this.masteryRanks.delete(masteryId);
             console.log(`[RunManager] Mastery Removed: ${masteryId}`);
             return true;
         }
@@ -208,7 +197,7 @@ export class RunManager {
      */
     getAllStartingRelics() {
         const ids = new Set();
-        Object.values(HEROES).forEach(hero => {
+        [...Object.values(HEROES), BERSERKER].forEach(hero => {
             if (hero.startingRelics) {
                 hero.startingRelics.forEach(r => ids.add(r));
             }
@@ -245,8 +234,7 @@ export class RunManager {
     // --- Map Generation (Reworked for 12 Tiers & Better Pacing) ---
     generateMap() {
         this.map = [];
-        // Fixed 12 Tiers strategy
-        const tierCount = 12;
+        const tierCount = this.currentAct.length;
 
         // 1. Initialize Skeleton (Tiers & Density)
         this._initializeNodes(tierCount);
@@ -263,6 +251,71 @@ export class RunManager {
 
         // 4. Post-Process & Fairness (Safe nodes in funnels)
         this._ensureFairness();
+        this._ensureTreasureAccess();
+        placeVault(this.map, this.currentActIndex);
+    }
+
+    // Cover missing starts with shared reachable nodes in the challenge zone.
+    // Keep at least one ordinary room in each funnel and avoid adjacent treasures.
+    _ensureTreasureAccess() {
+        const reachable = this.map[0].map(start => {
+            const nodes = new Set([start]);
+            for (const node of nodes) {
+                if (node.tier >= 6) continue;
+                for (const index of node.next) nodes.add(this.map[node.tier + 1][index]);
+            }
+            return nodes;
+        });
+        const safe = node => node.type === 'BATTLE' || node.type === 'EVENT';
+        const missing = reachable.filter(nodes => !Array.from(nodes).some(node => node.type === 'TREASURE'));
+        const candidates = this.map.slice(3, 7).flat();
+        while (missing.length) {
+            let best;
+            let bestScore = 0;
+            for (const node of candidates) {
+                const coverage = missing.filter(nodes => nodes.has(node)).length;
+                if (!coverage) continue;
+                const peers = this.map[node.tier];
+                if (!peers.some(other => other !== node && safe(other))) continue;
+                const parents = this.map[node.tier - 1].filter(parent => parent.next.includes(node.index));
+                if (parents.some(parent => parent.type === 'TREASURE')) continue;
+                const score = coverage * 2 + Number(safe(node));
+                if (score > bestScore) {
+                    best = node;
+                    bestScore = score;
+                }
+            }
+            if (!best) {
+                // No safe placement. Rebuild only the treasure distribution, preserving all paths.
+                // Four challenge tiers cover up to four starts. Work backwards so a new
+                // treasure cannot lead to another (that start would already be covered).
+                for (const candidate of candidates) {
+                    if (candidate.type === 'TREASURE') {
+                        candidate.type = 'BATTLE';
+                        this._assignEnemyToNode(candidate, candidate.tier, this.currentAct);
+                    }
+                }
+                let tier = 6;
+                for (const route of reachable) {
+                    const nodes = Array.from(route);
+                    if (nodes.some(node => node.type === 'TREASURE')) continue;
+                    const target = nodes.find(node => node.tier === tier);
+                    target.type = 'TREASURE';
+                    const peers = this.map[tier];
+                    if (!peers.some(safe)) {
+                        const other = peers.find(node => node !== target);
+                        other.type = 'BATTLE';
+                        this._assignEnemyToNode(other, tier, this.currentAct);
+                    }
+                    tier--;
+                }
+                return;
+            }
+            best.type = 'TREASURE';
+            for (let i = missing.length - 1; i >= 0; i--) {
+                if (missing[i].has(best)) missing.splice(i, 1);
+            }
+        }
     }
 
     _getDensityForTier(tierIndex) {
@@ -562,7 +615,7 @@ export class RunManager {
         }
     }
 
-    _assignEnemyToNode(node, tier, act) {
+    _assignEnemyToNode(node, tier, act, previousEnemy = null) {
         if (node.type === 'BOSS') {
             // Boss is assigned in loop, but if we need to re-verify/fallback
             const bosses = act.bosses || ['crystal_burrower'];
@@ -585,6 +638,7 @@ export class RunManager {
                 if (tier >= 4) pool.push('orc');
             }
 
+            if (previousEnemy && pool.length > 1) pool = pool.filter(id => id !== previousEnemy);
             node.enemyId = pool[Math.floor(Math.random() * pool.length)];
         }
     }
@@ -613,7 +667,7 @@ export class RunManager {
 
             // Funnel Safety Check (Tier 4, 5)
             // If this tier size <= 3, ensure at least one SAFE node (Battle/Event)
-            if (nodes.length <= 3) {
+            if (nodes.length <= 3 || nodes.every(node => node.type === 'TREASURE')) {
                 const safeNodes = nodes.filter(n => n.type === 'BATTLE' || n.type === 'EVENT');
                 if (safeNodes.length === 0) {
                     // Force one random to be BATTLE
@@ -733,13 +787,21 @@ export class RunManager {
         }
 
         this.currentNode.status = 'COMPLETED';
+        if (this.currentNode.type === 'BATTLE') this.regularWins++;
         this.currentTier++;
 
         if (this.map[this.currentTier]) {
             const nextTierNodes = this.map[this.currentTier];
             const connectedIndices = this.currentNode.next || [];
             connectedIndices.forEach(index => {
-                if (nextTierNodes[index]) nextTierNodes[index].status = 'AVAILABLE';
+                const next = nextTierNodes[index];
+                if (!next) return;
+                // A node can have several parents. Only the route actually taken matters.
+                const previous = this.currentNode;
+                if (previous.type === 'BATTLE' && next.type === 'BATTLE' && next.enemyId === previous.enemyId) {
+                    this._assignEnemyToNode(next, this.currentTier, this.currentAct, previous.enemyId);
+                }
+                next.status = 'AVAILABLE';
             });
         } else {
             console.log(`[RunManager] No next tier found. Checking Boss condition. CurrentNode Type: ${this.currentNode ? this.currentNode.type : 'null'}`);

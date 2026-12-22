@@ -2,15 +2,20 @@ import { EventBus } from '../core/EventBus.js';
 import { Player } from './entities/Player.js';
 import { Enemy } from './entities/Enemy.js';
 import { ITEM_TYPES } from '../logic/GridDetails.js';
-import { EVENTS, ENTITIES, ASSETS, SKILLS, SKILL_DATA, GAME_SETTINGS, MOVESET_TYPES, STATUS_TYPES, POTION_DATA, MATCH_MASTERY } from '../core/Constants.js';
+import {
+    EVENTS, ENTITIES, GAME_SETTINGS, MOVESET_TYPES, STATUS_TYPES, POTION_DATA
+} from '../core/Constants.js';
 import { runManager } from '../core/RunManager.js';
-import { ENEMIES } from '../data/enemies.js';
+import { getEncounter } from '../data/enemies.js';
+import { RELICS } from '../data/relics.js';
 import { logManager } from '../core/LogManager.js';
 import { masteryManager, TRIGGERS } from '../logic/MasteryManager.js';
 import { settingsManager } from '../core/SettingsManager.js';
 
 
 import { SkillSystem } from './skills/SkillSystem.js';
+import { prepareTechnique, previewTechnique, recordTechniqueMatches } from './EnemyTechniques.js';
+import { OPPORTUNITIES, resolveOpportunity, startOpportunity, tickOpportunity } from './Opportunities.js';
 
 export class CombatManager {
     constructor(scene, data = {}) {
@@ -28,7 +33,15 @@ export class CombatManager {
 
         const enemyId = data.enemyId || 'slime';
         this.enemyId = enemyId;
-        const nodeType = data.nodeType || 'BATTLE';
+        if (data.nodeType === 'BATTLE') {
+            this.scheduled = runManager.debugOpportunity
+                ?? runManager.opportunities.find(slot => slot.fight === runManager.regularWins);
+            runManager.debugOpportunity = null;
+        }
+        this.events = EventBus;
+        this.logger = logManager;
+        this.rollCritical = () => Math.random() < 0.5;
+
 
         // Load Player State from Global RunManager
         const savedPlayer = runManager.player;
@@ -36,21 +49,15 @@ export class CombatManager {
         this.player = new Player(savedPlayer.maxHP);
         this.player.currentHP = savedPlayer.currentHP;
         this.player.gold = savedPlayer.gold;
-        this.player.gold = savedPlayer.gold;
         this.player.mana = 0; // Reset Mana per battle
         this.player.skills = savedPlayer.deck ? [...savedPlayer.deck] : [];
         // console.log(`[CombatManager] Player Skills Loaded: ${this.player.skills.join(', ')}`);
 
         // Load Enemy Data
-        const enemyData = ENEMIES[enemyId] || ENEMIES['slime'];
-
-        // Setup Enemy
-        if (nodeType === 'BOSS') {
-            this.enemy = new Enemy(enemyData.name, enemyData.maxHP);
-        } else {
-            this.enemy = new Enemy(enemyData.name, enemyData.maxHP);
-        }
+        const enemyData = getEncounter(enemyId, runManager.currentActIndex, runManager.currentTier);
+        this.enemy = new Enemy(enemyData.name, enemyData.maxHP);
         this.enemy.moveset = enemyData.moveset;
+        this.cycleMoves = enemyData.cycle;
         this.enemy.strengthMagnitude = enemyData.strengthMagnitude || 5;
         this.enemy.manaDevourConfig = enemyData.manaDevourConfig || {};
 
@@ -59,6 +66,7 @@ export class CombatManager {
 
         this.turn = ENTITIES.PLAYER;
 
+        this.bonusMoves = 0;
         this.maxMoves = GAME_SETTINGS.MAX_MOVES;
         this.currentMoves = GAME_SETTINGS.MAX_MOVES;
 
@@ -70,8 +78,6 @@ export class CombatManager {
         this.onSwapRevert = this.handleSwapRevert.bind(this);
         this.onPotionUse = this.handlePotionUse.bind(this);
         this.onUIAnimComplete = this.emitState.bind(this);
-        this.onEntityDied = this.handleEntityDied.bind(this);
-
         this.onEntityDied = this.handleEntityDied.bind(this);
 
         this.skillSystem = new SkillSystem(this);
@@ -87,8 +93,24 @@ export class CombatManager {
         this.hasDefended = false; // For Cracked Shield relic
 
         this.generateEnemyIntent();
-        EventBus.emit(EVENTS.TURN_START, { combat: this }); // Trigger Start of Battle Relics BEFORE View Update
+        this.checkOpportunity(1);
+        EventBus.emit(EVENTS.TURN_START, { combat: this, firstTurn: true });
         this.emitState(); // Initial State (now includes Relic effects)
+    }
+
+    checkOpportunity(round) {
+        if (this.scheduled?.round !== round) return;
+        const { kind, debug } = this.scheduled;
+        this.scheduled = null;
+        this.opportunity = startOpportunity(kind, this.scene.gridLogic, this.enemy.currentIntent.seedId);
+        if (this.opportunity) {
+            this.opportunity.debug = !!debug;
+            this.logger.log(`${OPPORTUNITIES[this.opportunity.kind].name} appeared!`, 'positive');
+        }
+    }
+
+    collectPotion(potion) {
+        return runManager.addPotion(potion);
     }
 
     bindEvents() {
@@ -129,6 +151,7 @@ export class CombatManager {
                 logManager.log("Health is already full!", 'warning');
             }
         } else if (potion.id === 'potion_mana') {
+            if (this.player.mana >= GAME_SETTINGS.MAX_MANA) return;
             this.player.addMana(POTION_DATA.MANA.value);
             used = true;
         } else if (potion.id === 'potion_strength') {
@@ -146,6 +169,11 @@ export class CombatManager {
 
 
 
+    getTechnique() {
+        const grid = this.scene?.gridLogic ?? window.grid;
+        return previewTechnique(this.enemy, grid, this.currentMoves, this.player.gold);
+    }
+
     emitState() {
         // Sync to global
         runManager.player.currentHP = this.player.currentHP;
@@ -154,6 +182,7 @@ export class CombatManager {
         EventBus.emit(EVENTS.UI_UPDATE, {
             player: this.player,
             enemy: this.enemy,
+            technique: this.getTechnique(),
             turn: this.turn,
             currentMoves: this.currentMoves,
             maxMoves: this.maxMoves
@@ -164,6 +193,7 @@ export class CombatManager {
     }
 
     checkAutoEndTurn(retryCount = 0) {
+        if (this.skillSystem.isTransmuting) return;
         // 1. Check Setting
         if (!settingsManager.get('autoEndTurn', false)) return;
 
@@ -224,6 +254,27 @@ export class CombatManager {
         this.skillSystem.execute(skillName);
     }
 
+    canGainBonusMove() {
+        return this.turn === ENTITIES.PLAYER && this.bonusMoves < GAME_SETTINGS.MAX_BONUS_MOVES;
+    }
+
+    // Keep directly applied relic effects visible to previews and the HUD without risking board refill.
+    notifyRelic(relicId, gem) {
+        try {
+            this.events.emit(EVENTS.RELIC_TRIGGERED, { relicId });
+        } catch (error) {
+            console.error(`[CombatManager] ${relicId} notification failed for ${gem}`, error);
+        }
+    }
+
+    grantBonusMove(source) {
+        if (!this.canGainBonusMove()) return false;
+        this.bonusMoves++;
+        this.currentMoves++;
+        this.logger.log(`${source}: +1 Move`, 'skill');
+        return true;
+    }
+
     handleSwap() {
         if (this.turn === ENTITIES.PLAYER) {
             this.currentMoves--;
@@ -239,6 +290,8 @@ export class CombatManager {
     }
 
     canInteract() {
+        if (this.endingAfterCascade) return false;
+        if (this.skillSystem.isTransmuting) return false;
         // Prevent interaction if Grid is animating (cascading/swapping/matching)
         let isGridBusy = false;
 
@@ -266,6 +319,8 @@ export class CombatManager {
         }
 
         const { matches } = data;
+        const playerWave = this.turn === ENTITIES.PLAYER;
+        if (playerWave) recordTechniqueMatches(this.enemy.currentIntent, matches);
 
         // 1. Group by Type
         const byType = {};
@@ -282,10 +337,16 @@ export class CombatManager {
         Object.entries(byType).forEach(([type, tiles]) => {
             const groups = this.findConnectedGroups(tiles);
             groups.forEach(group => {
-                this.resolveMatchGroup(type, group.length, group);
+                const intent = this.enemy.currentIntent;
+                if (this.turn === ENTITIES.PLAYER && intent?.technique === 'THORNFALL'
+                    && type !== 'TRASH' && group.length >= intent.matchSize) {
+                    intent.broken = true;
+                }
+                this.resolveMatchGroup(type, group.length, group, data.beforeGravity);
             });
         });
 
+        if (playerWave) resolveOpportunity(this, matches);
         this.emitState();
         this.checkWinCondition();
     }
@@ -331,7 +392,7 @@ export class CombatManager {
         return groups;
     }
 
-    resolveMatchGroup(type, size, tiles = []) {
+    resolveMatchGroup(type, size, tiles = [], beforeGravity) {
         const p = this.player;
         const e = this.enemy;
         const sm = p.statusManager;
@@ -343,18 +404,15 @@ export class CombatManager {
             combatManager: this,
             matchSize: size,
             matchTiles: tiles,
+            logger: this.logger,
+            onTrait: this.onPreviewTrait,
+            beforeGravity,
             hasCorruptedFlask: runManager.hasRelic('corrupted_flask')
         };
-        // Fix: Use correct matchMasteries Set
-        const traits = Array.from(runManager.matchMasteries) || [];
-
-        // 0. Trigger Passive/Global trait modifiers (Optional, usually stats are pre-calced)
-        // We might want `triggerTraits(TRIGGERS.ON_MATCH, type)` here if we had that trigger.
-
-        // Tier Logic
-        // Tier 1: Size 3
-        // Tier 2: Size 4
-        // Tier 3: Size 5+
+        const traits = runManager.matchMasteries;
+        const triggerMatch = () => masteryManager.triggerBestMatch(type, traits, context);
+        let manaOverflow = 0;
+        let goldAmount = 0;
 
         switch (type) {
             case ITEM_TYPES.SWORD:
@@ -380,65 +438,31 @@ export class CombatManager {
                 // Critical Check
                 const critStacks = sm.getStack(STATUS_TYPES.CRITICAL);
                 let isCrit = false;
-                if (critStacks === 1) isCrit = Math.random() < 0.5;
+                if (critStacks === 1) isCrit = this.rollCritical();
                 if (critStacks >= 2) isCrit = true;
 
                 if (isCrit) {
                     dmg = Math.floor(dmg * 1.5);
-                    logManager.log("CRITICAL HIT!", 'damage');
+                    this.logger.log("CRITICAL HIT!", 'damage');
                     sm.consumeStacks(STATUS_TYPES.CRITICAL);
                 }
 
-                // Match 3+ Traits (Micro)
-                if (size >= 3) {
-                    const res3 = masteryManager.triggerTraits(TRIGGERS.MATCH_3, type, traits, context);
-                    res3.forEach(r => {
-                        if (r.damageMult) dmg = Math.floor(dmg * r.damageMult);
-                        if (r.damageFlat) dmg += r.damageFlat;
-                    });
+                for (const result of triggerMatch()) {
+                    if (result.damageMult) dmg = Math.floor(dmg * result.damageMult);
+                    if (result.damageFlat) dmg += result.damageFlat;
+                    if (result.lifesteal) lifestealPct = Math.max(lifestealPct, result.lifesteal);
                 }
 
-                // Match 4+ Traits
-                if (size >= 4) {
-                    const res = masteryManager.triggerTraits(TRIGGERS.MATCH_4, type, traits, context);
-                    res.forEach(r => {
-                        if (r.damageMult) dmg = Math.floor(dmg * r.damageMult);
-                        if (r.damageFlat) dmg += r.damageFlat;
-                    });
-                }
-                // Match 5+ Traits
-                if (size >= 5) {
-                    // Also trigger Match 4 traits for size 5? NO, design usually separates tiers.
-                    // But if I want "Serrated Edge" (Match 4) to trigger on Match 5, I explicitly need to say so or allow fallback.
-                    // New Design: Traits have specific triggers. Match-5 doesn't auto-trigger Match-4 traits unless specified.
-                    // BUT, typically a match 5 IS a match 4 mathematically?
-                    // Let's stick to EXACT trigger for now OR allow >= logic.
-                    // Design says: "Common/Rare Match-4". "Epic Match-5".
-                    // If I have Serrated Edge (Match-4), does a Match-5 trigger it?
-                    // User expectation: Yes, better match should include lower tier bonuses usually.
-                    // Let's Trigger Match-4 traits on size >= 4.
-
-                    if (size >= 5) {
-
-
-                        const res = masteryManager.triggerTraits(TRIGGERS.MATCH_5, type, traits, context);
-                        res.forEach(r => {
-                            if (r.damageMult) dmg = Math.floor(dmg * r.damageMult);
-                            if (r.lifesteal) lifestealPct = Math.max(lifestealPct, r.lifesteal);
-                        });
-                    }
-                }
-
-
-
+                const hpBefore = e.currentHP;
                 e.takeDamage(dmg, p);
 
                 // Lifesteal (Vampiric Blade)
                 if (lifestealPct > 0) {
-                    const healAmount = Math.floor(dmg * lifestealPct);
+                    const hpLost = hpBefore - e.currentHP;
+                    const healAmount = Math.min(p.maxHP - p.currentHP, Math.floor(hpLost * lifestealPct));
                     if (healAmount > 0) {
                         p.heal(healAmount);
-                        logManager.log(`Vampiric Blade healed ${healAmount} HP`, 'positive');
+                        this.logger.log(`Vampiric Blade healed ${healAmount} HP`, 'positive');
                     }
                 }
                 break;
@@ -452,26 +476,16 @@ export class CombatManager {
                     if (res.blockMod) block += res.blockMod;
                 });
 
-                if (size >= 4) {
-                    const res = masteryManager.triggerTraits(TRIGGERS.MATCH_4, type, traits, context);
-                    res.forEach(r => {
-                        if (r.blockMult) block = Math.floor(block * r.blockMult);
-                    });
-                }
-
-                if (size >= 5) {
-                    // Trigger Match 4 effects on 5?
-                    // Generally yes.
-
-
-                    masteryManager.triggerTraits(TRIGGERS.MATCH_5, type, traits, context);
+                for (const result of triggerMatch()) {
+                    if (result.blockMult) block = Math.floor(block * result.blockMult);
                 }
 
                 // Cracked Shield Relic
                 if (runManager.hasRelic('cracked_shield') && !this.hasDefended) {
                     block = Math.floor(block * 1.5);
                     this.hasDefended = true;
-                    logManager.log('Cracked Shield: +50% Block!', 'relic');
+                    this.notifyRelic('cracked_shield', type);
+                    this.logger.log('Cracked Shield: +50% Block!', 'relic');
                 }
 
                 p.addBlock(block);
@@ -480,44 +494,30 @@ export class CombatManager {
             case ITEM_TYPES.POTION:
                 if (context.hasCorruptedFlask) {
                     // CORRUPTED FLASK LOGIC (Base Toxin)
-                    let toxinStacks = 0;
-                    if (size === 3) toxinStacks = 3;
-                    if (size >= 4) toxinStacks = 5; // Simplified base scaling
-                    // Note: Traits might add more toxin via "Regen -> Toxin" conversion in MasteryManager logic.
+                    let toxinStacks = size >= 5 ? 8 : size === 4 ? 5 : 3;
 
                     // Healing Herb Synergy
                     if (runManager.hasRelic('healing_herb') && size >= 3) {
                         // Herb Dmg
+                        this.notifyRelic('healing_herb', type);
                         e.takeDamage(2, p);
                     }
 
-                    // Trigger Traits (They will see hasCorruptedFlask = true)
-                    // Passives
-                    const passivePotionTraits = masteryManager.triggerTraits(TRIGGERS.PASSIVE, type, traits, context);
-                    // e.g. Larger Flasks (+2 HP -> ??? Maybe +2 Toxin?) - Implemented in MasteryManager to handle context?
-                    // Currently 'execute' returns { healMod: 2 }.
-                    let extraToxin = 0;
-                    passivePotionTraits.forEach(res => {
-                        if (res.healMod) extraToxin += res.healMod; // Convert Heal Mod to Toxin
-                    });
-                    toxinStacks += extraToxin;
-
-                    if (size >= 4) masteryManager.triggerTraits(TRIGGERS.MATCH_4, type, traits, context);
-                    if (size >= 5) {
-
-                        masteryManager.triggerTraits(TRIGGERS.MATCH_5, type, traits, context);
+                    for (const result of masteryManager.triggerTraits(TRIGGERS.PASSIVE, type, traits, context)) {
+                        toxinStacks += result.healMod ?? 0;
                     }
-
+                    triggerMatch();
+                    this.notifyRelic('corrupted_flask', type);
                     e.statusManager.applyStack(STATUS_TYPES.TOXIN, toxinStacks);
-                    logManager.log(`Corrupted Flask: Applied ${toxinStacks} Toxin!`, 'relic');
+                    this.logger.log(`Corrupted Flask: Applied ${toxinStacks} Toxin!`, 'relic');
 
-                    EventBus.emit(EVENTS.PLAYER_ATTACK, { damage: 0, type: 'VISUAL_ONLY' });
-                    EventBus.emit(EVENTS.TOXIN_APPLIED);
+                    this.events.emit(EVENTS.PLAYER_ATTACK, { damage: 0, type: 'VISUAL_ONLY' });
+                    this.events.emit(EVENTS.TOXIN_APPLIED);
                     this.emitState();
                     this.checkToxinOverdose();
                 } else {
                     // STANDARD LOGIC
-                    let heal = size * 1;
+                    let heal = size === 3 ? 2 : size;
 
                     // Passives
                     const passivePotionTraits = masteryManager.triggerTraits(TRIGGERS.PASSIVE, type, traits, context);
@@ -527,19 +527,11 @@ export class CombatManager {
 
                     // Healing Herb Relic
                     if (runManager.hasRelic('healing_herb') && size >= 3) {
+                        this.notifyRelic('healing_herb', type);
                         heal += 2;
                     }
 
-                    if (size >= 3) masteryManager.triggerTraits(TRIGGERS.MATCH_3, type, traits, context);
-                    if (size >= 4) masteryManager.triggerTraits(TRIGGERS.MATCH_4, type, traits, context);
-                    if (size >= 5) {
-
-                        masteryManager.triggerTraits(TRIGGERS.MATCH_5, type, traits, context);
-                        // Base Match 5 Bonus (if any left? We moved +5 heal to... nowhere? 
-                        // Spec design said: "Standard bonuses remove". 
-                        // So only traits apply. Base is just size*1.
-                    }
-
+                    triggerMatch();
                     p.heal(heal);
                 }
                 break;
@@ -551,17 +543,13 @@ export class CombatManager {
                 passiveManaTraits.forEach(res => {
                     if (res.manaMod) mana += res.manaMod;
                 });
+                manaOverflow = Math.max(0, p.mana + mana - GAME_SETTINGS.MAX_MANA);
                 p.addMana(mana);
-
-                if (size >= 4) masteryManager.triggerTraits(TRIGGERS.MATCH_4, type, traits, context);
-                if (size >= 5) {
-
-                    masteryManager.triggerTraits(TRIGGERS.MATCH_5, type, traits, context);
-                }
+                triggerMatch();
                 break;
 
             case ITEM_TYPES.COIN:
-                let goldAmount = size;
+                goldAmount = size;
 
                 // Passives
                 const passiveCoinTraits = masteryManager.triggerTraits(TRIGGERS.PASSIVE, type, traits, context);
@@ -569,68 +557,78 @@ export class CombatManager {
                     if (res.goldMod) goldAmount += res.goldMod;
                 });
 
-                // Match 3+ (Micro)
-                if (size >= 3) {
-                    const res3 = masteryManager.triggerTraits(TRIGGERS.MATCH_3, type, traits, context);
-                    res3.forEach(res => {
-                        if (res.goldMod) goldAmount += res.goldMod;
-                    });
-                }
-
                 // Greed Pact: 3x Gold
                 if (runManager.hasRelic('greed_pact')) {
                     goldAmount *= 3;
+                    this.notifyRelic('greed_pact', type);
                 }
 
                 p.addGold(goldAmount);
-                logManager.log(`Collected ${goldAmount} Gold!`, 'gold');
+                this.logger.log(`Collected ${goldAmount} Gold!`, 'gold');
 
                 // Track for Turn End Punishment
                 if (this.turnState) this.turnState.goldCollected = true;
 
-                if (size >= 4) masteryManager.triggerTraits(TRIGGERS.MATCH_4, type, traits, context);
-                if (size >= 5) {
-
-                    masteryManager.triggerTraits(TRIGGERS.MATCH_5, type, traits, context);
-                }
+                triggerMatch();
                 break;
 
             case ITEM_TYPES.BOW:
-                // Piercing Damage (Ignores Shield)
-                let pierceDmg = 3; // Tier 1
-
-                // Quiver of Plenty Relic: Action Refund on 4+
-                if (size >= 4 && runManager.hasRelic('quiver_of_plenty')) {
-                    this.currentMoves++;
-                    this.emitState();
-                    logManager.log('Quiver of Plenty: Moves Refunded!', 'relic');
+                const bowEffects = masteryManager.triggerTraits(TRIGGERS.PASSIVE, type, traits, context);
+                bowEffects.push(...triggerMatch());
+                let pierceDmg = bowEffects.reduce((dmg, effect) => dmg + (effect.damageMod ?? 0), Math.min(size, 5));
+                // Modify the original shot so Thorns reacts only once.
+                if (this.turn === ENTITIES.PLAYER && this.turnState?.castSkill
+                    && !this.turnState.spellstringUsed && runManager.hasRelic('spellstring')) {
+                    this.turnState.spellstringUsed = true;
+                    pierceDmg += RELICS.spellstring.damage;
+                    this.notifyRelic('spellstring', type);
+                    this.logger.log(`Spellstring adds ${RELICS.spellstring.damage} piercing DMG.`, 'relic');
                 }
-
-                // TODO: Add Bow Traits to Match Mastery Logic (placeholder for now)
-
-                if (size >= 4) {
-                    pierceDmg += 1; // Base scaling
-                    masteryManager.triggerTraits(TRIGGERS.MATCH_4, type, traits, context);
+                if (size >= 4 && runManager.hasRelic('quiver_of_plenty') && this.grantBonusMove('Quiver of Plenty')) {
+                    this.notifyRelic('quiver_of_plenty', type);
                 }
-                if (size >= 5) {
-                    pierceDmg += 1; // Base scaling
-
-                    masteryManager.triggerTraits(TRIGGERS.MATCH_5, type, traits, context);
-                }
-
-                logManager.log(`Piercing Shot!`, 'damage');
-                // Pass isPiercing option
-                // Pass isPiercing option
+                this.logger.log('Piercing Shot!', 'damage');
                 e.takeDamage(pierceDmg, p, { isPiercing: true });
+                for (const effect of bowEffects) {
+                    if (effect.status && !e.isDead) e.statusManager.applyStack(effect.status, effect.stacks);
+                }
                 break;
         }
 
+        if (!p.isDead && !e.isDead) {
+            // The grid already cleared these tiles. Never replay the hit or interrupt gravity and refill.
+            try {
+                this.events.emit(EVENTS.MATCH_GROUP_RESOLVED, { combat: this, type, manaOverflow, goldAmount });
+            } catch (error) {
+                console.error(`[CombatManager] Match group notification failed for ${type} (${size})`, error);
+            }
+        }
         this.emitState(); // Refresh UI after match resolution (traits/statuses)
     }
 
     endTurn() {
+        if (this.skillSystem.isTransmuting) return;
         if (this.turn !== ENTITIES.PLAYER) return;
         if (this.player.isDead || this.enemy.isDead) return;
+        if (this.endingAfterCascade) return;
+        const grid = this.scene?.gridLogic ?? window.grid;
+        const waitForBoard = this.opportunity?.status === 'active' || this.enemy.currentIntent?.technique
+            || runManager.hasMastery('coin_rare_midas_touch')
+            || runManager.hasRelic('merchants_blade') || runManager.hasRelic('spellstring')
+            || runManager.hasRelic('gamblers_die');
+        if (grid?.pendingResolution && waitForBoard) {
+            // Count the last swap's cascades even if End Turn is pressed during the fall.
+            this.endingAfterCascade = true;
+            grid.setFastForward(true);
+            grid.pendingResolution.then(() => {
+                this.endingAfterCascade = false;
+                if (!this.isDestroyed) this.endTurn();
+            }, () => {
+                this.endingAfterCascade = false;
+                if (!this.isDestroyed) grid.setFastForward(false);
+            });
+            return;
+        }
 
         // --- PLAGUE DOCTOR: OVERDOSE MECHANIC ---
         this.checkToxinOverdose();
@@ -652,10 +650,11 @@ export class CombatManager {
             window.grid.setFastForward(true);
         }
 
+        tickOpportunity(this.opportunity);
         this.turn = ENTITIES.ENEMY;
 
         // Player Turn End - Decay Statuses
-        this.player.statusManager.onTurnEnd();
+        this.player.statusManager.onTurnEnd({ retainStrength: true });
 
         // Status Effects (Turn Start for Enemy: Bleed/Regen)
         this.enemy.statusManager.onTurnStart();
@@ -710,6 +709,13 @@ export class CombatManager {
 
             // Decay Enemy Statuses
             this.enemy.statusManager.onTurnEnd();
+            this.enemy.heartOpen = !!intent?.exposeHeart && !this.enemy.isDead;
+            if (this.enemy.heartOpen) {
+                if (!this.enemy.statusManager.getStack(STATUS_TYPES.VULNERABLE)) {
+                    this.enemy.statusManager.applyStack(STATUS_TYPES.VULNERABLE, 1);
+                }
+                logManager.log('Heart exposed for one turn!', 'positive');
+            }
 
             // Wait for animations (e.g. Attacks) to finish before giving control back
             this.waitForEnemyTurnComplete();
@@ -722,12 +728,11 @@ export class CombatManager {
         if (runManager.hasRelic('corrupted_flask')) {
             let stacks = this.enemy.statusManager.getStack(STATUS_TYPES.TOXIN);
             while (stacks >= 12) {
-                console.log(`[CombatManager] CheckToxinOverdose: ${stacks} stacks. BOOM!`);
-                logManager.log(`OVERDOSE! Exploded for 25 True Damage!`, 'relic');
+                this.logger.log(`OVERDOSE! Exploded for 25 True Damage!`, 'relic');
                 const damage = 25;
 
                 // Visuals for Explosion
-                EventBus.emit(EVENTS.PLAYER_ATTACK, { damage: damage, type: 'CRIT' }); // Reuse crit visual for generic impact
+                this.events.emit(EVENTS.PLAYER_ATTACK, { damage: damage, type: 'CRIT' }); // Reuse crit visual for generic impact
 
                 this.enemy.takeDamage(damage, this.player, { isPiercing: true });
 
@@ -747,10 +752,21 @@ export class CombatManager {
         if (!this.enemy.currentIntent) return;
 
         const intent = this.enemy.currentIntent;
-        logManager.log(`Enemy executes: ${intent.text || intent.type}`, 'combat');
+        const technique = this.getTechnique();
+        const value = technique?.value ?? intent.value;
+        this.battleStats?.recordIntent(intent, technique);
+        logManager.log(`Enemy executes: ${technique?.name ?? intent.text ?? intent.type}`, 'combat');
 
         switch (intent.type) {
             case MOVESET_TYPES.ATTACK:
+                if (technique?.cancelled) {
+                    logManager.log('Acid cleared! Attack cancelled.', 'positive');
+                    break;
+                }
+                if (technique?.steal) {
+                    this.player.addGold(-technique.steal);
+                    logManager.log(`Rat stole ${technique.steal} Gold!`, 'warning');
+                }
                 // Handle Special Attack Effects first (e.g., Shuffle from Earthquake)
                 if (intent.effect === 'SHUFFLE') {
                     if (window.grid) {
@@ -790,13 +806,20 @@ export class CombatManager {
                 }
 
                 // Standard Damage Application
-                const totalDmg = intent.value + this.enemy.getStrength();
+                const totalDmg = value + this.enemy.getStrength();
+                if (technique?.charge) this.enemy.rootCharge = technique.charge;
                 this.player.takeDamage(totalDmg, this.enemy);
-                logManager.log(`Enemy attacks for ${totalDmg} (Base ${intent.value} + Str ${this.enemy.getStrength()})`, 'combat');
+                if (technique?.locks && !this.player.isDead && !this.enemy.isDead) {
+                    this.lockGems(technique.locks);
+                }
+                logManager.log(`Enemy attacks for ${totalDmg} (Base ${value} + Str ${this.enemy.getStrength()})`, 'combat');
 
                 break;
             case MOVESET_TYPES.DEFEND:
-                this.enemy.addBlock(intent.value);
+                if (value > 0) this.enemy.addBlock(value);
+                if (technique?.thorns) this.enemy.statusManager.applyStack(STATUS_TYPES.THORNS, technique.thorns);
+                if (technique?.heal) this.enemy.heal(technique.heal);
+                if (technique?.recoil) this.enemy.takeDamage(intent.recoil, null, { isPiercing: true });
                 break;
             case MOVESET_TYPES.BUFF:
                 if (intent.effect === 'STRENGTH') {
@@ -817,11 +840,7 @@ export class CombatManager {
                 break;
             case MOVESET_TYPES.DEBUFF:
                 if (intent.effect === 'LOCK') {
-                    if (window.grid) {
-                        const targets = window.grid.lockRandomGems(intent.value, true);
-                        logManager.log(`Enemy Locked ${targets.length} Gems!`, 'warning');
-                        EventBus.emit(EVENTS.ENEMY_LOCK, { value: intent.value, targets: targets });
-                    }
+                    this.lockGems(intent.value);
                 } else if (intent.effect === 'TRASH') {
                     if (window.grid) {
                         const targets = window.grid.trashRandomGems(intent.value, true);
@@ -831,16 +850,7 @@ export class CombatManager {
                 } else if (intent.effect === 'MANA_DEVOUR') {
                     // Mana Devour Logic
                     if (window.grid) {
-                        const manaType = ITEM_TYPES.MANA;
-                        let manaCount = 0;
-                        const targets = [];
-
-                        window.grid.grid.forEach((row, r) => row.forEach((item, c) => {
-                            if (item.type === manaType && !item.isTrash) {
-                                manaCount++;
-                                targets.push({ item, r, c });
-                            }
-                        }));
+                        const { manaTargets: targets, count: manaCount } = technique;
 
                         logManager.log(`Mana Devour: Consumed ${manaCount} Mana Gems!`, 'warning');
 
@@ -886,14 +896,11 @@ export class CombatManager {
                             }
 
                             const devConfig = this.enemy.manaDevourConfig || {};
-                            const threshold = devConfig.threshold || 6;
-
-                            if (manaCount <= threshold) {
+                            if (technique.countered) {
                                 logManager.log('Mana Devour: Low Mana! Boss takes damage + Vulnerable!', 'positive');
 
                                 // 1. Take Damage
-                                const dmgPer = devConfig.damagePerGem || 5;
-                                const selfDmg = manaCount * dmgPer;
+                                const selfDmg = technique.selfDamage;
                                 if (selfDmg > 0) {
                                     this.enemy.takeDamage(selfDmg, null, { isPiercing: true });
                                 }
@@ -905,9 +912,7 @@ export class CombatManager {
                                 logManager.log('Mana Devour: High Mana! Boss Heals + Strength!', 'negative');
 
                                 // 1. Heal
-                                const healPer = devConfig.healPerGem || 3;
-                                const healAmount = manaCount * healPer;
-                                this.enemy.heal(healAmount);
+                                this.enemy.heal(technique.heal);
 
                                 // 2. Apply Strength
                                 const strStacks = devConfig.strengthStacks || 3;
@@ -920,6 +925,14 @@ export class CombatManager {
                 }
                 break;
         }
+    }
+
+    lockGems(count) {
+        const grid = this.scene?.gridLogic ?? window.grid;
+        if (!grid) return;
+        const targets = grid.lockRandomGems(count, true);
+        logManager.log(`Enemy Locked ${targets.length} Gems!`, 'warning');
+        if (targets.length) EventBus.emit(EVENTS.ENEMY_LOCK, { value: targets.length, targets });
     }
 
     waitForEnemyTurnComplete(retryCount = 0) {
@@ -956,6 +969,7 @@ export class CombatManager {
 
     startPlayerTurn() {
         if (this.turn === ENTITIES.ENDED) return;
+        if (this.battleStats) this.battleStats.rounds++;
         this.turn = ENTITIES.PLAYER;
 
         // Reset Turn State
@@ -973,6 +987,7 @@ export class CombatManager {
             this.scene.gridLogic.checkDeadlock();
         }
 
+        this.bonusMoves = 0;
         this.currentMoves = this.maxMoves;
         if (this.player.statusManager.getStack(STATUS_TYPES.BARRICADE) > 0) {
             // Barricade: Retain FULL Block (takes priority over Enduring Guard)
@@ -990,6 +1005,7 @@ export class CombatManager {
         // Generate Next Intent
         this.generateEnemyIntent();
 
+        this.checkOpportunity(2);
         EventBus.emit(EVENTS.TURN_START, { combat: this });
 
         // Emit State immediately to clear any potential 'disabled' UI from animation locks
@@ -999,6 +1015,14 @@ export class CombatManager {
     }
 
     generateEnemyIntent() {
+        this.selectEnemyIntent();
+        const intent = this.enemy.currentIntent;
+        if (intent.technique) prepareTechnique(intent, this.scene?.gridLogic ?? window.grid, this.enemy.rootCharge);
+        if (intent.technique === 'BERSERK') intent.alreadyEnraged = this.enemy.currentHP <= this.enemy.maxHP / 2;
+        if (intent.technique === 'HEART_PULSE') this.enemy.rootCharge = null;
+    }
+
+    selectEnemyIntent() {
         // 1. Check Forced/Scripted Intents
         if (this.enemy.forcedIntents && this.enemy.forcedIntents.length > 0) {
             const next = this.enemy.forcedIntents.shift(); // Pop first
@@ -1030,14 +1054,12 @@ export class CombatManager {
             return;
         }
 
-        // --- BOSS LOGIC: CRYSTAL BURROWER (4-Turn Loop) ---
-        if (this.enemyId === 'crystal_burrower') {
+        if (this.cycleMoves) {
             if (typeof this.enemy.patternIndex === 'undefined') {
                 this.enemy.patternIndex = 0;
             }
 
-            // Fixed Loop: 0 -> 1 -> 2 -> 3 -> 0
-            const moveIndex = this.enemy.patternIndex % 4;
+            const moveIndex = this.enemy.patternIndex % moveset.length;
             const selectedMove = moveset[moveIndex];
 
             this.enemy.currentIntent = { ...selectedMove };
@@ -1045,7 +1067,6 @@ export class CombatManager {
             // Advance pattern for NEXT turn
             this.enemy.patternIndex++;
 
-            console.log(`Crystal Burrower Intent: Index ${moveIndex} (${this.enemy.currentIntent.text})`);
         } else {
             // Standard Weighted Random Selection
             const totalWeight = moveset.reduce((sum, move) => sum + (move.weight || 1), 0);
@@ -1129,7 +1150,6 @@ export class CombatManager {
             runManager.updatePlayerState(this.player.currentHP, currentGold);
 
             // Navigation is handled by BattleScene (handleVictory) via EVENTS.VICTORY
-            return;
             return;
         }
     }

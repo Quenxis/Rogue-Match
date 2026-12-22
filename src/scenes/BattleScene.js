@@ -6,16 +6,22 @@
 
 import { EventBus } from '../core/EventBus.js';
 import { runManager } from '../core/RunManager.js';
+import { finishBattle } from '../core/RunSave.js';
+import { showRunResult } from '../view/RunSummary.js';
+import { BattleStats } from '../core/RunStats.js';
 import { EVENTS, ASSETS } from '../core/Constants.js';
 import { GridData } from '../logic/GridData.js';
+import { rewardService } from '../logic/RewardService.js';
 import { AssetFactory } from '../view/AssetFactory.js';
 import { GridView } from '../view/GridView.js';
 import { CombatManager } from '../combat/CombatManager.js';
 import { CombatView } from '../view/CombatView.js';
+import { OpportunityView } from '../view/OpportunityView.js';
+import { GaolView } from '../view/GaolView.js';
+import { GroveView } from '../view/GroveView.js';
 import { CombatLogView } from '../view/CombatLogView.js';
 import { RelicSystem } from '../combat/RelicSystem.js';
 import { TopBar } from '../view/TopBar.js';
-import { createVersionWatermark } from '../view/UIHelper.js';
 import { audioManager } from '../core/AudioManager.js';
 
 export class BattleScene extends Phaser.Scene {
@@ -35,30 +41,16 @@ export class BattleScene extends Phaser.Scene {
         // Play/Sync BGM
         audioManager.playBGM('bgm_main', this);
 
-        // 0. Background
-        // Get Background from current Act
-        const actIndex = runManager.currentActIndex || 0;
-        // Import ACTS dynamically if needed or rely on runManager?
-        // Better to import ACTS or check runManager helper if it exists.
-        // runManager doesn't expose ACTS directly, but we can import it.
-        // Let's use a safe fallback.
-
-        let bgKey = 'bg_dungeon';
-        // We need to import ACTS to know the key, OR RunManager can provide it.
-        // Since we can't easily add import to top of this file without reading it all again (risky with replace_file_content on large files), 
-        // let's try to deduce or just hardcode for now/use placeholder logic?
-        // No, let's fix it properly. I'll use a hardcoded check for now or assume RunManager has it.
-        // Actually, I can import ACTS at the top if I read the file.
-        // But wait, I have the file cached from Step 169.
-        // I will use a simple switch or just import it.
-
-        // Let's rely on data if passed? No.
-        // Let's use the key from acts.js if possible.
-        // I'll add the import in a separate call if needed, but for now:
-        if (actIndex === 1) bgKey = 'bg_dungeon2';
-
-        this.add.image(this.scale.width / 2, this.scale.height / 2, bgKey)
-            .setDisplaySize(this.scale.width, this.scale.height); // Stretch to fit
+        const act = runManager.currentAct;
+        const bgKey = act?.background ?? 'bg_gaol';
+        if (bgKey === 'bg_gaol') {
+            this.backdrop = new GaolView(this, bgKey);
+        } else if (bgKey === 'bg_grove' && this.textures.exists(bgKey)) {
+            this.backdrop = new GroveView(this, bgKey);
+        } else {
+            this.add.image(this.scale.width / 2, this.scale.height / 2, act?.background ?? bgKey)
+                .setDisplaySize(this.scale.width, this.scale.height);
+        }
 
         // 1. Generate Assets
         const assetFactory = new AssetFactory(this);
@@ -85,17 +77,17 @@ export class BattleScene extends Phaser.Scene {
         // 3c. Initialize Top Bar
         this.topBar = new TopBar(this);
 
-        createVersionWatermark(this);
-
         // 4. Start grid (will trigger events that View listens to)
         this.gridLogic.initialize();
 
         // 5. Initialize Combat System
         // Logic (Manager)
         this.combatManager = new CombatManager(this, data);
+        this.combatManager.battleStats = new BattleStats(this.combatManager);
 
         // Visuals (View)
         this.combatView = new CombatView(this, this.combatManager);
+        this.opportunityView = new OpportunityView(this);
 
         // Systems (Relics)
         this.relicSystem = new RelicSystem(this.combatManager);
@@ -119,19 +111,13 @@ export class BattleScene extends Phaser.Scene {
     }
 
     handleVictory(data) {
+        const node = runManager.currentNode;
+        const plan = rewardService.victoryPlan(node?.type, runManager.regularWins, runManager.currentActIndex);
+        finishBattle(runManager, data.combat, plan.victory ? 'Victory' : null);
         // Wait a moment for animations
         this.time.delayedCall(1000, () => {
-            const node = runManager.currentNode; // Get current node info
             console.log(`[BattleScene] Victory! Node: ${node ? node.id : 'null'} Type: ${node ? node.type : 'N/A'}`);
 
-            // Check if Elite or Boss
-            const isSpecial = node && (node.type === 'ELITE' || node.type === 'BOSS');
-
-            // Determine Rewards
-            let choices = [];
-            if (isSpecial) {
-                choices = runManager.generateEliteRewards();
-            }
 
             let totalGold = data.combat.goldReward;
 
@@ -142,31 +128,36 @@ export class BattleScene extends Phaser.Scene {
                 console.log(`[BattleScene] Applied Interest: +${interestBonus} Gold (${data.combat.interest * 100}%)`);
             }
 
-            // Launch Reward Scene (Always)
-            // RewardScene handles: Adding Gold, Displaying Rewards, and Calling runManager.completeLevel()
+            if (plan.victory) {
+                runManager.addGold(totalGold);
+                runManager.completeLevel();
+                this.scene.start('MapScene');
+                return;
+            }
             this.scene.start('RewardScene', {
                 tier: runManager.currentTier,
                 rewards: {
                     gold: totalGold,
-                    choices: choices
+                    choices: plan.relic ? runManager.generateEliteRewards() : [],
+                    mastery: plan.mastery
                 }
             });
         });
     }
 
     handleDefeat(data) {
+        finishBattle(runManager, data.combat, 'Defeat');
         // Wait a moment for death animation
-        this.time.delayedCall(1500, () => {
-            runManager.resetRun(); // Ensure run is cleared
-            // Go to Hero Select to restart run
-            this.scene.start('HeroSelectScene');
-        });
+        this.time.delayedCall(1500, () => showRunResult(this, runManager));
     }
 
     shutdown() {
+        this.backdrop = null; // Phaser owns the scene display list.
         try {
             EventBus.off(EVENTS.VICTORY, this.onVictoryBound);
             EventBus.off(EVENTS.GAME_OVER, this.onDefeatBound);
+            this.opportunityView?.destroy();
+            this.opportunityView = null;
             if (this.combatManager) {
                 this.combatManager.destroy();
                 this.combatManager = null;
@@ -198,7 +189,14 @@ export class BattleScene extends Phaser.Scene {
         }
     }
 
-    update() {
-        // Game loop
+    update(time, delta) {
+        this.backdrop?.update(delta);
+        this.opportunityView?.update(delta);
+        this.combatView?.doctorMotion?.update(delta);
+        this.combatView?.heroMotion?.update(delta);
+        this.combatView?.enemyMotion?.update(delta);
+        this.combatView?.updateShadows();
+        this.combatView?.updateSeedMarker();
+        this.combatView?.forestEffects?.update(delta);
     }
 }

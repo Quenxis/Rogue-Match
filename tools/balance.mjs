@@ -1,0 +1,260 @@
+// Standalone Node benchmark. Never imported by the game. One process per ruleset.
+import { registerHooks } from 'node:module';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { setImmediate as flush } from 'node:timers/promises';
+
+const samples = Number(process.argv[2] ?? 40);
+const variant = process.argv[3] ?? 'current';
+if (!Number.isInteger(samples) || samples < 1) throw new Error('Expected positive sample count');
+if (variant === 'baseline') {
+    // Read the original ES modules directly from Git, without changing the branch or files.
+    const root = new URL('../', import.meta.url);
+    registerHooks({
+        load(url, context, next) {
+            if (!url.startsWith(root.href + 'src/')) return next(url, context);
+            const ref = 'a11a5aa:' + url.slice(root.href.length);
+            const source = execFileSync('git', ['show', ref], { cwd: fileURLToPath(root) });
+            return { format: 'module', source, shortCircuit: true };
+        }
+    });
+}
+
+globalThis.window = globalThis;
+globalThis.localStorage = { getItem: () => null };
+console.log = () => {};
+const { runManager: run } = await import('../src/core/RunManager.js');
+const { CombatManager } = await import('../src/combat/CombatManager.js');
+const { RelicSystem } = await import('../src/combat/RelicSystem.js');
+const { GridData } = await import('../src/logic/GridData.js');
+const { rewardService, DRAFT_RATES } = await import('../src/logic/RewardService.js');
+const { logManager } = await import('../src/core/LogManager.js');
+const { EventBus } = await import('../src/core/EventBus.js');
+const { EVENTS, GAME_SETTINGS } = await import('../src/core/Constants.js');
+const { ACTS } = await import('../src/data/acts.js');
+const { ENEMIES } = await import('../src/data/enemies.js');
+const { masteryManager, TRIGGERS } = await import('../src/logic/MasteryManager.js');
+
+// Alternative tuning only in this process. No changes to the playable configuration.
+if (variant === 'strict') {
+    GAME_SETTINGS.MAX_MANA = 10;
+    GAME_SETTINGS.MAX_BONUS_MOVES = 1;
+    DRAFT_RATES.early = [0, 0.15, 0];
+    DRAFT_RATES.late = [0.20, 0.60, 0.05];
+    DRAFT_RATES.forest = [0.35, 0.80, 0.15];
+    ACTS[1].scaling = { baseSteps: 2, hpPerStep: 0.07, damagePerStep: 1 };
+    ENEMIES.thorn_guardian.maxHP = 140;
+} else if (variant === 'generous') {
+    GAME_SETTINGS.MAX_MANA = 20;
+    GAME_SETTINGS.MAX_BONUS_MOVES = 3;
+    DRAFT_RATES.early = [0.30, 0.65, 0];
+    DRAFT_RATES.late = [0.45, 0.90, 0.20];
+    DRAFT_RATES.forest = [0.65, 1, 0.35];
+    ACTS[1].scaling = { baseSteps: 0, hpPerStep: 0.04, damagePerStep: 1 };
+    ENEMIES.thorn_guardian.maxHP = 110;
+} else if (variant === 'stacked') {
+    // Isolate tier stacking while keeping the other changes in place.
+    masteryManager.triggerBestMatch = (gem, traits, context) =>
+        [3, 4, 5].filter(size => size <= context.matchSize)
+            .flatMap(size => masteryManager.triggerTraits(TRIGGERS['MATCH_' + size], gem, traits, context));
+} else if (!['current', 'baseline'].includes(variant)) {
+    throw new Error('Unknown tuning profile');
+}
+
+// The CLI owns its event loop. Replace animation delays with cancellable microtasks.
+globalThis.setTimeout = callback => {
+    const timer = { remove() { timer.cancelled = true; } };
+    queueMicrotask(() => {
+        if (!timer.cancelled) callback();
+    });
+    return timer;
+};
+globalThis.clearTimeout = timer => timer?.remove();
+const time = { delayedCall: (ms, callback) => setTimeout(callback, ms) };
+
+function seed(value) {
+    // Spread adjacent sample IDs before the first roll, including relic draws.
+    value = Math.imul(value, 0x9e3779b1);
+    Math.random = () => {
+        value = (Math.imul(value, 1664525) + 1013904223) >>> 0;
+        return value / 4294967296;
+    };
+}
+
+// Greedy one-swap policy. Inspect immediate matches only, never future refills.
+function chooseMove(grid, cm) {
+    const cells = grid.grid;
+    const { player, enemy } = cm;
+    const doctor = run.selectedHeroId === 'plague_doctor';
+    const defend = enemy.currentIntent.type === 'ATTACK' && player.block < enemy.currentIntent.value;
+    const weights = {
+        SWORD: 6, BOW: enemy.block ? 5 : 3, COIN: 0.3,
+        POTION: doctor ? 6.2 : player.currentHP < player.maxHP - 3 ? 2 : 0.5,
+        MANA: player.mana < 8 ? 4 : 1,
+        SHIELD: defend ? 5 : run.selectedHeroId === 'warrior' ? 3 : 1
+    };
+    let best = -1;
+    let swap;
+    for (let r = 0; r < grid.rows; r++) {
+        for (let c = 0; c < grid.cols; c++) {
+            for (const [y, x] of [[r + 1, c], [r, c + 1]]) {
+                const a = cells[r][c];
+                const b = cells[y]?.[x];
+                if (!b || a.type === b.type || a.isTrash || b.isTrash || a.isLocked || b.isLocked) continue;
+                cells[r][c] = b;
+                cells[y][x] = a;
+                const hits = grid.findMatches();
+                cells[r][c] = a;
+                cells[y][x] = b;
+                if (!hits.length) continue;
+                const score = hits.reduce((sum, tile) => sum + weights[tile.type], 0) * (hits.length >= 4 ? 1.5 : 1);
+                if (score > best) {
+                    best = score;
+                    swap = [r, c, y, x];
+                }
+            }
+        }
+    }
+    return swap;
+}
+
+function draft(count, randomSeed, stats) {
+    seed(randomSeed);
+    for (let i = 0; i < count; i++) {
+        run.currentActIndex = i < 7 ? 0 : 1;
+        const tier = [0, 1, 3, 5, 7, 9, 11][i % 7];
+        const rewards = rewardService.generateRewards(tier);
+        const traits = rewards.filter(item => item.type === 'TRAIT');
+        const pick = traits.at(-1);
+        if (pick) {
+            run.unlockMastery(pick.id);
+            if (pick.rarity === 'RARE') stats.rare++;
+            if (pick.rarity === 'EPIC') stats.epic++;
+        }
+    }
+    // Sample one relic from each of three elite/boss drafts, ignoring shop purchases.
+    if (!process.argv.includes('--starter')) {
+        seed(400000 + randomSeed);
+        for (const threshold of [4, 7, 10]) {
+            if (count >= threshold) run.addRelic(run.generateEliteRewards()[0].id);
+        }
+    }
+}
+
+async function fight(hero, scenario, index, stats) {
+    const [act, tier, drafts, enemyId] = scenario;
+    seed(index);
+    run.startNewRun(hero);
+    draft(drafts, 100000 + index, stats);
+    run.currentActIndex = act;
+    run.currentTier = tier;
+    const nodeType = tier === 11 ? 'BOSS' : enemyId === 'elite' ? 'ELITE' : 'BATTLE';
+    const id = enemyId === 'elite' ? ACTS[act].elites[0] : enemyId;
+    seed(200000 + index * 7919 + tier * 13 + act);
+    const grid = new GridData(8, 8);
+    grid.initialize();
+    const scene = { time, gridLogic: grid, combatView: { isAnimating: false } };
+    const cm = new CombatManager(scene, { nodeType, enemyId: id });
+    const relics = new RelicSystem(cm);
+    const animate = data => {
+        scene.combatView.isAnimating = true;
+        queueMicrotask(() => {
+            data.onComplete();
+            scene.combatView.isAnimating = false;
+        });
+    };
+    const animations = ['enemy:mana_devour', 'enemy:prismatic_resonance', EVENTS.OUTBREAK_CAST, EVENTS.MIDAS_TOUCH_CAST];
+    for (const name of animations) EventBus.on(name, animate);
+    let peak = 0;
+    const recordMana = ({ player }) => {
+        peak = Math.max(peak, player.mana);
+    };
+    EventBus.on(EVENTS.UI_UPDATE, recordMana);
+    cm.init();
+    let rounds = 1;
+    let swaps = 0;
+    let casts = 0;
+    let extra = 0;
+    while (cm.turn !== 'ENDED' && rounds <= 40 && casts < 100) {
+        const toxin = cm.enemy.statusManager.getStack('TOXIN');
+        const skill = cm.player.skills.find(id => {
+            if (id === 'EXTRACTION' && (toxin < 5 || cm.player.currentHP > cm.player.maxHP - 8)) return false;
+            return cm.skillSystem.canUseSkill(id);
+        });
+        const before = cm.currentMoves;
+        if (skill) {
+            if (!cm.skillSystem.execute(skill)) throw new Error('Rejected skill');
+            casts++;
+        } else if (before > 0) {
+            grid.checkDeadlock();
+            const move = chooseMove(grid, cm);
+            if (!move || !await grid.swapItems(...move)) throw new Error('Invalid board move');
+            swaps++;
+        } else {
+            cm.endTurn();
+            await flush();
+            if (cm.turn === 'PLAYER') rounds++;
+            continue;
+        }
+        await flush();
+        extra += cm.currentMoves - before + (skill ? 0 : 1);
+    }
+    const timeout = cm.turn !== 'ENDED';
+    stats.timeouts += Number(timeout);
+    stats.wins += Number(cm.enemy.isDead && !cm.player.isDead);
+    stats.rounds += Math.min(rounds, 40);
+    stats.loss += cm.player.maxHP - cm.player.currentHP;
+    stats.extra += extra;
+    stats.swaps += swaps;
+    stats.peak += peak;
+    for (const name of animations) EventBus.off(name, animate);
+    EventBus.off(EVENTS.UI_UPDATE, recordMana);
+    relics.destroy();
+    cm.destroy();
+    grid.destroy();
+    logManager.clear();
+}
+
+function measureMaps() {
+    let value = 42;
+    Math.random = () => {
+        value = (Math.imul(value, 1664525) + 1013904223) >>> 0;
+        return value / 4294967296;
+    };
+    const result = { maps: samples, starts: 0, missing: 0, unsafeTiers: 0, noTreasure: 0 };
+    for (let i = 0; i < samples; i++) {
+        run.currentActIndex = process.argv.includes('--act-one') ? 0 : i % 2;
+        run.generateMap();
+        const map = run.map;
+        const reachesTreasure = node => node.type === 'TREASURE' ||
+            node.next.some(j => reachesTreasure(map[node.tier + 1][j]));
+        result.starts += map[0].length;
+        result.missing += map[0].filter(node => !reachesTreasure(node)).length;
+        if (!map.flat().some(node => node.type === 'TREASURE')) result.noTreasure++;
+        for (const tier of map.slice(3, 7)) {
+            if (tier.length === 3 && !tier.some(node => ['BATTLE', 'EVENT'].includes(node.type))) {
+                result.unsafeTiers++;
+            }
+        }
+    }
+    console.info(result);
+}
+
+if (process.argv.includes('--maps')) {
+    measureMaps();
+    process.exit(0);
+}
+
+const cases = [
+    [0, 0, 0, 'slime'], [0, 7, 4, 'orc'], [0, 11, 6, 'crystal_burrower'],
+    [1, 4, 9, 'wolf'], [1, 6, 10, 'elite'], [1, 11, 13, 'corrupted_treant']
+];
+console.info('variant,hero,enemy,n,wins,timeouts,rounds,hpLost,extraMoves,swaps,peakMana,rare,epic');
+for (const hero of ['warrior', 'huntress', 'plague_doctor']) {
+    for (const scenario of cases) {
+        const stats = { wins: 0, timeouts: 0, rounds: 0, loss: 0, extra: 0, swaps: 0, peak: 0, rare: 0, epic: 0 };
+        for (let i = 1; i <= samples; i++) await fight(hero, scenario, i, stats);
+        const means = Object.values(stats).slice(2).map(value => (value / samples).toFixed(2));
+        console.info([variant, hero, scenario[3], samples, stats.wins, stats.timeouts, ...means].join(','));
+    }
+}

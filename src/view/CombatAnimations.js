@@ -431,7 +431,7 @@ export class CombatAnimations {
         // 2. Enemy Lunge Animation
         const enemy = sourceSprite;
         const startX = enemy ? enemy.x : 0;
-        const startY = enemy ? enemy.y - (enemy.height * 0.5) : 0; // Chest height
+        const startY = enemy?.getCenter().y ?? 0;
 
         const spawnProjectiles = () => {
             // SPAWN PROJECTILES (LOCKS)
@@ -568,29 +568,29 @@ export class CombatAnimations {
         }
     }
 
-    animateOutbreak(sourceSprite, data, onComplete = null) {
-        if (!this.scene) {
-            if (data && data.onComplete) data.onComplete();
+    animateOutbreak(sourceSprite, data, onComplete = null, getOrigin = null) {
+        const targets = data?.targets || [];
+        if (!this.scene || targets.length === 0) {
+            if (data?.onComplete) data.onComplete();
             if (onComplete) onComplete();
             return;
         }
-        const targets = data.targets || [];
 
         // 1. Source: Player
         const player = sourceSprite;
         const startX = player ? player.x : 0;
-        const startY = player ? player.y - (player.height * 0.5) : 0;
+        const startY = player?.getCenter().y ?? 0;
 
         const spawnPotions = () => {
             // SPAWN POTIONS
-            const count = (targets && targets.length > 0) ? targets.length : 3;
+            const count = targets.length;
             let completedCount = 0;
             let logicDone = false;
             let animDone = false;
 
             // Grid Helper
             let getTargetPos;
-            if (this.scene.gridView && window.grid) {
+            if (this.scene?.gridView && window.grid) {
                 const gv = this.scene.gridView;
                 getTargetPos = (r, c) => ({
                     x: gv.offsetX + c * gv.tileSize,
@@ -602,31 +602,24 @@ export class CombatAnimations {
                 return;
             }
 
+            const origin = getOrigin?.() ?? { x: player ? player.x + 20 : 0, y: startY };
             for (let i = 0; i < count; i++) {
                 // Create Potion Sprite (Using Grid Texture)
                 let potion;
                 const tex = ASSETS.POTION || 'POTION';
                 if (this.scene.textures.exists(tex)) {
                     const size = 50 * GAME_SETTINGS.GRID_SCALE;
-                    potion = this.scene.add.image(player ? player.x + 20 : 0, startY, tex);
+                    potion = this.scene.add.image(origin.x, origin.y, tex);
                     potion.setDisplaySize(size, size);
                 } else {
-                    potion = this.scene.add.image(player ? player.x + 20 : 0, startY, 'icon_potion');
+                    potion = this.scene.add.image(origin.x, origin.y, 'icon_potion');
                     potion.setDisplaySize(40, 40);
                 }
                 potion.setDepth(500);
                 potion.scale = 0;
 
                 // Target
-                let tx, ty;
-                if (targets && targets[i]) {
-                    const pos = getTargetPos(targets[i].r, targets[i].c);
-                    tx = pos.x;
-                    ty = pos.y;
-                } else {
-                    tx = this.scene.scale.width / 2;
-                    ty = this.scene.scale.height / 2;
-                }
+                const { x: tx, y: ty } = getTargetPos(targets[i].r, targets[i].c);
 
                 // Timeline: Pop In -> Fly -> Impact (Lock Style)
                 this.scene.tweens.add({
@@ -718,9 +711,9 @@ export class CombatAnimations {
         }
 
         const startX = enemy.x;
-        const startY = enemy.y - (enemy.height * 0.5);
+        const startY = enemy.getCenter().y;
         const targetX = player.x;
-        const targetY = player.y - (player.height * 0.5);
+        const targetY = player.getCenter().y;
 
         // 1. Create Particles (Energy Blobs) - SWARM EFFECT (Restored)
         const particleCount = 25;
@@ -801,41 +794,30 @@ export class CombatAnimations {
     }
 
     animatePrismaticResonance(sourceSprite, data, onComplete) {
-        if (!this.scene) {
-            if (data && data.onComplete) data.onComplete();
+        const targets = data?.targets || [];
+        if (!this.scene?.gridView || !window.grid || !targets.length) {
+            if (data?.onComplete) data.onComplete();
             if (onComplete) onComplete();
             return;
         }
-        const targets = data.targets || [];
 
         // 1. Source: Boss
         const source = sourceSprite;
         const startX = source ? source.x : 0;
-        const startY = source ? source.y - (source.height * 0.5) : 0;
+        const startY = source?.getCenter().y ?? 0;
 
         // Grid Helper
-        let getTargetPos;
-        if (this.scene.gridView && window.grid) {
-            const gv = this.scene.gridView;
-            getTargetPos = (r, c) => ({
-                x: gv.offsetX + c * gv.tileSize,
-                y: gv.offsetY + r * gv.tileSize
-            });
-        } else {
-            if (onComplete) onComplete();
-            return;
-        }
+        const gv = this.scene.gridView;
+        const getTargetPos = (r, c) => ({
+            x: gv.offsetX + c * gv.tileSize,
+            y: gv.offsetY + r * gv.tileSize
+        });
 
         // 2. Animate Projectiles (Mana Crystals)
         let completedCount = 0;
         let logicDone = false;
         let animDone = false;
         const total = targets.length;
-        if (total === 0) {
-            if (data.onComplete) data.onComplete(); // Ensure logic proceeds even if no targets
-            if (onComplete) onComplete();
-            return;
-        }
 
         targets.forEach((t, i) => {
             // Create Mana Crystal Sprite (Using Grid Texture)
@@ -917,7 +899,7 @@ export class CombatAnimations {
         // 1. Source: Boss (Devouring)
         const source = sourceSprite;
         const bossX = source ? source.x : this.scene.scale.width * 0.8;
-        const bossY = source ? source.y - (source.height * 0.5) : this.scene.scale.height * 0.5;
+        const bossY = source?.getCenter().y ?? this.scene.scale.height * 0.5;
 
         // Grid Helper
         let getTargetPos;
@@ -1139,7 +1121,8 @@ export class CombatAnimations {
             return;
         }
 
-        targetPositions.forEach((tPos) => {
+        targetPositions.forEach((tPos, targetIndex) => {
+            let impacted = false;
             startPositions.forEach((sPos, idx) => {
                 // Create Particle (Spark/Coin Fragment)
                 const spark = this.scene.add.circle(sPos.x, sPos.y, 4, 0xffd700);
@@ -1156,12 +1139,12 @@ export class CombatAnimations {
                         spark.destroy();
                         completedCount++;
 
-                        // First one to arrive triggers the impact
-                        if (completedCount === 1) {
+                        // The first spark at each target triggers that gem's impact.
+                        if (!impacted) {
+                            impacted = true;
                             this.createGoldSplash(tPos.x, tPos.y);
-                            // Visual "transformation" - pop the scale of existing sprite if possible
-                            if (this.scene.gridView && targets[0]) {
-                                const sprite = this.scene.gridView.sprites[targets[0].id];
+                            if (this.scene.gridView) {
+                                const sprite = this.scene.gridView.sprites[targets[targetIndex].id];
                                 if (sprite) {
                                     this.scene.tweens.add({
                                         targets: sprite,

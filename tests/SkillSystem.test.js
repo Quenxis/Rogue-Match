@@ -92,6 +92,16 @@ describe('SkillSystem', () => {
         expect(system.execute('OMEGA_BLAST')).toBe(false);
     });
 
+    it('preserves Focus for rejected casts and spends it on a successful discounted cast', () => {
+        cm.player.statusManager.applyStack('FOCUS', 1);
+        expect(system.execute('SHIELD_SLAM')).toBe(false);
+        expect(cm.player.statusManager.getStack('FOCUS')).toBe(1);
+        cm.player.block = 6;
+        expect(system.execute('SHIELD_SLAM')).toBe(true);
+        expect(cm.player.mana).toBe(6);
+        expect(cm.player.statusManager.getStack('FOCUS')).toBe(0);
+    });
+
     it('should mark isDestroyed and ignore OUTBREAK continuation after destroy() (B9)', async () => {
         let capturedCb = null;
         window.grid = {

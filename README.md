@@ -4,7 +4,7 @@
 
 **Rogue-Match** combines turn-based Match-3 puzzle combat with roguelike map progression, active hero skills, passive Relics, and Match Mastery traits.
 
-![Version](https://img.shields.io/badge/version-0.3.57-green.svg)
+[Current playtest version](src/core/Version.js)
 ![Tech](https://img.shields.io/badge/tech-Phaser%203-orange.svg)
 
 ## Game Overview
@@ -41,10 +41,11 @@ Navigate a 12-tier branching map across two acts (`The Dark Dungeon` and `The Cu
 Because ES6 modules and JSON data fail CORS checks over `file://`, serve the repository root with a local HTTP server:
 
 ```powershell
-python -m http.server 8765
+node tools/serve.mjs
 ```
 
-Then open `http://localhost:8765` in a browser.
+Open [the local playtest](http://127.0.0.1:8766/). The tab title and bottom-right label identify the
+loaded version. See [playtest versioning](HANDOFF.md#how-to-run-the-game) for details.
 
 ## How to Test
 

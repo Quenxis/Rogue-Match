@@ -1,0 +1,123 @@
+import { runManager as run } from '../src/core/RunManager.js';
+import { saveRun, readRun, restoreRun, clearRun } from '../src/core/RunSave.js';
+import { POTION_DATA } from '../src/core/Constants.js';
+import { masteryManager } from '../src/logic/MasteryManager.js';
+
+describe('Map checkpoints', () => {
+    let raw;
+    beforeEach(() => {
+        raw = null;
+        vi.stubGlobal('localStorage', {
+            getItem: () => raw,
+            setItem: (_, value) => { raw = value; },
+            removeItem: () => { raw = null; }
+        });
+        run.startNewRun('huntress');
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        run.resetRun();
+    });
+
+    it('resumes at the saved map with the same route, inventory and ranks, without re-equipping relics', () => {
+        const trait = 'sword_uncommon_sharpening_stone';
+        run.enterNode(run.map[0][0]);
+        run.completeLevel();
+        run.unlockMastery(trait);
+        masteryManager.upgrade(trait);
+        run.previousDraft = [trait];
+        run.addRelic('travelers_backpack');
+        run.addPotion(POTION_DATA.HEAL);
+        run.player.currentHP = 47;
+        run.addGold(53);
+        const map = structuredClone(run.map);
+        expect(saveRun(run)).toBe(true);
+        run.startNewRun('warrior');
+        expect(restoreRun(run, readRun())).toBe(true);
+        expect(run.map).toEqual(map);
+        expect(run.currentNode).toBe(run.map[0][0]);
+        expect(run.currentTier).toBe(1);
+        expect(run.regularWins).toBe(1);
+        expect(run.previousDraft).toEqual([trait]);
+        expect(run.player).toMatchObject({
+            maxHP: 95, currentHP: 47, gold: 63, deck: ['AIMED_SHOT'], potions: [POTION_DATA.HEAL]
+        });
+        expect(run.hasRelic('travelers_backpack')).toBe(true);
+        expect(run.hasMastery(trait)).toBe(true);
+        expect(masteryManager.getTrait(trait).rank).toBe(2);
+    });
+
+    it('restores a Berserker with the same Vault and loads a legacy Warrior as Guardian', () => {
+        run.startNewRun('warrior', 'berserker');
+        Object.assign(run.map[0][0], { type: 'VAULT', vaultId: 2 });
+        expect(saveRun(run)).toBe(true);
+        run.startNewRun('huntress');
+        expect(run.specialization).toBeUndefined();
+        expect(restoreRun(run, readRun())).toBe(true);
+        expect(run.specialization).toBe('berserker');
+        expect(run.player.deck).toEqual(['RECKONING']);
+        expect(run.player.relics).toEqual(['blood_oath']);
+        expect(run.map[0][0].vaultId).toBe(2);
+
+        run.startNewRun('warrior');
+        expect(saveRun(run)).toBe(true);
+        const legacy = readRun();
+        delete legacy.specialization;
+        raw = JSON.stringify(legacy);
+        expect(restoreRun(run, readRun())).toBe(true);
+        expect(run.specialization).toBe('guardian');
+        expect(run.player.deck).toEqual(['SHIELD_SLAM']);
+        expect(run.player.relics).toEqual(['enduring_guard']);
+        expect(saveRun(run)).toBe(true);
+        expect(restoreRun(run, { ...legacy, specialization: 'unknown' })).toBe(false);
+    });
+
+    it('keeps the previous checkpoint through an unfinished battle and clears it on run end', () => {
+        run.startNextAct();
+        expect(saveRun(run)).toBe(true);
+        run.enterNode(run.map[0][0]);
+        run.player.currentHP = 1;
+        run.resetRun();
+        expect(restoreRun(run, readRun())).toBe(true);
+        expect(run.currentActIndex).toBe(1);
+        expect(run.currentTier).toBe(0);
+        expect(run.currentNode).toBeNull();
+        expect(run.player.currentHP).toBe(70);
+        clearRun(run);
+        expect(readRun()).toBeNull();
+    });
+
+    it('does not replace, delete or resurrect a checkpoint changed by another tab', () => {
+        expect(saveRun(run)).toBe(true);
+        const newer = readRun();
+        newer.player.gold += 100;
+        raw = JSON.stringify(newer);
+        expect(saveRun(run)).toBe(false);
+        clearRun(run);
+        expect(readRun().player.gold).toBe(110);
+        raw = null;
+        expect(saveRun(run)).toBe(false);
+        expect(readRun()).toBeNull();
+    });
+
+    it('rejects invalid data without resetting the active run or overwriting the checkpoint', () => {
+        expect(saveRun(run)).toBe(true);
+        const data = readRun();
+        data.map[0][0].next = [999];
+        expect(restoreRun(run, data)).toBe(false);
+        expect(run.selectedHeroId).toBe('huntress');
+        const original = raw;
+        run.player.currentHP = 0;
+        expect(saveRun(run)).toBe(false);
+        expect(raw).toBe(original);
+        raw = '{broken';
+        expect(readRun()).toBeNull();
+    });
+
+    it('keeps the game playable when storage is disabled', () => {
+        vi.stubGlobal('localStorage', undefined);
+        expect(saveRun(run)).toBe(false);
+        expect(readRun()).toBeNull();
+    });
+});

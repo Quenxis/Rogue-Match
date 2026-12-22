@@ -24,6 +24,11 @@ export class BootScene extends Phaser.Scene {
         this.load.image('huntress', 'assets/entities/huntress.png');
         this.load.image('hero_doctor', 'assets/entities/plague_doctor.png');
         this.load.image('tex_crystal_burrower', 'assets/entities/crystal_burrower.png');
+        this.load.image('tex_giant_spider', 'assets/entities/giant_spider.png');
+        this.load.image('tex_dire_wolf', 'assets/entities/dire_wolf.png');
+        this.load.image('tex_rotten_ent', 'assets/entities/rotten_ent.png');
+        this.load.image('tex_thorn_guardian', 'assets/entities/thorn_guardian_cursed_v2.png');
+        this.load.image('tex_corrupted_treant', 'assets/entities/corrupted_treant.png');
 
         // Icons (Small versions for UI)
         this.load.image('icon_sword', 'assets/icons/sword.png');
@@ -46,9 +51,8 @@ export class BootScene extends Phaser.Scene {
         this.load.image('BOW', 'assets/items/bow.png'); // New Bow Gem
 
         // Backgrounds
-        this.load.image('map_bg', 'assets/backgrounds/map_bg.png');
-        this.load.image('bg_dungeon', 'assets/backgrounds/background.jpg');
-        this.load.image('bg_dungeon2', 'assets/backgrounds/background2.png');
+        this.load.image('bg_gaol', 'assets/backgrounds/sunken_gaol.png');
+        this.load.image('bg_grove', 'assets/backgrounds/cursed_grove.png');
 
         // Audio
         this.load.audio('bgm_main', 'assets/audio/bgm_main.mp3');

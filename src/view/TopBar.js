@@ -1,7 +1,9 @@
 import { runManager } from '../core/RunManager.js';
 import { EventBus } from '../core/EventBus.js';
-import { RELICS } from '../data/relics.js';
-import { masteryManager } from '../logic/MasteryManager.js';
+import { RELICS, relicStatus } from '../data/relics.js';
+import { EVENTS, GAME_SETTINGS, SKILL_DATA } from '../core/Constants.js';
+import { HEROES, heroLoadout } from '../data/heroes.js';
+import { STATUS_GUIDE } from '../data/statusGuide.js';
 import { audioManager } from '../core/AudioManager.js';
 import { settingsManager } from '../core/SettingsManager.js';
 import { RichTextHelper } from './RichTextHelper.js';
@@ -78,7 +80,9 @@ export class TopBar {
         // --- Relics (Dynamic) ---
         this.relicContainer = this.scene.add.container(450, cy); // Adjusted X
         this.container.add(this.relicContainer);
-        this.relicIcons = [];
+        this.relicIcons = new Map();
+        this.chargeMarks = new Map();
+        this.relicPage = 0;
 
         // RICHER TOOLTIP (Container)
         // Add directly to scene to ensure it renders above everything (depth management)
@@ -111,12 +115,20 @@ export class TopBar {
         this.render = this.render.bind(this);
         this.refreshMasteryDeck = this.refreshMasteryDeck.bind(this); // Bind this too
 
-        this.onMasteryUpdated = () => {
-            if (this.masteryContainer && this.masteryContainer.visible) this.refreshMasteryDeck();
-        };
+        this.onMasteryUpdated = this.refreshMasteryDeck;
 
         EventBus.on('ui:refresh_topbar', this.render);
         EventBus.on('relic_added', this.render);
+        this.onRelicTriggered = ({ relicId }) => {
+            const icon = this.relicIcons.get(relicId);
+            if (!icon) return;
+            this.scene.tweens.killTweensOf(icon);
+            icon.setScale(1.38);
+            this.scene.tweens.add({ targets: icon, scale: 1, duration: 480, ease: 'Sine.easeInOut' });
+        };
+        EventBus.on(EVENTS.RELIC_TRIGGERED, this.onRelicTriggered);
+        this.refreshRelicStates = this.refreshRelicStates.bind(this);
+        EventBus.on(EVENTS.UI_UPDATE, this.refreshRelicStates);
         EventBus.on('mastery_updated', this.onMasteryUpdated);
 
         // Cleanup on scene shutdown
@@ -127,8 +139,13 @@ export class TopBar {
     }
 
     destroy() {
+        this.clearRelicEffects();
+        this.scene?.events?.off('shutdown', this.destroy, this);
+        this.scene?.events?.off('destroy', this.destroy, this);
         EventBus.off('ui:refresh_topbar', this.render);
         EventBus.off('relic_added', this.render);
+        EventBus.off(EVENTS.RELIC_TRIGGERED, this.onRelicTriggered);
+        EventBus.off(EVENTS.UI_UPDATE, this.refreshRelicStates);
         EventBus.off('mastery_updated', this.onMasteryUpdated);
         if (this.relicTooltip) this.relicTooltip.destroy(); // Destroy manually as it's not in container
         if (this.container) this.container.destroy();
@@ -191,58 +208,113 @@ export class TopBar {
 
     }
 
-    render() {
-        // Update Stats
-        const p = runManager.player;
-        this.hpText.setText(`HP: ${p.currentHP}/${p.maxHP}`);
-        this.goldText.setText(`Gold: ${p.gold}`);
+    clearRelicEffects() {
+        for (const icon of this.relicIcons?.values() ?? []) this.scene.tweens.killTweensOf(icon);
+        for (const mark of this.chargeMarks?.values() ?? []) this.scene.tweens.killTweensOf(mark);
+        this.chargeMarks?.clear();
+    }
 
-        // --- Render Relics ---
-        this.relicIcons.forEach(icon => {
-            if (icon.destroy) icon.destroy();
-        });
-        this.relicIcons = [];
-        this.relicContainer.removeAll(true);
+    // A brief flash on arming, then a steady glint until the bonus is consumed.
+    setCharged(id, icon, charged) {
+        let mark = this.chargeMarks.get(id);
+        if (!!mark?.visible === charged) return;
+        if (!mark) {
+            mark = this.scene.add.graphics().setPosition(icon.x, 18);
+            mark.fillStyle(0xffad33, 0.3).fillEllipse(0, 0, 32, 6);
+            mark.fillStyle(0xffce68).fillRect(-13, -1, 26, 2);
+            mark.fillStyle(0xfff8cc).fillTriangle(-4, 0, 0, -5, 4, 0).fillTriangle(-4, 0, 0, 4, 4, 0);
+            this.relicContainer.add(mark);
+            this.chargeMarks.set(id, mark);
+        }
+        this.scene.tweens.killTweensOf(mark);
+        mark.setVisible(charged);
+        icon.setShadow(0, 0, '#ffb536', charged ? 8 : 0, false, charged);
+        if (charged) {
+            mark.setScale(0.25);
+            this.scene.tweens.add({ targets: mark, scale: 1, duration: 360, ease: 'Back.easeOut' });
+        }
+    }
 
+    refreshRelicStates() {
+        for (const [id, icon] of this.relicIcons) {
+            const state = relicStatus(id, this.scene.combatManager);
+            icon.setAlpha(state?.spent ? 0.4 : 1);
+            if (RELICS[id].chargeFlag) this.setCharged(id, icon, !!state?.charged);
+            if (this.hoveredRelic === id && this.hoverStatus !== state?.label) this.showRelic(id);
+        }
+    }
+
+    showRelic(id) {
+        const data = RELICS[id];
+        this.hoveredRelic = id;
+        this.hoverStatus = relicStatus(id, this.scene.combatManager)?.label;
+        const hint = this.hoverStatus ? '\n[c:#ffcf80]' + this.hoverStatus + '[/c]' : '';
+        const x = this.relicContainer.x + this.relicIcons.get(id).x;
+        this.showTooltip(x - 30, 50, data.name + '\n' + data.description + hint);
+    }
+
+    renderRelics() {
         const relics = runManager.getRelics();
-        relics.forEach((relicId, index) => {
+        const limit = 15;
+        const pages = Math.max(1, Math.ceil(relics.length / limit));
+        this.relicPage = Math.min(this.relicPage, pages - 1);
+        const key = this.relicPage + ':' + relics.join('|');
+        // Keep hover and activation animations alive through unrelated HP and gold updates.
+        if (key === this.relicKey) return;
+        this.relicKey = key;
+        this.clearRelicEffects();
+        this.relicIcons.clear();
+        this.relicContainer.removeAll(true);
+        this.hideTooltip();
+        if (!relics.length) return;
+        const spacing = 40;
+        if (pages > 1) {
+            const page = this.scene.add.text(limit * spacing, 0, `‹  ${this.relicPage + 1}/${pages}  ›`, {
+                font: 'bold 20px Arial', color: '#ffcf80', padding: { x: 8, y: 7 }
+            }).setOrigin(0, 0.5).setInteractive({ useHandCursor: true });
+            page.on('pointerdown', pointer => {
+                const left = this.relicContainer.x + page.x;
+                const step = pointer.x < left + page.width / 2 ? -1 : 1;
+                this.relicPage = (this.relicPage + step + pages) % pages;
+                this.renderRelics();
+            });
+            this.relicContainer.add(page);
+        }
+        const start = this.relicPage * limit;
+        relics.slice(start, start + limit).forEach((relicId, index) => {
             const data = RELICS[relicId];
             if (!data) return;
 
-            const x = index * 40;
+            const x = index * spacing;
             const y = 0;
 
-            const icon = this.scene.add.text(x, y, data.icon, { fontSize: '24px' }).setOrigin(0, 0.5);
-
-            if (data.color) {
-                // If it's a number (0x...), setTint works perfectly.
-                icon.setTint(data.color);
-            }
+            const icon = this.scene.add.text(x + 12, y, data.icon, { fontSize: '24px' }).setOrigin(0.5).setResolution(2);
+            if (data.chargeFlag) icon.setPadding(8);
 
             // Interaction for Tooltip
             const hitArea = this.scene.add.rectangle(x + 12, y, 30, 30, 0x000000, 0).setOrigin(0.5)
                 .setInteractive({ useHandCursor: true })
                 .setScrollFactor(0); // Ensure input works with camera scroll
 
-            hitArea.on('pointerover', () => {
-                // Ensure tooltip is top-most
-                this.relicTooltip.setDepth(9999);
-
-                // Use Rich Text
-                this.updateRichTooltip(`${data.name}\n${data.description}`);
-
-                // Position relative to container (which is 0,0 fixed)
-                this.relicTooltip.setPosition(400 + x, 50);
-                this.relicTooltip.setVisible(true);
-            });
-            hitArea.on('pointerout', () => {
-                this.relicTooltip.setVisible(false);
-            });
+            hitArea.on('pointerover', () => this.showRelic(relicId));
+            hitArea.on('pointerout', () => this.hideTooltip());
 
             this.relicContainer.add([icon, hitArea]);
-            this.relicIcons.push(icon); // Keep track if needed, but removeAll handles container
+            this.relicIcons.set(relicId, icon);
         });
+        this.refreshRelicStates();
+    }
 
+    render() {
+        const p = runManager.player;
+        this.hpText.setText(`HP: ${p.currentHP}/${p.maxHP}`);
+        this.goldText.setText(`Gold: ${p.gold}`);
+        const previousRelics = this.relicKey;
+        this.renderRelics();
+        if (this.masteryDeck?.visible) {
+            if (previousRelics !== this.relicKey) this.masteryDeck.refresh();
+            else this.masteryDeck.refreshStats();
+        }
 
         // Update Potions
         this.potionSlots.forEach((slot, index) => {
@@ -270,7 +342,7 @@ export class TopBar {
 
     updateRichTooltip(text) {
         // 1. Clear previous content (Keep BG)
-        this.relicTooltip.each(child => {
+        this.relicTooltip.list.slice().forEach(child => {
             if (child !== this.relicTooltipBg) child.destroy();
         });
 
@@ -294,6 +366,7 @@ export class TopBar {
     }
 
     hideTooltip() {
+        this.hoveredRelic = null;
         this.relicTooltip.setVisible(false);
     }
 
@@ -311,14 +384,11 @@ export class TopBar {
         overlay.on('pointerdown', () => this.toggleGuide());
         this.guideContainer.add(overlay);
 
-        // Window Box (make interactive to BLOCK clicks from reaching overlay)
-        const winW = 1200; // Increased width (was 800)
-        const winH = 800; // Increased height (was 550)
-        // Background color matched to TopBar (0x222222)
-        const windowBg = this.scene.add.rectangle(centerX, centerY, winW, winH, 0x222222).setStrokeStyle(3, 0x444466);
-        windowBg.setInteractive(); // Block clicks from falling through to overlay
-        const innerBorder = this.scene.add.rectangle(centerX, centerY, winW - 8, winH - 8, 0x222222, 0).setStrokeStyle(1, 0x333344);
-        this.guideContainer.add([windowBg, innerBorder]);
+        const winW = 1200;
+        const winH = 800;
+        const windowBg = this.scene.add.rectangle(centerX, centerY, winW, winH, 0x0b1624)
+            .setStrokeStyle(2, 0xb49052).setInteractive();
+        this.guideContainer.add(windowBg);
 
         // Close Button (only way to close besides clicking dark overlay)
         const closeBtn = this.scene.add.text(centerX + winW / 2 - 28, centerY - winH / 2 + 24, '✕', {
@@ -329,8 +399,8 @@ export class TopBar {
         // Title
         // centerX is already defined above
         const startY = centerY - winH / 2 + 40;
-        const title = this.scene.add.text(centerX, startY, "ADVENTURER'S GUIDE", {
-            font: 'bold 36px Arial', fill: '#ffd700', stroke: '#000000', strokeThickness: 2
+        const title = this.scene.add.text(centerX, startY, "Adventurer’s Guide", {
+            font: 'bold 36px Georgia', fill: '#ffe4aa', stroke: '#000000', strokeThickness: 2
         }).setOrigin(0.5);
         this.guideContainer.add(title);
 
@@ -355,13 +425,13 @@ export class TopBar {
         tabNames.forEach((name, index) => {
             const thisTabW = tabWidths[index];
             const tab = this.scene.add.text(tabX + thisTabW / 2, tabY, name, {
-                font: 'bold 20px Arial', fill: '#888888', backgroundColor: '#2a2a3e',
+                font: 'bold 20px Arial', fill: '#bfd8dc', backgroundColor: '#182c3a',
                 padding: { x: tabPadX, y: tabPadY }
             }).setOrigin(0.5).setInteractive({ useHandCursor: true });
 
             tab.on('pointerdown', () => this.showGuidePage(index));
-            tab.on('pointerover', () => { if (this.guideCurrentPage !== index) tab.setStyle({ fill: '#cccccc' }); });
-            tab.on('pointerout', () => { if (this.guideCurrentPage !== index) tab.setStyle({ fill: '#888888' }); });
+            tab.on('pointerover', () => { if (this.guideCurrentPage !== index) tab.setStyle({ fill: '#e3eff0' }); });
+            tab.on('pointerout', () => { if (this.guideCurrentPage !== index) tab.setStyle({ fill: '#bfd8dc' }); });
 
             this.guideContainer.add(tab);
             this.guideTabs.push(tab);
@@ -388,19 +458,30 @@ export class TopBar {
         // TILES
         page.add(this.createGuideHeader(startX, y, 'TILES'));
         y += 50;
-        page.add(this.createGuideRow(startX, y, 'SWORD', 'Sword', 'Deals Damage (2 + Strength per tile)', 0xff4400)); y += rowH;
-        page.add(this.createGuideRow(startX, y, 'SHIELD', 'Shield', 'Gains Block (2 per tile)', 0x4488ff)); y += rowH;
-        page.add(this.createGuideRow(startX, y, 'POTION', 'Potion', 'Heals 1 HP per tile', 0x44ff44)); y += rowH;
-        page.add(this.createGuideRow(startX, y, 'MANA', 'Mana', 'Gains 1 Mana per tile', 0x44ffff)); y += rowH;
-        page.add(this.createGuideRow(startX, y, 'COIN', 'Coin', 'Gains 1 Gold per tile', 0xffd700)); y += rowH;
-        page.add(this.createGuideRow(startX, y, 'BOW', 'Bow', 'Deals Piercing DMG (Ignore Shield)', 0xcccccc)); y += rowH * 1.3;
+        const tiles = [
+            ['SWORD', 'Sword', 'Deal 2 damage plus Strength per tile.', 0xff8664],
+            ['SHIELD', 'Shield', 'Gain 2 Block per tile.', 0x74bfff],
+            ['POTION', 'Potion', 'Heal 2 HP for 3 tiles, 1 per tile for 4+. Corrupted Flask applies Toxin.', 0x44ff44],
+            ['MANA', 'Mana', `Gain 1 Mana per tile, up to ${GAME_SETTINGS.MAX_MANA}.`, 0x44ffff],
+            ['COIN', 'Coin', 'Gain 1 Gold per tile.', 0xffd700],
+            ['BOW', 'Bow', 'Pierce Block for 3, 4 or 5 damage on matches of 3, 4 or 5+ tiles.', 0xcccccc]
+        ];
+
+        tiles.forEach(tile => {
+            page.add(this.createGuideRow(startX, y, ...tile));
+            y += rowH;
+        });
+        y += 18;
 
         // HAZARDS
         page.add(this.createGuideHeader(startX, y, 'HAZARDS'));
         y += 50;
-        page.add(this.createGuideRow(startX, y, 'lock', 'Lock', 'Cannot be moved. Match 3 to break.', 0xaa44ff)); y += rowH;
+        page.add(this.createGuideRow(startX, y, 'lock', 'Lock', 'Match a locked tile to break its lock.', 0xd197ff));
+        y += rowH;
         page.add(this.createGuideRow(startX, y, 'trash', 'Trash', 'Useless tile. Match nearby to remove.', 0x888888));
 
+        page.add(this.createGuideLine(startX, 868,
+            'Click a tile, hover over a neighbor to preview a match of 3 or more, then click to swap.'));
         this.guidePages.push(page);
         this.guidePageContainer.add(page);
     }
@@ -416,70 +497,34 @@ export class TopBar {
         page.add(this.createGuideHeader(startX, y, 'STATUS EFFECTS'));
         y += 40;
 
-        const effects = [
-            { icon: '🩸', name: 'Bleed', desc: 'Damage at turn start. Decay -1', color: 0xff4444 },
-            { icon: '💚', name: 'Regen', desc: 'Heals at turn start. Decay -1', color: 0x44ff44 },
-            { icon: '🌵', name: 'Thorns', desc: 'Reflects damage to attacker', color: 0x88cc44 },
-            { icon: '🔮', name: 'Focus', desc: '1=50% cost, 2+=free spells', color: 0xaa88ff },
-            { icon: '🎯', name: 'Critical', desc: '1=50% crit, 2+=guaranteed', color: 0xffaa44 },
-            { icon: '☠️', name: 'Vulnerable', desc: 'Takes +25% damage (1.25x)', color: 0xffffff }
-        ];
-
-        effects.forEach((eff, idx) => {
+        STATUS_GUIDE.forEach((eff, idx) => {
             // Zebra striping
             if (idx % 2 === 1) {
                 page.add(this.scene.add.rectangle(startX + 500, y, 1000, 32, 0x2a2a3a, 0.4));
             }
             const iconT = this.scene.add.text(startX + 20, y, eff.icon, { font: '24px Arial' }).setOrigin(0, 0.5);
             const nameT = this.scene.add.text(startX + 60, y, eff.name, {
-                font: 'bold 20px Arial', fill: '#' + eff.color.toString(16).padStart(6, '0')
+                font: 'bold 20px Arial', fill: eff.color
             }).setOrigin(0, 0.5);
             const descT = this.scene.add.text(startX + 200, y, eff.desc, {
-                font: '18px Arial', fill: '#bbbbbb'
+                font: '18px Arial', fill: '#d2e3e5'
             }).setOrigin(0, 0.5);
             page.add([iconT, nameT, descT]);
-            y += 36;
+            y += 34;
         });
 
-        y += 30;
-
-        // --- MATCH TIERS ---
-        page.add(this.createGuideHeader(startX, y, 'MATCH TIER BONUSES'));
+        y += 10;
+        page.add(this.createGuideHeader(startX, y, 'GEM MASTERY'));
         y += 40;
-
-        // Column headers with FIXED positions - Spaced out for 1000px width
-        const col1 = startX + 150;   // Match 3 column
-        const col2 = startX + 400;  // Match 4 column
-        const col3 = startX + 700;  // Match 5+ column
-        page.add(this.scene.add.text(col1, y, 'Match 3', { font: 'bold 18px Arial', fill: '#888888' }));
-        page.add(this.scene.add.text(col2, y, 'Match 4', { font: 'bold 18px Arial', fill: '#ffaa44' }));
-        page.add(this.scene.add.text(col3, y, 'Match 5+', { font: 'bold 18px Arial', fill: '#ff6644' }));
-        y += 35;
-
-        // Tier data: [iconKey, name, color, m3, m4, m5]
-        const tiers = [
-            ['SWORD', 'Sword', 0xff4400, '2 DMG + Str / tile', '+Bleed (2)', '+Bleed (4), 1.5x'],
-            ['SHIELD', 'Shield', 0x4488ff, '2 Block / tile', '+Thorns (3)', '+Thorns (6), 1.5x'],
-            ['POTION', 'Potion', 0x44ff44, '1 Heal / tile', '+Regen (3)', '+Regen (4), Cleanse, +5 HP'],
-            ['MANA', 'Mana', 0x44ffff, '1 Mana / tile', '+Focus (1)', '+Focus (2)'],
-            ['COIN', 'Coin', 0xffd700, '1 Gold / tile', '+Critical (1)', '+Critical (2)'],
-            ['BOW', 'Bow', 0xcccccc, '3 Piercing DMG', '+Vuln (1), Pierce (4)', '+Vuln (2), Pierce (5)']
+        const rules = [
+            'Open the book to compare your Masteries and relics by gem and match size.',
+            'Passive effects always apply. Only the highest eligible tier you own triggers for that gem.',
+            'With Match-4 and Match-5 Sword traits, five Swords trigger only the Match-5 traits.',
+            'Without a Match-5 Sword trait, those five Swords still trigger your Match-4 traits.'
         ];
-
-        tiers.forEach(([icon, name, color, m3, m4, m5], idx) => {
-            // Zebra striping
-            if (idx % 2 === 1) {
-                page.add(this.scene.add.rectangle(startX + 500, y, 1000, 32, 0x2a2a3a, 0.4));
-            }
-            const i = this.scene.add.image(startX + 20, y, icon).setDisplaySize(42, 42).setOrigin(0.5);
-            const n = this.scene.add.text(startX + 45, y, name, {
-                font: 'bold 16px Arial', fill: '#' + color.toString(16).padStart(6, '0')
-            }).setOrigin(0, 0.5);
-            const t3 = this.scene.add.text(col1, y, m3, { font: '16px Arial', fill: '#aaaaaa' }).setOrigin(0, 0.5);
-            const t4 = this.scene.add.text(col2, y, m4, { font: '16px Arial', fill: '#dddddd' }).setOrigin(0, 0.5);
-            const t5 = this.scene.add.text(col3, y, m5, { font: '16px Arial', fill: '#ffffff' }).setOrigin(0, 0.5);
-            page.add([i, n, t3, t4, t5]);
-            y += 36;
+        rules.forEach(line => {
+            page.add(this.createGuideLine(startX, y, line));
+            y += 32;
         });
 
         this.guidePages.push(page);
@@ -493,39 +538,42 @@ export class TopBar {
         const startX = centerX - 500; // Wider start
         let y = 280;
 
-        page.add(this.createGuideHeader(startX, y, 'STATS'));
-        y += 50;
-        page.add(this.createGuideLine(startX, y, '• Strength: Bonus damage per Sword tile.')); y += 35;
-        page.add(this.createGuideLine(startX, y, '• Block: Absorbs damage. Resets each turn.')); y += 35;
-        page.add(this.createGuideLine(startX, y, '• Mana: Resource for casting Skills.')); y += 55;
-
-        page.add(this.createGuideHeader(startX, y, 'SKILLS'));
-        y += 50;
-
-        // Custom Layout for Skills with Images
-        const iconSize = 48; // Increased from 32
-
-        // Fireball
-        const fbIcon = this.scene.add.image(startX + 24, y, 'ability_1').setDisplaySize(iconSize, iconSize);
-        const fbText = this.scene.add.text(startX + 60, y, 'Fireball (6 Mana): Deal 8 damage.', {
-            font: '18px Arial', fill: '#ffaa88'
-        }).setOrigin(0, 0.5);
-        page.add([fbIcon, fbText]);
-        y += 50;
-
-        // Heal
-        const healIcon = this.scene.add.image(startX + 24, y, 'ability_2').setDisplaySize(iconSize, iconSize);
-        const healText = this.scene.add.text(startX + 60, y, 'Heal (6 Mana): Restore 10 HP.', {
-            font: '18px Arial', fill: '#88ff88'
-        }).setOrigin(0, 0.5);
-        page.add([healIcon, healText]);
-        y += 55;
-
         page.add(this.createGuideHeader(startX, y, 'TURN FLOW'));
-        y += 50;
-        page.add(this.createGuideLine(startX, y, '• You have 3 Moves per turn.')); y += 35;
-        page.add(this.createGuideLine(startX, y, '• Swap gems, use skills, then End Turn.')); y += 35;
-        page.add(this.createGuideLine(startX, y, '• Enemy acts after you end your turn.')); y += 35;
+        y += 40;
+        const rules = [
+            `Start with ${GAME_SETTINGS.MAX_MOVES} moves per turn. Swap neighboring tiles to make a match.`,
+            `Refunds and extra moves share a limit of ${GAME_SETTINGS.MAX_BONUS_MOVES} per turn.`,
+            'Skills cost no moves. You can cast them even after your last swap. Mana resets each battle.',
+            'End Turn lets the enemy act. Block absorbs damage and normally clears at your next turn.'
+        ];
+        rules.forEach(line => {
+            page.add(this.createGuideLine(startX, y, line));
+            y += 32;
+        });
+
+        y += 16;
+        page.add(this.createGuideHeader(startX, y, 'HERO SKILLS'));
+        y += 40;
+        Object.keys(HEROES).forEach(heroId => {
+            const hero = heroLoadout(heroId, runManager.specialization);
+            hero.skills.forEach(id => {
+                const skill = SKILL_DATA[id];
+                const icon = this.scene.add.image(startX + 30, y + 32, skill.icon).setDisplaySize(60, 60);
+                const label = this.scene.add.text(startX + 78, y + 18, hero.name, {
+                    font: 'bold 18px Arial', fill: '#ffcf80'
+                });
+                const details = this.scene.add.container(startX + 220, y - 10);
+                RichTextHelper.renderRichText(this.scene, details, RichTextHelper.getSkillTooltipText(skill), {
+                    font: '18px Arial',
+                    fontSize: '18px',
+                    iconSize: 22,
+                    lineHeight: 23,
+                    maxWidth: 800
+                });
+                page.add([icon, label, details]);
+                y += 103;
+            });
+        });
 
         this.guidePages.push(page);
         this.guidePageContainer.add(page);
@@ -540,18 +588,18 @@ export class TopBar {
         // Update tab styles
         this.guideTabs.forEach((tab, i) => {
             if (i === index) {
-                tab.setStyle({ fill: '#ffffff', backgroundColor: '#4a4a6a' });
+                tab.setStyle({ fill: '#ffffff', backgroundColor: '#24524e' });
             } else {
-                tab.setStyle({ fill: '#888888', backgroundColor: '#2a2a3e' });
+                tab.setStyle({ fill: '#bfd8dc', backgroundColor: '#182c3a' });
             }
         });
     }
 
     createGuideHeader(x, y, text) {
         const t = this.scene.add.text(x, y, text, {
-            font: 'bold 16px Arial', fill: '#ffd700'
+            font: 'bold 19px Arial', fill: '#ffe4aa'
         });
-        const line = this.scene.add.rectangle(x + 75, y + 20, 150, 2, 0x555555);
+        const line = this.scene.add.rectangle(x + 75, y + 24, 150, 2, 0x59645f);
         return [t, line];
     }
 
@@ -566,10 +614,10 @@ export class TopBar {
 
         const i = this.scene.add.image(x + 16, y, iconKey).setDisplaySize(42, 42).setOrigin(0.5);
         const n = this.scene.add.text(x + 42, y, name, {
-            font: 'bold 14px Arial', fill: '#' + color.toString(16).padStart(6, '0')
+            font: 'bold 19px Arial', fill: '#' + color.toString(16).padStart(6, '0')
         }).setOrigin(0, 0.5);
-        const d = this.scene.add.text(x + 130, y, desc, {
-            font: '18px Arial', fill: '#aaaaaa'
+        const d = this.scene.add.text(x + 146, y, desc, {
+            font: '21px Arial', fill: '#d2e3e5'
         }).setOrigin(0, 0.5);
 
         elements.push(i, n, d);
@@ -578,7 +626,7 @@ export class TopBar {
 
     createGuideLine(x, y, text) {
         return this.scene.add.text(x, y, text, {
-            font: '18px Arial', fill: '#cccccc'
+            font: '18px Arial', fill: '#e3eff0'
         });
     }
 
@@ -589,137 +637,68 @@ export class TopBar {
     }
 
     createSettingsOverlay() {
-        // Container
-        this.settingsContainer = this.scene.add.container(0, 0).setDepth(3000).setScrollFactor(0).setVisible(false);
-
-        const centerX = this.scene.scale.width / 2;
-        const centerY = this.scene.scale.height / 2;
-
-        // Dark Overlay
-        const overlay = this.scene.add.rectangle(centerX, centerY, this.scene.scale.width, this.scene.scale.height, 0x000000, 0.85).setInteractive();
-        overlay.on('pointerdown', () => this.toggleSettings());
-        this.settingsContainer.add(overlay);
-
-        // Window
-        const winW = 400;
-        const winH = 400;
-        const windowBg = this.scene.add.rectangle(centerX, centerY, winW, winH, 0x222222).setStrokeStyle(4, 0x3b2d23);
-        this.settingsContainer.add(windowBg);
-
-        // Title
-        const title = this.scene.add.text(centerX, centerY - winH / 2 + 40, 'SETTINGS', {
-            font: 'bold 24px Verdana', fill: '#ffd700'
-        }).setOrigin(0.5);
-        this.settingsContainer.add(title);
-
-        // Close Button
-        const closeBtn = this.scene.add.text(centerX + winW / 2 - 30, centerY - winH / 2 + 30, 'X', {
-            font: 'bold 24px Verdana', fill: '#ff4444'
-        }).setOrigin(0.5).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.toggleSettings());
-        this.settingsContainer.add(closeBtn);
-
-        // --- VOLUME CONTROL ---
-        const volY = centerY;
-        this.settingsContainer.add(this.scene.add.text(centerX, volY - 40, 'MASTER VOLUME', { font: '16px Verdana', fill: '#aaaaaa' }).setOrigin(0.5));
-
-        // Volume Bar Background
-        const barW = 200;
-        const barH = 10;
-        const barBg = this.scene.add.rectangle(centerX, volY, barW, barH, 0x444444).setInteractive({ useHandCursor: true });
-        this.settingsContainer.add(barBg);
-
-        // Volume Bar Fill
-        this.volFill = this.scene.add.rectangle(centerX - barW / 2, volY, 0, barH, 0x00ff00).setOrigin(0, 0.5);
-        this.settingsContainer.add(this.volFill);
-
-        // Knob
-        this.volKnob = this.scene.add.circle(centerX - barW / 2, volY, 10, 0xffffff).setInteractive({ useHandCursor: true, draggable: true });
-        this.scene.input.setDraggable(this.volKnob);
-        this.settingsContainer.add(this.volKnob);
-
-        // Update Volume Visuals
-        this.updateVolumeVisuals(0.5); // Default init
-
-        // Interaction
-        barBg.on('pointerdown', (pointer) => {
-            this.setVolumeFromPointer(pointer, barW, centerX);
-        });
-
-        this.scene.input.on('drag', (pointer, gameObject, dragX, dragY) => {
-            if (gameObject === this.volKnob) {
-                this.setVolumeFromPointer(pointer, barW, centerX);
-            }
-        });
-
-        // Load initial volume from manager?
-        // Ideally we read audioManager.volume
-
-        // --- AUTO END TURN TOGGLE ---
-        const toggleY = volY + 60;
-        this.settingsContainer.add(this.scene.add.text(centerX, toggleY - 20, 'AUTO END TURN', { font: '16px Verdana', fill: '#aaaaaa' }).setOrigin(0.5));
-
-        const toggleBg = this.scene.add.rectangle(centerX, toggleY + 10, 60, 30, 0x444444).setInteractive({ useHandCursor: true });
-        const toggleKnob = this.scene.add.circle(centerX - 15, toggleY + 10, 14, 0xff0000);
-
-        this.settingsContainer.add([toggleBg, toggleKnob]);
-
-        // State Auto End Turn
-        let isAutoEndTurn = settingsManager.get('autoEndTurn', false);
-
-        const updateToggleVisuals = () => {
-            if (isAutoEndTurn) {
-                toggleKnob.x = centerX + 15;
-                toggleKnob.setFillStyle(0x00ff00);
-            } else {
-                toggleKnob.x = centerX - 15;
-                toggleKnob.setFillStyle(0xff0000);
-            }
+        const x = this.scene.scale.width / 2;
+        const y = this.scene.scale.height / 2;
+        const panel = this.scene.add.container(0, 0).setDepth(3000).setScrollFactor(0).setVisible(false);
+        this.settingsContainer = panel;
+        const shade = this.scene.add.rectangle(x, y, x * 2, y * 2, 0x030916, 0.8).setInteractive();
+        shade.on('pointerdown', () => this.toggleSettings());
+        const frame = this.scene.add.rectangle(x, y, 676, 510, 0x0b1624)
+            .setStrokeStyle(2, 0xb49052).setInteractive();
+        panel.add([shade, frame]);
+        const label = (left, top, value, font = 'bold 24px Arial', color = '#d2e3e5') => {
+            const text = this.scene.add.text(left, top, value, { font, color }).setOrigin(0, 0.5);
+            panel.add(text);
+            return text;
         };
-        updateToggleVisuals();
+        label(x, y - 194, 'Settings', 'bold 40px Georgia', '#ffe4aa').setOrigin(0.5);
+        label(x + 294, y - 210, '×', 'bold 40px Arial', '#ffe4aa').setOrigin(0.5)
+            .setInteractive({ useHandCursor: true }).on('pointerdown', () => this.toggleSettings());
 
-        toggleBg.on('pointerdown', () => {
-            isAutoEndTurn = !isAutoEndTurn;
-            settingsManager.set('autoEndTurn', isAutoEndTurn);
-            updateToggleVisuals();
-        });
+        const volumeY = y - 64;
+        label(x - 266, volumeY - 43, 'Music volume');
+        this.volumeLabel = label(x + 266, volumeY - 43, '', 'bold 24px Arial', '#ffe4aa').setOrigin(1, 0.5);
+        const width = 532;
+        const track = this.scene.add.rectangle(x, volumeY, width, 12, 0x324655);
+        this.volFill = this.scene.add.rectangle(x - width / 2, volumeY, width, 12, 0x62baa7).setOrigin(0, 0.5);
+        this.volKnob = this.scene.add.circle(x, volumeY, 14, 0xffe4aa);
+        const slider = this.scene.add.zone(x, volumeY, width + 30, 48)
+            .setInteractive({ useHandCursor: true, draggable: true });
+        const adjust = pointer => this.setVolumeFromPointer(pointer, width, x);
+        slider.on('pointerdown', adjust).on('drag', adjust);
+        panel.add([track, this.volFill, this.volKnob, slider]);
 
-        // --- SHOW COMBAT LOG TOGGLE ---
-        const logToggleY = toggleY + 70;
-        this.settingsContainer.add(this.scene.add.text(centerX, logToggleY - 20, 'SHOW COMBAT LOG', { font: '16px Verdana', fill: '#aaaaaa' }).setOrigin(0.5));
-
-        const logToggleBg = this.scene.add.rectangle(centerX, logToggleY + 10, 60, 30, 0x444444).setInteractive({ useHandCursor: true });
-        const logToggleKnob = this.scene.add.circle(centerX - 15, logToggleY + 10, 14, 0xff0000);
-
-        this.settingsContainer.add([logToggleBg, logToggleKnob]);
-
-        let isShowLog = settingsManager.get('showCombatLog', true);
-
-        const updateLogToggleVisuals = () => {
-            if (isShowLog) {
-                logToggleKnob.x = centerX + 15;
-                logToggleKnob.setFillStyle(0x00ff00);
-            } else {
-                logToggleKnob.x = centerX - 15;
-                logToggleKnob.setFillStyle(0xff0000);
-            }
+        const toggle = (top, key, initial, title, hint, onChange) => {
+            panel.add(this.scene.add.rectangle(x, top - 52, width, 1, 0x43505b));
+            label(x - 266, top - 13, title);
+            label(x - 266, top + 20, hint, '19px Arial', '#adcbcf');
+            const button = this.scene.add.rectangle(x + 213, top, 106, 52, 0x182c3a)
+                .setInteractive({ useHandCursor: true });
+            panel.add(button);
+            const state = label(x + 213, top, '', 'bold 21px Arial').setOrigin(0.5);
+            const refresh = () => {
+                const enabled = settingsManager.get(key, initial);
+                button.setFillStyle(enabled ? 0x24524e : 0x182c3a)
+                    .setStrokeStyle(1, enabled ? 0x84e1ce : 0x547080);
+                state.setText(enabled ? 'ON' : 'OFF');
+            };
+            button.on('pointerdown', () => {
+                const enabled = !settingsManager.get(key, initial);
+                settingsManager.set(key, enabled);
+                refresh();
+                onChange?.(enabled);
+            });
+            return refresh;
         };
-        updateLogToggleVisuals();
-
-        logToggleBg.on('pointerdown', () => {
-            isShowLog = !isShowLog;
-            settingsManager.set('showCombatLog', isShowLog);
-            updateLogToggleVisuals();
-            EventBus.emit('settings:toggle_combat_log', isShowLog);
-        });
-
-
-        // Store update function to sync when opening settings
-        this.updateAutoRunToggle = () => {
-            isAutoEndTurn = settingsManager.get('autoEndTurn', false);
-            updateToggleVisuals();
-
-            isShowLog = settingsManager.get('showCombatLog', true);
-            updateLogToggleVisuals();
+        const syncTurn = toggle(y + 45, 'autoEndTurn', false, 'Auto end turn',
+            'End when no moves or skills are available.');
+        const syncLog = toggle(y + 151, 'showCombatLog', true, 'Combat log',
+            'Show the battle history during combat.',
+            enabled => EventBus.emit('settings:toggle_combat_log', enabled));
+        this.syncSettings = () => {
+            this.updateVolumeVisuals(audioManager.volume, width, x);
+            syncTurn();
+            syncLog();
         };
     }
 
@@ -757,10 +736,6 @@ export class TopBar {
 
         this.updateVolumeVisuals(value, barW, centerX); // Pass centerX
 
-        // Update Audio Manager
-        // Need dynamic import or use global if available? 
-        // We imported it in BootScene/MapScene but not here.
-        // Let's import it at top of file.
         audioManager.setVolume(value);
     }
 
@@ -768,7 +743,8 @@ export class TopBar {
         if (!this.volFill || !this.volKnob) return;
         if (centerX === null) centerX = this.scene.scale.width / 2; // Default if not passed
 
-        this.volFill.width = value * barW;
+        this.volumeLabel.setText(Math.round(value * 100) + '%');
+        this.volFill.setDisplaySize(value * barW, 12);
         this.volKnob.x = (centerX - barW / 2) + (value * barW);
     }
 
@@ -777,10 +753,6 @@ export class TopBar {
         this.settingsContainer.setVisible(!this.settingsContainer.visible);
         if (this.guideContainer) this.guideContainer.setVisible(false); // Close other
 
-        // Sync visuals when opening
-        if (this.settingsContainer.visible) {
-            this.updateVolumeVisuals(audioManager.volume);
-            if (this.updateAutoRunToggle) this.updateAutoRunToggle();
-        }
+        if (this.settingsContainer.visible) this.syncSettings();
     }
 }

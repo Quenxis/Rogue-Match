@@ -13,6 +13,26 @@ if (typeof globalThis.Phaser === 'undefined') {
 const { RestScene } = await import('../src/scenes/RestScene.js');
 
 describe('RestScene double-click guard (B14)', () => {
+    it('spends the camp on a single upgrade, ignoring a second upgrade and healing', () => {
+        runManager.startNewRun('warrior');
+        runManager.player.currentHP = 20;
+        const id = 'warrior_brace';
+        runManager.unlockMastery(id);
+        const scene = Object.create(RestScene.prototype);
+        scene.scale = { width: 1920, height: 1080 };
+        scene.topBar = { render: vi.fn() };
+        scene.restBtn = { destroy: vi.fn() };
+        scene.add = { text: () => ({ setOrigin: () => ({}) }) };
+        scene.time = { delayedCall: vi.fn() };
+        scene.handleUpgrade('missing');
+        scene.handleUpgrade(id);
+        scene.handleUpgrade(id);
+        scene.handleRest(24);
+        expect(runManager.masteryRanks.get(id)).toBe(2);
+        expect(runManager.player.currentHP).toBe(20);
+        expect(scene.time.delayedCall).toHaveBeenCalledOnce();
+    });
+
     it('should heal only once when handleRest is called repeatedly', () => {
         runManager.startNewRun('warrior');
         runManager.player.currentHP = 20;

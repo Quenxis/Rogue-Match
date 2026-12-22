@@ -5,7 +5,8 @@
  */
 
 import { EventBus } from '../core/EventBus.js';
-import { EVENTS, ENTITIES, GAME_SETTINGS } from '../core/Constants.js';
+import { EVENTS, ENTITIES, GAME_SETTINGS, GEM_DROP, GRID_SETTLE_MS } from '../core/Constants.js';
+import { MatchPreviewView } from './MatchPreviewView.js';
 
 const DEBUG = false;
 
@@ -26,6 +27,7 @@ export class GridView {
         this.isInputLocked = false;
         this.isAnimating = false;
         this.selectedTile = null; // {r, c, sprite}
+        this.matchPreview = new MatchPreviewView(this);
         this.animatingIds = new Set(); // Track sprites being animated (e.g. matches) to prevent Sync destruction
 
         // DEBUG: Unique Instance ID
@@ -65,6 +67,7 @@ export class GridView {
     }
 
     destroy() {
+        this.matchPreview?.clear();
         EventBus.off(EVENTS.GRID_CREATED, this.createGridVisualsBind);
         EventBus.off(EVENTS.ITEM_SWAPPED, this.animateSwapBind);
         EventBus.off(EVENTS.ITEM_SWAP_REVERTED, this.animateSwapRevertBind);
@@ -203,6 +206,16 @@ export class GridView {
         this.gridBackground.setStrokeStyle(2, 0xffffff, 0.3); // Subtle border
     }
 
+    bindGemInput(sprite, row, col, id) {
+        sprite.setInteractive();
+        sprite.setData('row', row);
+        sprite.setData('col', col);
+        sprite.setData('id', id);
+        sprite.on('pointerdown', () => this.handleInput(sprite));
+        sprite.on('pointerover', () => this.matchPreview.show(sprite));
+        sprite.on('pointerout', () => this.matchPreview.clear());
+    }
+
     createToken(r, c, item, silent = false) {
         // FIX: Handle EMPTY items by destroying existing sprite and returning null
         if (item.type === 'EMPTY') {
@@ -264,12 +277,7 @@ export class GridView {
             }
         }
 
-        sprite.setInteractive();
-        sprite.setData('row', r);
-        sprite.setData('col', c);
-        sprite.setData('id', item.id);
-
-        sprite.on('pointerdown', () => this.handleInput(sprite));
+        this.bindGemInput(sprite, r, c, item.id);
 
         if (this.sprites[item.id]) {
             this.sprites[item.id].destroy();
@@ -308,6 +316,7 @@ export class GridView {
     }
 
     handleInput(sprite) {
+        this.matchPreview.clear();
         if (this.isInputLocked) {
             console.log('Input ignored: Locked');
             return;
@@ -434,6 +443,7 @@ export class GridView {
 
     setInteractionLock(isLocked) {
         if (isLocked) {
+            this.matchPreview.clear();
             // Immediate Lock
             if (this.unlockTimer) {
                 this.unlockTimer.remove(false);
@@ -645,9 +655,7 @@ export class GridView {
                 this.scene.tweens.add({
                     targets: tweenTargets,
                     y: this.getY(move.toRow),
-                    duration: 400,
-                    ease: 'Bounce.easeOut', // Fun bounce
-                    delay: 200 // Wait for match disappear
+                    ...GEM_DROP
                 });
             }
         });
@@ -664,12 +672,7 @@ export class GridView {
                 const sprite = this.scene.add.sprite(x, targetY, item.type);
                 this.tokenContainer.add(sprite);
                 sprite.setDisplaySize(50 * GAME_SETTINGS.GRID_SCALE, 50 * GAME_SETTINGS.GRID_SCALE);
-                sprite.setInteractive();
-                sprite.setData('row', row);
-                sprite.setData('col', col);
-                sprite.setData('id', item.id);
-
-                sprite.on('pointerdown', () => this.handleInput(sprite));
+                this.bindGemInput(sprite, row, col, item.id);
 
                 if (this.sprites[item.id]) this.sprites[item.id].destroy();
                 this.sprites[item.id] = sprite;
@@ -677,44 +680,35 @@ export class GridView {
             return;
         }
 
-        // newItems: [{ item, row, col }]
+        // Gravity leaves a contiguous gap at the top. Move each column as one stack so
+        // lower gems never pass through those above them, even on a full-column refill.
+        const heights = new Map();
+        for (const { col, row } of newItems) {
+            heights.set(col, Math.max(heights.get(col) ?? 0, row + 1));
+        }
         newItems.forEach(entry => {
             const { item, row, col } = entry;
 
-            // Spawn ABOVE the grid (at negative row)
-            const startY = this.getY(-2);
+            const startY = this.getY(row - heights.get(col));
             const targetY = this.getY(row);
             const x = this.getX(col);
 
             const sprite = this.scene.add.sprite(x, startY, item.type);
             this.tokenContainer.add(sprite);
             sprite.setDisplaySize(50 * GAME_SETTINGS.GRID_SCALE, 50 * GAME_SETTINGS.GRID_SCALE);
-            sprite.setInteractive();
-            sprite.setData('row', row);
-            sprite.setData('col', col);
-            sprite.setData('id', item.id);
-
-            // Input Handling
-            sprite.on('pointerdown', () => this.handleInput(sprite));
+            this.bindGemInput(sprite, row, col, item.id);
 
             if (this.sprites[item.id]) {
                 this.sprites[item.id].destroy();
             }
             this.sprites[item.id] = sprite;
 
-            // Drop Animation
-            this.scene.tweens.add({
-                targets: sprite,
-                y: targetY,
-                duration: 500,
-                ease: 'Bounce.easeOut',
-                delay: 400 + (row * 50) // Cascade effect
-            });
+            this.scene.tweens.add({ targets: sprite, y: targetY, ...GEM_DROP });
         });
 
         // Unlock input after everything settles
         if (this.refillTimer) this.refillTimer.remove();
-        this.refillTimer = this.scene.time.delayedCall(1200, () => {
+        this.refillTimer = this.scene.time.delayedCall(GRID_SETTLE_MS, () => {
             // Perform a self-healing sync to ensure no ghosts exist
             this.syncVisuals();
             this.setInteractionLock(false);

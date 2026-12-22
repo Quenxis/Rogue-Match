@@ -6,11 +6,19 @@
 import { SKILL_DATA, STATUS_TYPES, EVENTS, GEM_TYPES } from '../../core/Constants.js';
 import { logManager } from '../../core/LogManager.js';
 import { EventBus } from '../../core/EventBus.js';
+import { runManager } from '../../core/RunManager.js';
+import { RELICS } from '../../data/relics.js';
+
+export function reckoningDamage(player) {
+    const bonus = runManager.hasRelic('blood_oath') ? RELICS.blood_oath.bonusDamage(player) : 0;
+    return SKILL_DATA.RECKONING.damage + bonus;
+}
 
 export class SkillSystem {
     constructor(combatManager) {
         this.combatManager = combatManager;
         this.isDestroyed = false;
+        this.isTransmuting = false;
     }
 
     destroy() {
@@ -46,12 +54,13 @@ export class SkillSystem {
 
         // 2. Pay Logic (Mana + Focus)
         context.player.mana -= cost;
-        if (cost > 0 && context.player.statusManager.getStack(STATUS_TYPES.FOCUS) > 0) {
+        if (context.player.statusManager.getStack(STATUS_TYPES.FOCUS) > 0) {
             context.player.statusManager.consumeStacks(STATUS_TYPES.FOCUS);
             logManager.log('Focus consumed for skill!', 'info');
         }
 
         // 3. Specific Skill Logic
+        if (this.combatManager.turnState) this.combatManager.turnState.castSkill = true;
         this._runSkillEffect(skillId, data, context);
 
         // 4. Post-Execution Updates
@@ -72,6 +81,13 @@ export class SkillSystem {
             case 'HEAL':
                 player.heal(data.heal);
                 break;
+
+            case 'RECKONING': {
+                const hit = reckoningDamage(player);
+                enemy.takeDamage(hit, player, { type: 'SKILL', skill: skillId });
+                logManager.log(`Reckoning! ${hit} base damage.`, 'info');
+                break;
+            }
 
             case 'SHIELD_SLAM':
                 const shieldCost = data.shieldCost || 0;
@@ -97,13 +113,15 @@ export class SkillSystem {
                 EventBus.emit(EVENTS.EXTRACTION_CAST, { stacks: currentStacks });
 
                 // Dmg & Heal
-                const dmg = currentStacks * data.damagePerStack;
-                const heal = Math.floor(dmg * data.healRatio);
+                const hpBefore = enemy.currentHP;
+                enemy.takeDamage(currentStacks * data.damagePerStack, player, {
+                    type: 'SKILL', skill: 'EXTRACTION', skipAnimation: true
+                });
+                const dmg = hpBefore - enemy.currentHP;
+                const heal = Math.min(player.maxHP - player.currentHP, Math.floor(dmg * data.healRatio));
+                if (heal > 0) player.heal(heal);
 
-                enemy.takeDamage(dmg, player, { type: 'SKILL', skill: 'EXTRACTION', skipAnimation: true });
-                player.heal(heal);
-
-                logManager.log(`Extraction: Consumed ${currentStacks} Toxin. Dealt ${dmg} DMG, Healed ${heal} HP.`, 'info');
+                logManager.log(`Extraction: ${currentStacks} Toxin, ${dmg} DMG, ${heal} HP healed.`, 'info');
                 break;
 
             case 'OUTBREAK':
@@ -112,19 +130,14 @@ export class SkillSystem {
 
                 // +1 Move Conditional
                 if (currentToxin >= data.threshold) {
-                    this.combatManager.currentMoves++; // Assuming public access or setter
-                    logManager.log(`Outbreak: Threshold met (${currentToxin}), +1 Action!`, 'skill');
-                    // We emit state at end of execute() anyway
+                    this.combatManager.grantBonusMove('Outbreak');
                 } else {
                     logManager.log(`Outbreak: Threshold not met (${currentToxin}/${data.threshold})`, 'info');
                 }
 
                 // Transmute Logic
                 if (window.grid && window.grid.transmuteRandomGems) {
-                    // Logic is asynchronous actually... but execute() is sync usually.
-                    // We can fire-and-forget the visual part or handle it via callback.
-                    // CombatManager handled it via async callback.
-
+                    this.isTransmuting = true;
                     window.grid.transmuteRandomGems(data.transmuteCount, GEM_TYPES.POTION, {
                         preModificationCallback: async (targets) => {
                             await new Promise(resolve => {
@@ -146,6 +159,11 @@ export class SkillSystem {
                     }).then(selected => {
                         if (this.isDestroyed) return;
                         logManager.log(`Outbreak: Transmuted ${selected.length} gems to Potions.`, 'info');
+                    }).catch(error => {
+                        if (!this.isDestroyed) console.error('Outbreak failed', error);
+                    }).finally(() => {
+                        this.isTransmuting = false;
+                        if (!this.isDestroyed) this.combatManager.emitState();
                     });
                 }
                 break;
@@ -176,6 +194,9 @@ export class SkillSystem {
 
         // 2. Specific Conditions
         switch (skillId) {
+            case 'RECKONING':
+                return context.player.skills.includes(skillId);
+
             case 'SHIELD_SLAM':
                 if (context.player.block < (data.shieldCost || 0)) {
                     if (verbose) logManager.log(`Need at least ${data.shieldCost} Block!`, 'warning');
@@ -185,7 +206,7 @@ export class SkillSystem {
 
             case 'AIMED_SHOT':
                 const maxSwords = data.maxSwords || 9;
-                const swordCount = this._countGridItems(GEM_TYPES.SWORD);
+                const swordCount = this.getSwordCount();
                 if (swordCount > maxSwords) {
                     if (verbose) logManager.log(`Too many swords for Aimed Shot! (${swordCount}/${maxSwords})`, 'warning');
                     return false;
@@ -239,9 +260,10 @@ export class SkillSystem {
         };
     }
 
-    /**
-     * Helper to count specific item types on the grid.
-     */
+    getSwordCount() {
+        return this._countGridItems(GEM_TYPES.SWORD);
+    }
+
     _countGridItems(type) {
         let count = 0;
         if (window.grid && window.grid.grid) {

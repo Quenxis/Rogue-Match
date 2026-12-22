@@ -1,0 +1,249 @@
+import { CombatManager } from '../src/combat/CombatManager.js';
+import { RelicSystem } from '../src/combat/RelicSystem.js';
+import { previewSwap } from '../src/combat/MatchPreview.js';
+import { reckoningDamage } from '../src/combat/skills/SkillSystem.js';
+import { GridData } from '../src/logic/GridData.js';
+import { GridItem } from '../src/logic/GridDetails.js';
+import { runManager as run } from '../src/core/RunManager.js';
+import { logManager } from '../src/core/LogManager.js';
+import { EventBus } from '../src/core/EventBus.js';
+
+describe('First wave preview', () => {
+    let grid;
+    let combat;
+    let relics;
+    const a = { r: 0, c: 1 };
+    const b = { r: 1, c: 1 };
+    const preview = () => previewSwap(combat, grid, a, b);
+    function start(type, relic, size = 3, hero = 'huntress', specialization) {
+        run.startNewRun(hero, specialization);
+        if (relic) run.addRelic(relic);
+        grid = new GridData(3, size);
+        const middle = type === 'MANA' ? 'POTION' : 'MANA';
+        const rows = [
+            [type, middle, type, type, type],
+            ['SHIELD', type, 'COIN', 'BOW', 'POTION'],
+            ['BOW', 'POTION', 'SWORD', 'COIN', 'MANA']
+        ];
+        grid.grid = rows.map((row, r) => row.slice(0, size).map((gem, c) => new GridItem(gem, r + '-' + c)));
+        combat = new CombatManager({ gridLogic: grid, time: { delayedCall: vi.fn() } }, { enemyId: 'crystal_burrower' });
+        relics = new RelicSystem(combat);
+        combat.init();
+        return combat;
+    }
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        grid.destroy();
+        combat.destroy();
+        relics.destroy();
+        run.resetRun();
+    });
+
+    it('previews the next Reckoning after Thorns without changing live HP or buffing Swords', () => {
+        const { player, enemy } = start('SWORD', null, 3, 'warrior', 'berserker');
+        const fullHit = preview().enemy.currentHP;
+        player.takeDamage(38, enemy);
+        enemy.statusManager.applyStack('THORNS', 2);
+        expect(preview()).toMatchObject({
+            player: { currentHP: -2 }, enemy: { currentHP: fullHit }, reckoning: { from: 15, to: 16 }
+        });
+        expect(reckoningDamage(player)).toBe(15);
+        expect(player.currentHP).toBe(42);
+    });
+
+    it('counts only remaining HP on a fatal hit followed by a Phoenix revive, including preview', () => {
+        const { player, enemy } = start('SWORD', 'phoenix_feather', 3, 'warrior', 'berserker');
+        player.currentHP = 3;
+        enemy.statusManager.applyStack('THORNS', 10);
+        expect(preview()).toMatchObject({ player: { currentHP: 37 }, reckoning: { from: 23, to: 16 } });
+        expect(reckoningDamage(player)).toBe(23);
+        expect(run.hasRelic('phoenix_feather')).toBe(true);
+        player.takeDamage(10, enemy);
+        expect(player.currentHP).toBe(40);
+        expect(player.hpLost).toBe(3);
+        expect(reckoningDamage(player)).toBe(16);
+        expect(run.hasRelic('phoenix_feather')).toBe(false);
+    });
+
+    it('scales Reckoning by missing HP percentage, including raised max HP and rounding', () => {
+        const { player } = start('POTION', null, 3, 'warrior', 'berserker');
+        for (const [hp, hit] of [[80, 8], [60, 12], [40, 16], [20, 20], [8, 22], [1, 23]]) {
+            player.currentHP = hp;
+            expect(reckoningDamage(player)).toBe(hit);
+        }
+        player.maxHP = 120;
+        player.currentHP = 30;
+        expect(reckoningDamage(player)).toBe(20);
+        expect(preview().reckoning).toEqual({ from: 20, to: 19 });
+        player.heal(2);
+        expect(reckoningDamage(player)).toBe(19);
+        expect(preview().reckoning).toBeUndefined();
+    });
+
+    it('requires only Mana, works at full HP and uses HP before Thorns strike back', () => {
+        const { player, enemy, skillSystem } = start('SWORD', null, 3, 'warrior', 'berserker');
+        expect(run.getAvailableRelicIds()).not.toContain('enduring_guard');
+        player.addMana(7);
+        player.addBlock(5);
+        player.takeDamage(3, enemy);
+        expect(reckoningDamage(player)).toBe(8);
+        expect(skillSystem.execute('RECKONING')).toBe(false);
+        expect(player.mana).toBe(7);
+        player.addMana(1);
+        const full = enemy.currentHP;
+        expect(skillSystem.execute('RECKONING')).toBe(true);
+        expect(enemy.currentHP).toBe(full - 8);
+        expect(player.mana).toBe(0);
+        player.takeDamage(7, enemy);
+        expect(reckoningDamage(player)).toBe(9);
+        player.heal(2);
+        expect(reckoningDamage(player)).toBe(8);
+        player.takeDamage(10);
+        expect(reckoningDamage(player)).toBe(10);
+        enemy.statusManager.applyStack('THORNS', 2);
+        const hp = enemy.currentHP;
+        player.addMana(8);
+        expect(skillSystem.execute('RECKONING')).toBe(true);
+        expect(enemy.currentHP).toBe(hp - 10);
+        expect(player.mana).toBe(0);
+        expect(reckoningDamage(player)).toBe(11);
+        expect(skillSystem.execute('RECKONING')).toBe(false);
+        player.addMana(8);
+        expect(skillSystem.execute('RECKONING')).toBe(true);
+        expect(enemy.currentHP).toBe(hp - 21);
+    });
+
+    it('predicts a real swap with a ranked mastery, mitigation and thorns without firing live effects', async () => {
+        const { player, enemy } = start('SWORD', 'serrated_fang');
+        const mastery = 'sword_uncommon_sharpening_stone';
+        run.unlockMastery(mastery);
+        run.masteryRanks.set(mastery, 2);
+        enemy.block = 3;
+        enemy.statusManager.applyStack('THORNS', 2);
+        enemy.statusManager.applyStack('VULNERABLE', 1);
+        const emit = vi.spyOn(EventBus, 'emit');
+        const log = vi.spyOn(logManager, 'log');
+        const board = JSON.stringify(grid.grid);
+        const hp = enemy.currentHP;
+        const result = preview();
+        expect(result).toMatchObject({
+            enemy: { currentHP: -7, block: -3, BLEED: 1 }, player: { currentHP: -2 },
+            sources: ['Sharpening Stone', 'Serrated Fang']
+        });
+        expect(preview()).toEqual(result);
+        expect(window.combat).toBe(combat);
+        expect(JSON.stringify(grid.grid)).toBe(board);
+        expect(enemy.currentHP).toBe(hp);
+        expect(enemy.block).toBe(3);
+        expect(player.currentHP).toBe(70);
+        expect(combat.currentMoves).toBe(3);
+        expect(combat.turnState.serratedFang).toBeUndefined();
+        expect(emit).not.toHaveBeenCalled();
+        expect(log).not.toHaveBeenCalled();
+        grid.isFastForward = true;
+        vi.spyOn(grid, 'refill').mockImplementationOnce(() => {
+            grid.grid[0] = ['MANA', 'BOW', 'MANA'].map((type, c) => new GridItem(type, 'new' + c));
+        });
+        await grid.swapItems(0, 1, 1, 1);
+        expect(enemy.currentHP - hp).toBe(result.enemy.currentHP);
+        expect(player.currentHP - 70).toBe(result.player.currentHP);
+        expect(enemy.statusManager.getStack('BLEED')).toBe(1);
+    });
+
+    it('accounts for mana cap, excess damage and the actual opening mana', () => {
+        const { player } = start('MANA', 'arcane_overflow');
+        player.mana = 14;
+        run.unlockMastery('mana_uncommon_flow');
+        expect(preview()).toMatchObject({ player: { mana: 1 }, enemy: { currentHP: -6 } });
+        expect(player.mana).toBe(14);
+    });
+
+    it('previews the Blade without spending its first Coin trigger', () => {
+        start('COIN', 'merchants_blade');
+        run.unlockMastery('coin_uncommon_pockets');
+        expect(preview()).toMatchObject({
+            player: { gold: 4 }, enemy: { currentHP: -4 }, sources: ['Deep Pockets', "Merchant's Blade"]
+        });
+        expect(combat.turnState.bladeUsed).toBeUndefined();
+    });
+
+    it('uses the real lucky type without rerolling and shares the move cap with Quiver', () => {
+        start('BOW', 'gamblers_die', 4);
+        run.addRelic('spellstring');
+        combat.turnState.castSkill = true;
+        expect(combat.turnState.luckyGem).toBe('BOW');
+        const random = vi.spyOn(Math, 'random');
+        const result = preview();
+        expect(result).toMatchObject({
+            moves: 2, enemy: { currentHP: -9 }, sources: ['Spellstring', 'Quiver of Plenty', "Gambler's Die"]
+        });
+        expect(preview()).toEqual(result);
+        expect(random).not.toHaveBeenCalled();
+        expect(combat.turnState.dieUsed).toBeUndefined();
+        expect(combat.turnState.spellstringUsed).toBeUndefined();
+        combat.bonusMoves = 1;
+        expect(preview().moves).toBe(1);
+        combat.bonusMoves = 2;
+        expect(preview().moves).toBe(0);
+        expect(preview().sources).toEqual(['Spellstring']);
+    });
+
+    it('refunds the lucky type once and picks another reachable type next turn when possible', () => {
+        start('COIN', 'gamblers_die');
+        expect(combat.turnState.luckyGem).toBe('COIN');
+        const coins = grid.matchesAfterSwap(0, 1, 1, 1);
+        combat.handleMatches({ matches: coins });
+        expect(combat.bonusMoves).toBe(1);
+        expect(preview().moves).toBe(0);
+        combat.handleMatches({ matches: coins });
+        expect(combat.bonusMoves).toBe(1);
+        vi.spyOn(grid, 'getMatchableIds').mockReturnValue(['0-0', '0-1']);
+        combat.startPlayerTurn();
+        expect(combat.turnState.luckyGem).toBe('MANA');
+        expect(combat.bonusMoves).toBe(0);
+        expect(combat.turnState.dieUsed).toBeUndefined();
+    });
+
+    it('never rolls a crit or consumes a status when hovering', () => {
+        const { player } = start('SWORD');
+        player.statusManager.applyStack('CRITICAL', 1);
+        const random = vi.spyOn(Math, 'random');
+        expect(preview()).toMatchObject({ possibleCrit: true, enemy: { currentHP: -6 } });
+        expect(random).not.toHaveBeenCalled();
+        expect(player.statusManager.getStack('CRITICAL')).toBe(1);
+    });
+
+    it('respects per-turn charges and does not apply random board conversions', () => {
+        start('COIN', 'golden_armor', 4);
+        run.unlockMastery('coin_rare_midas_touch');
+        const convert = vi.spyOn(grid, 'transmuteRandomGems');
+        expect(preview()).toMatchObject({ randomConversion: true, player: { block: 6, gold: 4 } });
+        combat.turnState.goldenArmor = true;
+        expect(preview().player).toEqual({ gold: 4 });
+        expect(convert).not.toHaveBeenCalled();
+    });
+
+    it('includes the second group, the correct seed and the bonus move cap', () => {
+        const { enemy } = start('BOW', null, 4);
+        grid.grid[1][0].type = grid.grid[1][2].type = 'MANA';
+        enemy.currentIntent = { technique: 'CURSED_SEED', seedId: '1-1', recoil: 8, value: 12, thorns: 2 };
+        const result = preview();
+        expect(result.groups).toEqual([{ type: 'BOW', count: 4 }, { type: 'MANA', count: 3 }]);
+        expect(result.technique).toContain('Shattered');
+        expect(enemy.currentIntent.broken).toBeUndefined();
+        expect(result.moves).toBe(1);
+        combat.bonusMoves = 99;
+        expect(preview().moves).toBe(0);
+    });
+
+    it('handles a Plague Doctor overdose and excludes invalid swaps', () => {
+        const { enemy } = start('POTION', null, 3, 'plague_doctor');
+        enemy.statusManager.applyStack('TOXIN', 10);
+        expect(preview().enemy).toEqual({ currentHP: -25, TOXIN: -9 });
+        expect(enemy.statusManager.getStack('TOXIN')).toBe(10);
+        grid.grid[0][1].isLocked = true;
+        expect(preview()).toBeNull();
+        expect(previewSwap(combat, grid, a, { r: 2, c: 1 })).toBeNull();
+    });
+});

@@ -5,7 +5,7 @@
  */
 
 import { EventBus } from '../core/EventBus.js';
-import { EVENTS, GAME_SETTINGS } from '../core/Constants.js';
+import { EVENTS, GAME_SETTINGS, GRID_SETTLE_MS } from '../core/Constants.js';
 import { ITEM_TYPES, GridItem } from './GridDetails.js';
 import { runManager } from '../core/RunManager.js';
 
@@ -298,6 +298,16 @@ export class GridData {
     }
 
     async handleMatchResolution(matches) {
+        const pending = this.resolveCascade(matches);
+        this.pendingResolution = pending;
+        try {
+            await pending;
+        } finally {
+            if (this.pendingResolution === pending) this.pendingResolution = null;
+        }
+    }
+
+    async resolveCascade(matches) {
         // 0. Include Adjacent Trash in Matches (Destruction Logic)
         const trashMatches = this.checkAdjacentTrash(matches);
         // Combine matches, ensuring no duplicates if possible (though Set inside checkAdjacentTrash helps)
@@ -324,27 +334,22 @@ export class GridData {
 
         // 2. Emit Event AFTER clearing grid so listeners don't re-find the same gems
         // CRITICAL: Tell View about ALL matches (core + adjacent trash)
-        EventBus.emit(EVENTS.MATCHES_FOUND, { matches });
+        const conversions = [];
+        EventBus.emit(EVENTS.MATCHES_FOUND, { matches, beforeGravity: task => conversions.push(task) });
 
-        // WAIT for Match Animation (Destroy)
-        await new Promise(resolve => setTimeout(resolve, this.isFastForward ? 1 : 300));
+        // Keep targets stationary until the sparks land. Separate groups pick from the updated board.
+        const animation = new Promise(resolve => setTimeout(resolve, this.isFastForward ? 1 : 300));
+        for (const convert of conversions) {
+            if (this.isDestroyed) return;
+            await convert(this);
+        }
+        await animation;
         if (this.isDestroyed) return;
 
-        // 2. Apply Gravity (Move items down)
-        // 2. Apply Gravity (Move items down)
-        const gravityMoves = this.applyGravity();
-
-        // 3. Refill (Spawn new items)
+        // Existing and incoming gems fall as one stack in each column.
+        this.applyGravity();
         this.refill();
-
-        // WAIT for Physics Animation (Gravity + Spawn)
-        // Previous: Gravity Wait (700) + Refill Wait (1300) = 2000 total?
-        // Now they run concurrently-ish.
-        // View: Refill finishes at ~1350ms max.
-        // Gravity finishes at ~900ms.
-        // So we wait for the LONGEST animation.
-        // Let's stick to 1200-1300 to be safe for cascade check.
-        await new Promise(resolve => setTimeout(resolve, this.isFastForward ? 1 : 1200));
+        await new Promise(resolve => setTimeout(resolve, this.isFastForward ? 1 : GRID_SETTLE_MS));
         if (this.isDestroyed) return;
 
         // 4. Check for Cascading Matches
@@ -355,7 +360,7 @@ export class GridData {
             // CRITICAL: Tell the View to animate these matches!
             // EventBus.emit(EVENTS.MATCHES_FOUND, { matches: newMatches }); // MOVED to handleMatchResolution logic
 
-            await this.handleMatchResolution(newMatches);
+            await this.resolveCascade(newMatches);
         } else {
             // MATCHING SETTLED - CHECK FOR DEADLOCK
             if (!this.hasPossibleMoves()) {
@@ -395,6 +400,18 @@ export class GridData {
         return trashToDestroy;
     }
 
+    // Collect only movable gems that take part in an actual match after a legal adjacent swap.
+    getMatchableIds() {
+        const ids = new Set();
+        for (let r = 0; r < this.rows; r++) {
+            for (let c = 0; c < this.cols; c++) {
+                if (c + 1 < this.cols) this.canSwapSimulate(r, c, r, c + 1, ids);
+                if (r + 1 < this.rows) this.canSwapSimulate(r, c, r + 1, c, ids);
+            }
+        }
+        return [...ids];
+    }
+
     hasPossibleMoves() {
         // Horizontal Swaps
         for (let r = 0; r < this.rows; r++) {
@@ -411,32 +428,36 @@ export class GridData {
         return false;
     }
 
-    canSwapSimulate(r1, c1, r2, c2) {
+    canSwapSimulate(r1, c1, r2, c2, matchableIds = null) {
+        const matches = this.matchesAfterSwap(r1, c1, r2, c2);
+        if (matchableIds) {
+            for (const match of matches) {
+                if (!this.grid[match.r][match.c].isLocked) matchableIds.add(match.id);
+            }
+        }
+        return matches.length > 0;
+    }
+
+    matchesAfterSwap(r1, c1, r2, c2) {
+        if (!this.isValidCoord(r1, c1) || !this.isValidCoord(r2, c2)
+            || Math.abs(r1 - r2) + Math.abs(c1 - c2) !== 1) return [];
         const item1 = this.grid[r1][c1];
         const item2 = this.grid[r2][c2];
 
-        // Locked items cannot swap
-        if (item1.isLocked || item2.isLocked) return false;
-
-        // Trash IS NOT movable, so we block.
-        if (item1.isTrash || item2.isTrash) return false;
-
-        const t1 = item1.type;
-        const t2 = item2.type;
-
-        if (t1 === t2) return false;
+        if (item1.isLocked || item2.isLocked || item1.isTrash || item2.isTrash || item1.type === item2.type) {
+            return [];
+        }
 
         // Simulate
         this.grid[r1][c1] = item2;
         this.grid[r2][c2] = item1;
 
-        const hasMatch = this.findMatches().length > 0;
-
-        // Revert
-        this.grid[r1][c1] = item1;
-        this.grid[r2][c2] = item2;
-
-        return hasMatch;
+        try {
+            return this.findMatches();
+        } finally {
+            this.grid[r1][c1] = item1;
+            this.grid[r2][c2] = item2;
+        }
     }
 
     async reshuffle(silent = false, depth = 0) {
@@ -715,6 +736,7 @@ export class GridData {
         return coords.map(c => ({
             r: c.r,
             c: c.c,
+            id: this.grid[c.r][c.c].id,
             type: this.grid[c.r][c.c].type
         }));
     }
@@ -802,7 +824,8 @@ export class GridData {
             EventBus.emit(EVENTS.GRID_ITEM_UPDATED, { item: item });
         });
 
-        if (selected.length > 0) {
+        // An in-match conversion is checked by the current cascade after gravity and refill.
+        if (selected.length > 0 && !options?.duringMatch) {
             const matches = this.findMatches();
             if (matches.length > 0) {
                 await this.handleMatchResolution(matches);
