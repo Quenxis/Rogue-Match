@@ -5,20 +5,29 @@ const gems = new Set(Object.values(GEM_TYPES).filter(type => type !== GEM_TYPES.
 
 // An intent owns its progress. Never put mutable progress on the shared moveset.
 export function prepareTechnique(intent, grid, charge) {
-    if (['SOUL_ROOTS', 'PICKPOCKET', 'REASSEMBLE'].includes(intent.technique)) {
+    if (['SOUL_ROOTS', 'HEART_PULSE', 'PICKPOCKET', 'REASSEMBLE'].includes(intent.technique)) {
         const ids = new Set(grid?.getMatchableIds?.() ?? []);
         const reachable = grid?.grid?.flat().filter(tile => ids.has(tile.id)) ?? [];
         const types = [...new Set(reachable.map(tile => tile.type))];
-        if (intent.technique !== 'SOUL_ROOTS') {
+        if (intent.technique === 'PICKPOCKET' || intent.technique === 'REASSEMBLE') {
             const counters = intent.technique === 'PICKPOCKET' ? [GEM_TYPES.COIN] : [GEM_TYPES.SWORD, GEM_TYPES.BOW];
             // Keep the basic attack or Block if there is no immediate counter on the board.
             if (!counters.some(type => types.includes(type))) delete intent.technique;
             else intent.counters = counters;
             return;
         }
-        intent.roots = [];
-        while (types.length && intent.roots.length < intent.rootCount) {
-            intent.roots.push(types.splice(Math.floor(Math.random() * types.length), 1)[0]);
+        const pulse = intent.technique === 'HEART_PULSE';
+        const targets = [];
+        const limit = pulse ? intent.required : intent.rootCount;
+        while (types.length && targets.length < limit) {
+            targets.push(types.splice(Math.floor(Math.random() * types.length), 1)[0]);
+        }
+        if (pulse) {
+            intent.requiredTypes = targets;
+            intent.rootBonus = charge?.bonus ?? 0;
+            intent.exposeHeart = charge?.expose ?? false;
+        } else {
+            intent.roots = targets;
         }
         intent.matchedTypes = new Set();
     }
@@ -34,11 +43,6 @@ export function prepareTechnique(intent, grid, charge) {
             return;
         }
         intent.seedId = ids[Math.floor(Math.random() * ids.length)];
-    }
-    if (intent.technique === 'HEART_PULSE') {
-        intent.matchedTypes = new Set();
-        intent.rootBonus = charge?.bonus ?? 0;
-        intent.exposeHeart = charge?.expose ?? false;
     }
 }
 

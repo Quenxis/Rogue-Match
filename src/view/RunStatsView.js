@@ -2,6 +2,8 @@ import { runManager } from '../core/RunManager.js';
 import { readRun } from '../core/RunSave.js';
 import { recentRuns, totals, validBattles } from '../core/RunStats.js';
 import { heroLabel } from '../data/heroes.js';
+import { RELICS } from '../data/relics.js';
+import { masteryManager } from '../logic/MasteryManager.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OPPORTUNITIES } from '../combat/Opportunities.js';
 
@@ -28,9 +30,36 @@ function rowData(battle) {
         ? `${event.debug ? '[Test] ' : ''}${OPPORTUNITIES[event.kind].name} · ${event.result}` : '—';
     return [
         `${battle.act} · ${battle.node}`, ENEMIES[battle.enemyId].name, battle.rounds,
-        `${battle.entry} → ${battle.exit}`, battle.dealt, battle.taken, battle.healed, skills.join(', ') || '—',
+        `${battle.entry} → ${battle.low ?? '—'} → ${battle.exit}`,
+        battle.dealt, battle.taken, battle.blocked ?? '—', battle.healed, skills.join(', ') || '—',
         opportunity
     ];
+}
+
+function details(battle) {
+    const { build, healing } = battle;
+    const sources = Object.entries(healing ?? {}).map(([name, hp]) => `${name} +${hp}`);
+    const relics = build?.relics.map(id => RELICS[id]?.name ?? id);
+    const masteries = build?.masteries.map(([id, rank]) => `${masteryManager.traits.get(id)?.name ?? id} R${rank}`);
+    return {
+        sources: sources.join(', ') || '—',
+        gear: build ? `Relics: ${relics.join(', ') || '—'} · Masteries: ${masteries.join(', ') || '—'}` : ''
+    };
+}
+
+export function battleReport(battles) {
+    const lines = [
+        'Version | Act · Node | Enemy | Rounds | HP in → min → out | Dealt | Taken | Blocked | Healed'
+        + ' | Full counters | Opportunity | Heal sources'
+    ];
+    let previous;
+    for (const battle of battles) {
+        const { sources, gear } = details(battle);
+        lines.push([battle.version, ...rowData(battle), sources].join(' | '));
+        if (gear && gear !== previous) lines.push('  Build at entry · ' + gear);
+        previous = gear;
+    }
+    return lines.join('\n');
 }
 
 function title(run) {
@@ -62,6 +91,24 @@ function render(dialog, run) {
     for (const battle of battles) {
         const tr = body.insertRow();
         for (const value of rowData(battle)) tr.insertCell().textContent = value;
+        if (!battle.build && !battle.healing) continue;
+        const { sources, gear } = details(battle);
+        const info = body.insertRow();
+        info.hidden = true;
+        info.className = 'fight-details';
+        const cell = info.insertCell();
+        cell.colSpan = tr.cells.length;
+        cell.textContent = ['Healing: ' + sources, gear].filter(Boolean).join('\n');
+        const button = document.createElement('button');
+        const enemy = tr.cells[1];
+        button.type = 'button';
+        button.textContent = enemy.textContent;
+        button.setAttribute('aria-expanded', 'false');
+        button.onclick = () => {
+            info.hidden = !info.hidden;
+            button.setAttribute('aria-expanded', String(!info.hidden));
+        };
+        enemy.replaceChildren(button);
     }
     dialog.querySelector('table').hidden = !battles.length;
     dialog.querySelector('#stats-empty').hidden = !!battles.length;
@@ -74,8 +121,7 @@ function render(dialog, run) {
         const index = dialog.querySelector('select').selectedIndex;
         const lines = [
             title(run), entries.map(pair => pair.join(' ')).join(' | '),
-            'Version | Act · Node | Enemy | Rounds | HP | Dealt | Taken | Healed | Full counters | Opportunity',
-            ...battles.map(b => [b.version, ...rowData(b)].join(' | '))
+            battleReport(battles)
         ];
         const text = lines.join('\n');
         try {

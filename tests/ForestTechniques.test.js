@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CombatManager } from '../src/combat/CombatManager.js';
+import { previewSwap } from '../src/combat/MatchPreview.js';
 import { GridData } from '../src/logic/GridData.js';
 import { GridItem } from '../src/logic/GridDetails.js';
 import { runManager } from '../src/core/RunManager.js';
@@ -61,7 +62,7 @@ describe('Cursed Forest', () => {
 
     it('only asks for gem types reachable on the current board', () => {
         start('corrupted_treant');
-        expect(combat.getTechnique()).toMatchObject({ targets: ['MANA'], charge: { bonus: 3 } });
+        expect(combat.getTechnique()).toMatchObject({ targets: ['MANA'], charge: { bonus: 4 } });
     });
 
     it.each([0, 1])('charges Heart Pulse once per remaining root after cutting %i', cuts => {
@@ -72,7 +73,7 @@ describe('Cursed Forest', () => {
             combat.handleMatches({ matches });
         }
         finishTurn();
-        const damage = 26 - cuts * 3;
+        const damage = 28 - cuts * 4;
         expect(combat.getTechnique().value).toBe(damage);
         const hp = combat.player.currentHP;
         finishTurn();
@@ -94,7 +95,7 @@ describe('Cursed Forest', () => {
         finishTurn();
         expect(combat.getTechnique()).toMatchObject({ heartOpen: true, locks: 3 });
         expect(enemy.damageAfterVulnerability(8)).toBe(10);
-        combat.handleMatches({ matches: [0, 1, 2, 3].map(c => ({ r: 0, c, type: 'COIN' })) });
+        combat.handleMatches({ directSwap: true, matches: [0, 1, 2, 3].map(c => ({ r: 0, c, type: 'COIN' })) });
         expect(combat.getTechnique().locks).toBe(0);
         const hp = combat.player.currentHP;
         finishTurn();
@@ -103,7 +104,7 @@ describe('Cursed Forest', () => {
         expect(enemy.statusManager.getStack('VULNERABLE')).toBe(0);
         expect(combat.getTechnique().targets).toHaveLength(2);
         finishTurn();
-        expect(combat.getTechnique().value).toBe(26);
+        expect(combat.getTechnique().value).toBe(28);
     });
 
     it('keeps Thornfall locks for two disconnected triples in the same wave', () => {
@@ -111,10 +112,56 @@ describe('Cursed Forest', () => {
         finishTurn();
         finishTurn();
         const matches = [0, 2].flatMap(r => [0, 1, 2].map(c => ({ r, c, type: 'MANA' })));
-        combat.handleMatches({ matches });
+        combat.handleMatches({ matches, directSwap: true });
         expect(combat.getTechnique().locks).toBe(3);
         combat.executeEnemyIntent();
         expect(grid.grid.flat().filter(tile => tile.isLocked)).toHaveLength(3);
+    });
+
+    it('previews optional Pulse progress without using up the live free slot', () => {
+        const enemy = start('corrupted_treant');
+        combat.generateEnemyIntent();
+        enemy.currentIntent.requiredTypes = ['SWORD', 'COIN'];
+        const preview = previewSwap(combat, grid, { r: 0, c: 1 }, { r: 1, c: 1 });
+        expect(preview.technique).toContain('1/3');
+        expect(combat.getTechnique()).toMatchObject({ targets: ['SWORD', 'COIN'], progress: '0/3' });
+    });
+
+    it('requires both marked types on top of diversity, counting later waves', () => {
+        startTreantWithTwoRoots();
+        combat.generateEnemyIntent();
+        const match = type => combat.handleMatches({ matches: [{ r: 0, c: 0, type }] });
+        for (const type of ['SHIELD', 'COIN', 'BOW']) match(type);
+        expect(combat.getTechnique()).toMatchObject({ targets: ['MANA'], progress: '2/3', countered: false });
+        match('MANA');
+        expect(combat.getTechnique()).toMatchObject({ targets: [], progress: '3/3', countered: true });
+    });
+
+    it('only a directly swapped four clears Thornfall, consistently with the preview', async () => {
+        vi.useFakeTimers();
+        grid.destroy();
+        grid = new GridData(3, 4);
+        grid.grid = [
+            ['MANA', 'COIN', 'MANA', 'MANA'],
+            ['BOW', 'MANA', 'SHIELD', 'POTION'],
+            ['BOW', 'SWORD', 'COIN', 'POTION']
+        ].map((row, r) => row.map((type, c) => new GridItem(type, String(r * 4 + c))));
+        start('corrupted_treant');
+        combat.generateEnemyIntent();
+        combat.generateEnemyIntent();
+        const matches = grid.matchesAfterSwap(0, 1, 1, 1);
+        combat.handleMatches({ matches, directSwap: false });
+        expect(combat.getTechnique().locks).toBe(3);
+        const preview = previewSwap(combat, grid, { r: 0, c: 1 }, { r: 1, c: 1 });
+        expect(preview.technique).toContain('Thorns cleared');
+        expect(combat.getTechnique().locks).toBe(3);
+        vi.spyOn(grid, 'refill').mockImplementationOnce(() => {
+            grid.grid[0] = ['COIN', 'BOW', 'COIN', 'SHIELD'].map((type, i) => new GridItem(type, 'new' + i));
+        });
+        const swap = grid.swapItems(0, 1, 1, 1);
+        expect(combat.getTechnique().locks).toBe(0);
+        await vi.runAllTimersAsync();
+        await swap;
     });
 
     it('marks a reachable gem without mutating the board, excluding locks and trash', () => {
@@ -255,12 +302,12 @@ describe('Cursed Forest', () => {
         expect(enemy.currentIntent.effect).toBe('LOCK');
         combat.generateEnemyIntent();
         grid.grid[0].forEach(tile => { tile.isLocked = true; });
-        expect(combat.getTechnique().value).toBe(12);
+        expect(combat.getTechnique().value).toBe(16);
         grid.grid[0][0].isLocked = false;
         grid.grid[0][1].isLocked = false;
-        expect(combat.getTechnique().value).toBe(10);
+        expect(combat.getTechnique().value).toBe(12);
         combat.executeEnemyIntent();
-        expect(combat.player.currentHP).toBe(combat.player.maxHP - 10);
+        expect(combat.player.currentHP).toBe(combat.player.maxHP - 12);
     });
 
     it('checks remaining moves at execution, including a bonus move, Strength and Weakness', () => {
@@ -273,6 +320,25 @@ describe('Cursed Forest', () => {
         enemy.statusManager.applyStack('WEAKNESS', 1);
         combat.executeEnemyIntent();
         expect(combat.player.currentHP).toBe(combat.player.maxHP - Math.floor(18 * 0.75));
+    });
+
+    it.each([0.5, 0.9])('forces a strike after either Ent support move (%f)', roll => {
+        const enemy = start('ent', roll);
+        expect(enemy.currentIntent.type).toBe(roll === 0.5 ? 'DEFEND' : 'DEBUFF');
+        combat.generateEnemyIntent();
+        expect(enemy.currentIntent.type).toBe('ATTACK');
+        combat.generateEnemyIntent();
+        expect(enemy.currentIntent.type).not.toBe('ATTACK');
+    });
+
+    it('telegraphs two Guardian attacks before the cage', () => {
+        const enemy = start('thorn_guardian');
+        for (const value of [17, 13]) {
+            combat.generateEnemyIntent();
+            expect(enemy.currentIntent).toMatchObject({ type: 'ATTACK', value });
+        }
+        combat.generateEnemyIntent();
+        expect(enemy.currentIntent.effect).toBe('LOCK');
     });
 
     it.each([true, false])('keeps Ent Block and checks Potion counterplay (%s)', counter => {

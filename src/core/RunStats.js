@@ -10,10 +10,30 @@ let memory;
 
 // Only the live battle scene attaches a tracker. Preview swaps never write to the run.
 export class BattleStats {
-    constructor(combat) {
+    constructor(combat, run) {
         this.entry = combat.player.currentHP;
+        this.low = this.entry;
+        this.blocked = 0;
+        this.healing = {};
+        combat.player.battleStats = this;
+        // Snapshot at entry so a consumed Phoenix Feather remains visible in this fight.
+        if (run) {
+            this.build = {
+                relics: [...run.player.relics],
+                masteries: Array.from(run.matchMasteries, id => [id, run.masteryRanks.get(id) ?? 1])
+            };
+        }
         this.rounds = 1;
         this.skills = [];
+    }
+
+    recordHit(hp, absorbed) {
+        this.low = Math.min(this.low, hp);
+        this.blocked += absorbed;
+    }
+
+    recordHealing(source, amount) {
+        if (amount > 0) this.healing[source] = (this.healing[source] ?? 0) + amount;
     }
 
     recordIntent(intent, technique) {
@@ -44,6 +64,7 @@ export class BattleStats {
             version: APP_VERSION, act: run.currentActIndex + 1, node: run.currentTier + 1,
             enemyId, rounds: this.rounds, entry: this.entry, exit: player.currentHP,
             dealt: enemy.hpLost, taken: player.hpLost,
+            low: this.low, blocked: this.blocked, healing: { ...this.healing }, build: this.build,
             // Includes revives and excludes overhealing. HP outside combat is never counted.
             healed: player.currentHP + player.hpLost - this.entry,
             skills: this.skills, event
@@ -61,9 +82,19 @@ export function validBattles(rows) {
         && Array.isArray(row.skills) && row.skills.every(s => typeof s?.name === 'string'
             && count(s.counters) && count(s.attempts) && s.counters <= s.attempts))
         .map(row => {
-            const event = row.event;
-            if (!event || (Object.hasOwn(OPPORTUNITIES, event.kind) && typeof event.result === 'string')) return row;
-            return { ...row, event: undefined };
+            const { event, low, blocked, healing, build } = row;
+            const result = { ...row };
+            if (event && (!Object.hasOwn(OPPORTUNITIES, event.kind) || typeof event.result !== 'string')) {
+                delete result.event;
+            }
+            if (!count(low) || low > Math.min(row.entry, row.exit)) delete result.low;
+            if (!count(blocked)) delete result.blocked;
+            if (!healing || typeof healing !== 'object' || Array.isArray(healing)
+                || !Object.values(healing).every(count)) delete result.healing;
+            if (!Array.isArray(build?.relics) || !build.relics.every(id => typeof id === 'string')
+                || !Array.isArray(build.masteries) || !build.masteries.every(pair =>
+                    Array.isArray(pair) && typeof pair[0] === 'string' && count(pair[1]))) delete result.build;
+            return result;
         });
 }
 

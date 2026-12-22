@@ -265,7 +265,7 @@ export class GridData {
             // EventBus.emit(EVENTS.MATCHES_FOUND, { matches }); // MOVED to handleMatchResolution
 
             // Proceed to resolution
-            await this.handleMatchResolution(matches);
+            await this.handleMatchResolution(matches, true);
 
             return true;
         } else {
@@ -297,8 +297,8 @@ export class GridData {
         }
     }
 
-    async handleMatchResolution(matches) {
-        const pending = this.resolveCascade(matches);
+    async handleMatchResolution(matches, directSwap = false) {
+        const pending = this.resolveCascade(matches, directSwap);
         this.pendingResolution = pending;
         try {
             await pending;
@@ -307,7 +307,7 @@ export class GridData {
         }
     }
 
-    async resolveCascade(matches) {
+    async resolveCascade(matches, directSwap = false) {
         // 0. Include Adjacent Trash in Matches (Destruction Logic)
         const trashMatches = this.checkAdjacentTrash(matches);
         // Combine matches, ensuring no duplicates if possible (though Set inside checkAdjacentTrash helps)
@@ -335,7 +335,7 @@ export class GridData {
         // 2. Emit Event AFTER clearing grid so listeners don't re-find the same gems
         // CRITICAL: Tell View about ALL matches (core + adjacent trash)
         const conversions = [];
-        EventBus.emit(EVENTS.MATCHES_FOUND, { matches, beforeGravity: task => conversions.push(task) });
+        EventBus.emit(EVENTS.MATCHES_FOUND, { matches, directSwap, beforeGravity: task => conversions.push(task) });
 
         // Keep targets stationary until the sparks land. Separate groups pick from the updated board.
         const animation = new Promise(resolve => setTimeout(resolve, this.isFastForward ? 1 : 300));

@@ -165,7 +165,7 @@ describe('The Dark Dungeon', () => {
     });
 
     it.each([
-        [6, 0, 70], [6, 1, 70], [6, 2, 62], [7, 0, 121]
+        [6, 0, 70], [6, 1, 70], [6, 2, 62], [7, 0, 114]
     ])('resolves Mana Devour at %i Mana and %i Vulnerable after decay', async (count, stacks, finalHP) => {
         vi.useFakeTimers();
         const enemy = start('crystal_burrower');
@@ -180,7 +180,7 @@ describe('The Dark Dungeon', () => {
             item.isTrash = index >= count;
         });
         expect(combat.getTechnique()).toMatchObject({ count, countered: count <= 6 });
-        const outcome = count <= 6 ? `takes ${100 - finalHP} DMG` : 'heals up to 21 HP';
+        const outcome = count <= 6 ? `takes ${100 - finalHP} DMG` : 'heals up to 14 HP';
         expect(combat.getTechnique().hint).toContain(outcome);
         vi.spyOn(grid, 'refill').mockImplementation(() => {});
         vi.spyOn(grid, 'findMatches').mockReturnValue([]);
@@ -192,6 +192,7 @@ describe('The Dark Dungeon', () => {
             combat.scene.time.delayedCall.mock.calls.at(-1)[1]();
             await vi.advanceTimersByTimeAsync(1);
             expect(enemy.currentHP).toBe(finalHP);
+            expect(enemy.getStrength()).toBe(count <= 6 ? 0 : 12);
             expect(enemy.statusManager.getStack(count === 6 ? 'VULNERABLE' : 'STRENGTH')).toBeGreaterThan(0);
         } finally {
             EventBus.off('enemy:mana_devour', finish);

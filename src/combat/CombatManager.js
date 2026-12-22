@@ -58,6 +58,7 @@ export class CombatManager {
         this.enemy = new Enemy(enemyData.name, enemyData.maxHP);
         this.enemy.moveset = enemyData.moveset;
         this.cycleMoves = enemyData.cycle;
+        this.attackAfterSupport = enemyData.attackAfterSupport;
         this.enemy.strengthMagnitude = enemyData.strengthMagnitude || 5;
         this.enemy.manaDevourConfig = enemyData.manaDevourConfig || {};
 
@@ -145,7 +146,7 @@ export class CombatManager {
         let used = false;
         if (potion.id === 'potion_heal') {
             if (this.player.currentHP < this.player.maxHP) {
-                this.player.heal(POTION_DATA.HEAL.value);
+                this.player.heal(POTION_DATA.HEAL.value, 'Belt potion');
                 used = true;
             } else {
                 logManager.log("Health is already full!", 'warning');
@@ -338,7 +339,7 @@ export class CombatManager {
             const groups = this.findConnectedGroups(tiles);
             groups.forEach(group => {
                 const intent = this.enemy.currentIntent;
-                if (this.turn === ENTITIES.PLAYER && intent?.technique === 'THORNFALL'
+                if (playerWave && data.directSwap && intent?.technique === 'THORNFALL'
                     && type !== 'TRASH' && group.length >= intent.matchSize) {
                     intent.broken = true;
                 }
@@ -461,7 +462,7 @@ export class CombatManager {
                     const hpLost = hpBefore - e.currentHP;
                     const healAmount = Math.min(p.maxHP - p.currentHP, Math.floor(hpLost * lifestealPct));
                     if (healAmount > 0) {
-                        p.heal(healAmount);
+                        p.heal(healAmount, 'Lifesteal');
                         this.logger.log(`Vampiric Blade healed ${healAmount} HP`, 'positive');
                     }
                 }
@@ -532,7 +533,7 @@ export class CombatManager {
                     }
 
                     triggerMatch();
-                    p.heal(heal);
+                    p.heal(heal, 'Potion matches');
                 }
                 break;
 
@@ -1067,6 +1068,9 @@ export class CombatManager {
             // Advance pattern for NEXT turn
             this.enemy.patternIndex++;
 
+        } else if (this.attackAfterSupport && this.enemy.currentIntent
+            && this.enemy.currentIntent.type !== MOVESET_TYPES.ATTACK) {
+            this.enemy.currentIntent = { ...moveset.find(move => move.type === MOVESET_TYPES.ATTACK) };
         } else {
             // Standard Weighted Random Selection
             const totalWeight = moveset.reduce((sum, move) => sum + (move.weight || 1), 0);
@@ -1115,6 +1119,7 @@ export class CombatManager {
                 // Revive
                 const reviveHP = Math.floor(this.player.maxHP * 0.5);
                 this.player.currentHP = reviveHP;
+                this.player.battleStats?.recordHealing('Phoenix Feather', reviveHP);
                 this.player.isDead = false; // CRITICAL FIX: Clear death flag
 
                 // Update Global State immediately to prevent sync issues

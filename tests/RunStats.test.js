@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BattleStats, recentRuns, totals } from '../src/core/RunStats.js';
+import { battleReport } from '../src/view/RunStatsView.js';
+import { BattleStats, recentRuns, totals, validBattles } from '../src/core/RunStats.js';
 import { runManager as run } from '../src/core/RunManager.js';
 import { readRun, saveRun, restoreRun, clearRun, finishBattle } from '../src/core/RunSave.js';
 import { EventBus } from '../src/core/EventBus.js';
@@ -13,7 +14,7 @@ let store;
 
 function start(enemyId = 'dragon') {
     combat = new CombatManager({ time: { delayedCall: vi.fn() } }, { enemyId });
-    combat.battleStats = new BattleStats(combat);
+    combat.battleStats = new BattleStats(combat, run);
     combat.init();
     return combat.battleStats;
 }
@@ -110,7 +111,7 @@ describe('Local combat records', () => {
         expect(run.battles).toHaveLength(1);
         expect(run.battles[0]).toMatchObject({
             act: 1, node: 1, version: APP_VERSION, rounds: 1, entry: 70, exit: 70,
-            dealt: 100, taken: 4, healed: 4, skills: []
+            dealt: 100, taken: 4, healed: 4, low: 66, blocked: 5, healing: { Other: 4 }, skills: []
         });
     });
 
@@ -121,7 +122,36 @@ describe('Local combat records', () => {
         combat.startPlayerTurn();
         combat.player.takeDamage(500);
         stats.finish(run, combat);
-        expect(run.battles[0]).toMatchObject({ rounds: 2, entry: 70, taken: 105, healed: 35, exit: 0 });
+        expect(run.battles[0]).toMatchObject({ rounds: 2, entry: 70, taken: 105, healed: 35, exit: 0, low: 0 });
+        expect(run.battles[0].healing).toEqual({ 'Phoenix Feather': 35 });
+        expect(run.battles[0].build.relics).toContain('phoenix_feather');
+    });
+
+    it('preserves actual healing, Block and entry gear through save and export with legacy rows', () => {
+        run.startNewRun('plague_doctor');
+        run.player.currentHP = 40;
+        run.unlockMastery('sword_uncommon_sharpening_stone');
+        run.masteryRanks.set('sword_uncommon_sharpening_stone', 2);
+        const stats = start();
+        combat.player.addBlock(9);
+        combat.player.takeDamage(4);
+        combat.player.takeDamage(7, null, { isPiercing: true });
+        combat.player.mana = 3;
+        combat.enemy.statusManager.applyStack('TOXIN', 5);
+        combat.skillSystem.execute('EXTRACTION');
+        stats.finish(run, combat);
+        run.addRelic('vampire_ring');
+        expect(saveRun(run)).toBe(true);
+        expect(restoreRun(run, readRun())).toBe(true);
+        const [row] = run.battles;
+        expect(row).toMatchObject({ entry: 40, low: 33, exit: 40, blocked: 4, healing: { Extraction: 7 } });
+        const report = battleReport([row, row]);
+        expect(report).toContain('Extraction +7');
+        expect(report).toContain('Sharpening Stone R2');
+        expect(report.match(/Build at entry/g)).toHaveLength(1);
+        expect(report).not.toContain('Vampire Ring');
+        const legacy = { ...row, low: undefined, blocked: -1, healing: false, build: { masteries: [null] } };
+        expect(battleReport(validBattles([legacy]))).toContain('40 → — → 40');
     });
 
     it('counts resolved techniques only, distinguishing partial reductions and full counters', () => {

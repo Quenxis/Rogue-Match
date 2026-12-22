@@ -140,11 +140,14 @@ export const SKILL_DATA = {
     EXTRACTION: {
         cost: 3,
         damagePerStack: 1,
-        healRatio: 2.0, // 200%
+        healRatio: 1.5,
         icon: 'ability_5', // Placeholder
         color: 0x88ff00,
         name: 'Extraction',
-        desc: 'Consume all ☣️. Deal 1 DMG per stack.\nHeal for twice the HP lost by the enemy.'
+        get desc() {
+            return 'Consume all ☣️. Deal 1 DMG per stack.\n'
+                + `Heal for ${this.healRatio * 100}% of enemy HP lost, rounded down.`;
+        }
     },
     OUTBREAK: {
         cost: 8,

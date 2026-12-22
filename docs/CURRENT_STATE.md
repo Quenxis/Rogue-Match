@@ -138,6 +138,18 @@ Events, elites and bosses keep their scripted encounters.
 The Slime attacks for 9 on turn two and uses Sticky Spit on turn three. The Rat attacks 60% of the time.
 Matching 3 Potions heals 2 HP before bonuses. Groups of 4+ still heal 1 per gem. Toxin is unchanged.
 
+### Tactical difficulty playtest
+
+- Extraction still costs 3 Mana. Heal 150% of the actual HP removed by the skill, rounded down.
+- Failed Mana Devour heals the Burrower for 2 per Mana gem and gives +12 attack while Strength lasts.
+- Forest non-boss HP grows by 6% per scaling step. Web Bite adds 4 damage per remaining lock (up to two).
+  Rotten Ent attacks after either support action. Thorn Guardian follows Cursed Seed with two attacks
+  (16 and 12 base damage) before Briar Cage.
+- Each remaining Soul Root adds 4 damage. Heart Pulse requires three distinct types, including up to
+  two marked types individually reachable on announcement. Cascades count. The badge reserves progress
+  slots for missing targets. Thornfall requires a connected 4+ in the first wave of a manual swap.
+  Later waves and skill conversions still grant their normal combat effects.
+
 ### Living Encounters
 
 The map checkpoint stores a schedule across both acts. One slot per four regular battles starts on
@@ -168,6 +180,10 @@ Map checkpoints include these rows. Resuming a checkpoint restores only the batt
 Older checkpoints remain playable and start recording at the next fight. Five finished runs are kept locally
 under `rogue-match.combat-history`. With storage denied, history lasts until the page closes or reloads.
 Copy report exports plain text with the build number for each battle. Nothing is sent automatically.
+HP shows entry, lowest HP (including zero before a revive) and exit. Blocked measures damage absorbed,
+excluding expired or spent Block. Select an enemy to see effective healing by source and the relics
+and Mastery ranks at battle entry. Export repeats the build only when it changes. Old rows use dashes
+for measurements that were unavailable.
 
 Dealt and Taken count HP lost on each side, including recoil and status damage, excluding Block and overkill.
 Healing includes revivals and excludes gains outside combat. A round starts when the player gets a turn.

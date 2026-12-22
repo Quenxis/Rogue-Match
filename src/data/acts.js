@@ -15,7 +15,7 @@ export const ACTS = [
         id: 'act_2_forest',
         name: 'The Cursed Forest',
         length: 12,
-        scaling: { baseSteps: 1, hpPerStep: 0.05, damagePerStep: 1 },
+        scaling: { baseSteps: 1, hpPerStep: 0.06, damagePerStep: 1 },
         enemies: ['spider', 'wolf', 'ent'],
         elites: ['thorn_guardian'],
         bosses: ['corrupted_treant'],

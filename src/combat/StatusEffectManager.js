@@ -95,7 +95,7 @@ export class StatusEffectManager {
         // REGEN: Heal
         const regen = this.getStack(STATUS_TYPES.REGEN);
         if (regen > 0) {
-            this.entity.heal(regen);
+            this.entity.heal(regen, 'Regen');
         }
 
         // THORNS: Decay at START of turn (so it lasts through the enemy turn fully)

@@ -23,8 +23,8 @@ export function previewTechnique(enemy, grid, moves) {
                 heartOpen: enemy.heartOpen,
                 locks: intent.broken ? 0 : intent.locks,
                 description: (enemy.heartOpen ? `Heart open! Deal +${extra}% damage this turn. ` : '')
-                    + `After attacking, locks ${intent.locks} gems. Make a match of ${intent.matchSize}+`
-                    + ' this turn to prevent the locks.',
+                    + `After attacking, locks ${intent.locks} gems. Swap to match ${intent.matchSize}+`
+                    + ' to prevent locks. Cascades do not count.',
                 hint: intent.broken ? 'Thorns cleared · attack remains' : `${intent.locks} locks incoming`
             };
         }
@@ -75,16 +75,19 @@ export function previewTechnique(enemy, grid, moves) {
             };
         case 'HEART_PULSE': {
             const count = intent.matchedTypes.size;
-            const broken = count >= intent.types;
+            const targets = intent.requiredTypes.filter(type => !intent.matchedTypes.has(type));
+            const broken = count >= intent.types && !targets.length;
+            const progress = `${Math.min(count, intent.types - targets.length)}/${intent.types}`;
+            const missing = targets.length ? ' · Need ' + targets.join(' + ') : '';
             return {
                 name: 'Heart Pulse', value: intent.value + intent.rootBonus + (broken ? 0 : intent.bonus),
-                description: `Match ${intent.types} different gem types this turn to cut ${intent.bonus} damage.`
+                description: `Match ${intent.types} different types including the shown gems to cut ${intent.bonus} DMG.`
                     + (intent.exposeHeart ? ' After the hit, the heart is Vulnerable for one turn.'
                         : ` Remaining roots add ${intent.rootBonus} damage.`),
-                progress: `${Math.min(count, intent.types)}/${intent.types}`,
+                targets, progress,
                 countered: broken,
                 hint: broken ? `Pulse weakened · −${intent.bonus} DMG`
-                    : `Gem types matched · ${count}/${intent.types}`
+                    : `Pulse ${progress}${missing}`
             };
         }
         default:

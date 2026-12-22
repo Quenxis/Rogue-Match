@@ -83,7 +83,7 @@ export class BattleScene extends Phaser.Scene {
         // 5. Initialize Combat System
         // Logic (Manager)
         this.combatManager = new CombatManager(this, data);
-        this.combatManager.battleStats = new BattleStats(this.combatManager);
+        this.combatManager.battleStats = new BattleStats(this.combatManager, runManager);
 
         // Visuals (View)
         this.combatView = new CombatView(this, this.combatManager);

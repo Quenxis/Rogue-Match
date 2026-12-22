@@ -66,6 +66,7 @@ export class Entity {
         const hpLoss = Math.min(this.currentHP, actualDamage);
         this.hpLost += hpLoss;
         this.currentHP = Math.max(0, this.currentHP - actualDamage);
+        this.battleStats?.recordHit(this.currentHP, blockBefore - this.block);
         const died = this.currentHP <= 0;
         if (died) {
             this.currentHP = 0;
@@ -98,9 +99,11 @@ export class Entity {
         return actualDamage; // Return damage taken (for UI logs)
     }
 
-    heal(amount) {
+    heal(amount, source = 'Other') {
         if (this.isDead) return;
+        const before = this.currentHP;
         this.currentHP = Math.min(this.maxHP, this.currentHP + amount);
+        this.battleStats?.recordHealing(source, this.currentHP - before);
         this.logger.log(`${this.name} healed for ${amount} HP.`, 'heal');
 
         this.events.emit(EVENTS.ENTITY_HEALED, {

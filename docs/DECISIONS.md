@@ -41,6 +41,36 @@ under the delegated experiment, separate from the permanent decisions in §1.
 
 ## 3. Balance and variability
 
+### Tactical difficulty B, v0.4.63
+
+The owner approved a 20–35% first-run win rate as a playtest target for two acts, with harder
+challenges later. Only reports from new players can establish that rate. Keep v0.4.61 as the
+comparison for the [new rules](CURRENT_STATE.md#tactical-difficulty-playtest).
+
+Run `node tools/balance.mjs 60 current --pressure` and repeat with `v0.4.61` instead of `current`.
+Repeat both commands with `--tactical`. Each uses seeds 1–60 per encounter and hero (Guardian,
+Huntress and Doctor), full HP, scripted draft counts, no shops or upgrades. The ordinary policy
+weighs immediate matches and basic defense. The tactical policy also considers incoming damage,
+marked gems, lock removal, Mana Devour and keeping a move against Blood Hunt.
+
+Mean net HP lost including defeats across 180 isolated fights per cell. All 5,760 fights finished.
+
+| Enemy | 0.4.61 ordinary | 0.4.61 tactical | 0.4.63 ordinary | 0.4.63 tactical |
+| --- | ---: | ---: | ---: | ---: |
+| Slime | 2.5 | 1.3 | 2.5 | 1.3 |
+| Dragon | 35.4 | 34.0 | 37.1 | 35.3 |
+| Burrower | 22.6 | 18.3 | 27.9 | 22.6 |
+| Wolf | 33.6 | 33.4 | 35.8 | 34.9 |
+| Guardian | 32.9 | 27.4 | 39.9 | 31.5 |
+| Ent | 11.3 | 11.2 | 17.9 | 16.5 |
+| Spider | 5.0 | 4.9 | 8.0 | 7.5 |
+| Treant | 38.3 | 35.0 | 48.5 | 37.4 |
+
+Treant wins rose from 128 to 148 of 180 when switching to tactical play in v0.4.63.
+Watch Warrior attrition and whether keeping a move against the Wolf is worth the lost tempo.
+
+### Earlier experiments
+
 The owner approved optional in-battle events with light animation to vary runs.
 The [Living Encounters playtest](CURRENT_STATE.md#living-encounters) keeps the tactical enemy balance.
 On 500 two-act routes with uniform choices and seed 98831, 1,545 of 6,197 regular battles scheduled

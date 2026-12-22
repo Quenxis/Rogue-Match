@@ -56,7 +56,7 @@ class PreviewCombat extends CombatManager {
         const relics = new RelicSystem(this);
         this.events.emit(EVENTS.ITEM_SWAPPED);
         this.events.emit(EVENTS.MATCHES_FOUND, {
-            matches, beforeGravity: () => { this.randomConversion = true; }
+            matches, directSwap: true, beforeGravity: () => { this.randomConversion = true; }
         });
         relics.destroy();
     }

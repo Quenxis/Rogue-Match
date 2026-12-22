@@ -6,14 +6,19 @@ import { setImmediate as flush } from 'node:timers/promises';
 
 const samples = Number(process.argv[2] ?? 40);
 const variant = process.argv[3] ?? 'current';
+const pressure = process.argv.includes('--pressure');
+const tactical = process.argv.includes('--tactical');
+if (pressure && variant === 'baseline') throw new Error('Use v0.4.61 for the pressure baseline');
+if (tactical && !pressure) throw new Error('--tactical requires --pressure');
 if (!Number.isInteger(samples) || samples < 1) throw new Error('Expected positive sample count');
-if (variant === 'baseline') {
+if (variant === 'baseline' || variant === 'v0.4.61') {
     // Read the original ES modules directly from Git, without changing the branch or files.
     const root = new URL('../', import.meta.url);
     registerHooks({
         load(url, context, next) {
             if (!url.startsWith(root.href + 'src/')) return next(url, context);
-            const ref = 'a11a5aa:' + url.slice(root.href.length);
+            const commit = variant === 'baseline' ? 'a11a5aa' : '2d8716e';
+            const ref = commit + ':' + url.slice(root.href.length);
             const source = execFileSync('git', ['show', ref], { cwd: fileURLToPath(root) });
             return { format: 'module', source, shortCircuit: true };
         }
@@ -34,6 +39,8 @@ const { EVENTS, GAME_SETTINGS } = await import('../src/core/Constants.js');
 const { ACTS } = await import('../src/data/acts.js');
 const { ENEMIES } = await import('../src/data/enemies.js');
 const { masteryManager, TRIGGERS } = await import('../src/logic/MasteryManager.js');
+
+const records = pressure ? await import('../src/core/RunStats.js') : null;
 
 // Alternative tuning only in this process. No changes to the playable configuration.
 if (variant === 'strict') {
@@ -57,11 +64,14 @@ if (variant === 'strict') {
     masteryManager.triggerBestMatch = (gem, traits, context) =>
         [3, 4, 5].filter(size => size <= context.matchSize)
             .flatMap(size => masteryManager.triggerTraits(TRIGGERS['MATCH_' + size], gem, traits, context));
-} else if (!['current', 'baseline'].includes(variant)) {
+} else if (!['current', 'baseline', 'v0.4.61'].includes(variant)) {
     throw new Error('Unknown tuning profile');
 }
 
 // The CLI owns its event loop. Replace animation delays with cancellable microtasks.
+// Several refills can occur in one millisecond here. Keep their tile IDs distinct as in live play.
+let refillClock = 1000000;
+Date.now = () => (refillClock += 100);
 globalThis.setTimeout = callback => {
     const timer = { remove() { timer.cancelled = true; } };
     queueMicrotask(() => {
@@ -93,6 +103,11 @@ function chooseMove(grid, cm) {
         MANA: player.mana < 8 ? 4 : 1,
         SHIELD: defend ? 5 : run.selectedHeroId === 'warrior' ? 3 : 1
     };
+    const intent = enemy.currentIntent;
+    const technique = tactical ? cm.getTechnique() : null;
+    if (tactical && intent.type === 'ATTACK' && player.block < (technique?.value ?? intent.value) + enemy.getStrength()) {
+        weights.SHIELD = 7;
+    }
     let best = -1;
     let swap;
     for (let r = 0; r < grid.rows; r++) {
@@ -107,7 +122,16 @@ function chooseMove(grid, cm) {
                 cells[r][c] = a;
                 cells[y][x] = b;
                 if (!hits.length) continue;
-                const score = hits.reduce((sum, tile) => sum + weights[tile.type], 0) * (hits.length >= 4 ? 1.5 : 1);
+                let score = hits.reduce((sum, tile) => sum + weights[tile.type], 0) * (hits.length >= 4 ? 1.5 : 1);
+                if (technique && !technique.countered) {
+                    const types = new Set(hits.map(hit => hit.type));
+                    if (hits.some(hit => hit.id === technique.seedId)) score += 21;
+                    if (technique.targets?.some(type => types.has(type))) score += 16;
+                    if (intent.technique === 'HEART_PULSE' && !technique.targets?.length
+                        && hits.some(hit => !intent.matchedTypes.has(hit.type))) score += 12;
+                    if (intent.technique === 'WEB_BITE' && hits.some(hit => cells[hit.r][hit.c].isLocked)) score += 10;
+                    if (intent.technique === 'MANA_DEVOUR' && types.has('MANA')) score += 15;
+                }
                 if (score > best) {
                     best = score;
                     swap = [r, c, y, x];
@@ -121,8 +145,9 @@ function chooseMove(grid, cm) {
 function draft(count, randomSeed, stats) {
     seed(randomSeed);
     for (let i = 0; i < count; i++) {
-        run.currentActIndex = i < 7 ? 0 : 1;
-        const tier = [0, 1, 3, 5, 7, 9, 11][i % 7];
+        const firstAct = pressure ? 6 : 7;
+        run.currentActIndex = i < firstAct ? 0 : 1;
+        const tier = pressure ? [0, 1, 2, 5, 9, 11, 2, 5, 9][i] : [0, 1, 3, 5, 7, 9, 11][i % 7];
         const rewards = rewardService.generateRewards(tier);
         const traits = rewards.filter(item => item.type === 'TRAIT');
         const pick = traits.at(-1);
@@ -135,7 +160,7 @@ function draft(count, randomSeed, stats) {
     // Sample one relic from each of three elite/boss drafts, ignoring shop purchases.
     if (!process.argv.includes('--starter')) {
         seed(400000 + randomSeed);
-        for (const threshold of [4, 7, 10]) {
+        for (const threshold of pressure ? [4, 6, 8] : [4, 7, 10]) {
             if (count >= threshold) run.addRelic(run.generateEliteRewards()[0].id);
         }
     }
@@ -148,8 +173,8 @@ async function fight(hero, scenario, index, stats) {
     draft(drafts, 100000 + index, stats);
     run.currentActIndex = act;
     run.currentTier = tier;
-    const nodeType = tier === 11 ? 'BOSS' : enemyId === 'elite' ? 'ELITE' : 'BATTLE';
     const id = enemyId === 'elite' ? ACTS[act].elites[0] : enemyId;
+    const nodeType = tier === 11 ? 'BOSS' : ENEMIES[id].isElite ? 'ELITE' : 'BATTLE';
     seed(200000 + index * 7919 + tier * 13 + act);
     const grid = new GridData(8, 8);
     grid.initialize();
@@ -170,6 +195,7 @@ async function fight(hero, scenario, index, stats) {
         peak = Math.max(peak, player.mana);
     };
     EventBus.on(EVENTS.UI_UPDATE, recordMana);
+    if (pressure) cm.battleStats = new records.BattleStats(cm, run);
     cm.init();
     let rounds = 1;
     let swaps = 0;
@@ -185,7 +211,7 @@ async function fight(hero, scenario, index, stats) {
         if (skill) {
             if (!cm.skillSystem.execute(skill)) throw new Error('Rejected skill');
             casts++;
-        } else if (before > 0) {
+        } else if (before > 0 && !(tactical && before === 1 && cm.enemy.currentIntent.technique === 'BLOOD_HUNT')) {
             grid.checkDeadlock();
             const move = chooseMove(grid, cm);
             if (!move || !await grid.swapItems(...move)) throw new Error('Invalid board move');
@@ -200,6 +226,12 @@ async function fight(hero, scenario, index, stats) {
         extra += cm.currentMoves - before + (skill ? 0 : 1);
     }
     const timeout = cm.turn !== 'ENDED';
+    if (pressure) {
+        cm.battleStats.finish(run, cm);
+        const summary = records.totals(run.battles);
+        stats.counters += summary.counters;
+        stats.attempts += summary.attempts;
+    }
     stats.timeouts += Number(timeout);
     stats.wins += Number(cm.enemy.isDead && !cm.player.isDead);
     stats.rounds += Math.min(rounds, 40);
@@ -245,14 +277,21 @@ if (process.argv.includes('--maps')) {
     process.exit(0);
 }
 
-const cases = [
+// Representative drafts, not a whole run. Start at full HP, no camp upgrades or shop purchases.
+const cases = pressure ? [
+    [0, 0, 0, 'slime'], [0, 3, 3, 'dragon'], [0, 11, 5, 'crystal_burrower'],
+    [1, 0, 6, 'wolf'], [1, 4, 7, 'elite'], [1, 7, 8, 'ent'], [1, 9, 8, 'spider'],
+    [1, 11, 9, 'corrupted_treant']
+] : [
     [0, 0, 0, 'slime'], [0, 7, 4, 'orc'], [0, 11, 6, 'crystal_burrower'],
     [1, 4, 9, 'wolf'], [1, 6, 10, 'elite'], [1, 11, 13, 'corrupted_treant']
 ];
-console.info('variant,hero,enemy,n,wins,timeouts,rounds,hpLost,extraMoves,swaps,peakMana,rare,epic');
+const columns = 'variant,hero,enemy,n,wins,timeouts,rounds,hpLost,extraMoves,swaps,peakMana,rare,epic';
+console.info(columns + (pressure ? ',counters,attempts' : ''));
 for (const hero of ['warrior', 'huntress', 'plague_doctor']) {
     for (const scenario of cases) {
         const stats = { wins: 0, timeouts: 0, rounds: 0, loss: 0, extra: 0, swaps: 0, peak: 0, rare: 0, epic: 0 };
+        if (pressure) Object.assign(stats, { counters: 0, attempts: 0 });
         for (let i = 1; i <= samples; i++) await fight(hero, scenario, i, stats);
         const means = Object.values(stats).slice(2).map(value => (value / samples).toFixed(2));
         console.info([variant, hero, scenario[3], samples, stats.wins, stats.timeouts, ...means].join(','));

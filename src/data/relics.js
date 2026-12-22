@@ -101,7 +101,7 @@ export const RELICS = {
         hooks: {
             onMatch: (combat, count, type) => {
                 if (count >= 4) {
-                    combat.player.heal(2);
+                    combat.player.heal(2, 'Vampire Ring');
                     combat.log('Vampire Ring healed 2 HP!');
                     return true; // Triggered
                 }
@@ -416,7 +416,7 @@ export const RELICS = {
                 const manager = combat.manager;
                 const regenerate = () => {
                     if (manager?.isDestroyed || manager?.turn === ENTITIES.ENDED || combat.player.isDead) return;
-                    combat.player.heal(2);
+                    combat.player.heal(2, 'Regeneration Stone');
                     combat.log('Regeneration Stone: +2 HP');
                     combat.emitEvent('combat:player_heal', { value: 2, type: 'RELIC', skipAnimation: false });
                     combat.emitState();

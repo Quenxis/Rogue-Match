@@ -116,7 +116,7 @@ export const ENEMIES = {
         goldReward: 100,
         isBoss: true,
         cycle: true,
-        strengthMagnitude: 10, // Deals +10 Dmg when Powered Up
+        strengthMagnitude: 12,
         moveset: [
             Actions.Earthquake(12, 1.0), // Turn 1
             Actions.DebuffLock(3, 1.0, 'Crystal Spores'), // Turn 2
@@ -125,7 +125,7 @@ export const ENEMIES = {
         ],
         manaDevourConfig: {
             threshold: 6,      // > 6 = Positive, <= 6 = Negative
-            healPerGem: 3,      // HP Healed per gem (Positive)
+            healPerGem: 2,      // HP Healed per gem (Positive)
             damagePerGem: 5,    // HP Lost per gem (Negative)
             strengthStacks: 2,  // Strength derived from success
             vulnerableStacks: 3 // Vulnerable derived from failure
@@ -142,7 +142,7 @@ export const ENEMIES = {
         goldReward: 18,
         moveset: [
             Actions.DebuffLock(2, 1, 'Web Shot'),
-            { ...Actions.Attack(7), technique: 'WEB_BITE', perLock: 2, maxLocks: 2 }
+            { ...Actions.Attack(7), technique: 'WEB_BITE', perLock: 4, maxLocks: 2 }
         ]
     },
     'wolf': {
@@ -164,6 +164,7 @@ export const ENEMIES = {
         hp: 110,
         maxHP: 110,
         goldReward: 28,
+        attackAfterSupport: true,
         moveset: [
             Actions.Attack(10, 0.4),
             { ...Actions.Defend(12, 0.4), technique: 'SAP_RISE', heal: 8 },
@@ -181,9 +182,9 @@ export const ENEMIES = {
         isElite: true,
         moveset: [
             { ...Actions.Defend(12), technique: 'CURSED_SEED', recoil: 8, thorns: 2 },
-            Actions.Attack(14),
+            Actions.Attack(16),
+            Actions.Attack(12),
             Actions.DebuffLock(4, 1, 'Briar Cage'),
-            Actions.Attack(14),
             Actions.BuffStrength(2)
         ]
     },
@@ -197,8 +198,8 @@ export const ENEMIES = {
         goldReward: 150,
         isBoss: true,
         moveset: [
-            { ...Actions.Attack(8), technique: 'SOUL_ROOTS', rootCount: 2, perRoot: 3 },
-            { ...Actions.Attack(14), technique: 'HEART_PULSE', bonus: 6, types: 3 },
+            { ...Actions.Attack(8), technique: 'SOUL_ROOTS', rootCount: 2, perRoot: 4 },
+            { ...Actions.Attack(14), technique: 'HEART_PULSE', bonus: 6, types: 3, required: 2 },
             { ...Actions.Attack(10), technique: 'THORNFALL', locks: 3, matchSize: 4 }
         ]
     }

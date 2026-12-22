@@ -79,7 +79,7 @@ export class SkillSystem {
                 break;
 
             case 'HEAL':
-                player.heal(data.heal);
+                player.heal(data.heal, 'Heal');
                 break;
 
             case 'RECKONING': {
@@ -119,7 +119,7 @@ export class SkillSystem {
                 });
                 const dmg = hpBefore - enemy.currentHP;
                 const heal = Math.min(player.maxHP - player.currentHP, Math.floor(dmg * data.healRatio));
-                if (heal > 0) player.heal(heal);
+                if (heal > 0) player.heal(heal, 'Extraction');
 
                 logManager.log(`Extraction: ${currentStacks} Toxin, ${dmg} DMG, ${heal} HP healed.`, 'info');
                 break;

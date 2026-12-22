@@ -64,10 +64,11 @@ describe('CombatManager - Logic & AI', () => {
     });
 
     it.each([
-        { block: 6, hp: 30, lost: 0 },
-        { block: 4, hp: 30, lost: 2 },
-        { block: 0, hp: 3, lost: 3 }
-    ])('Extraction heals twice the actual HP lost (Block $block, HP $hp)', ({ block, hp, lost }) => {
+        { block: 6, hp: 30, lost: 0, healed: 0 },
+        { block: 4, hp: 30, lost: 2, healed: 3 },
+        { block: 0, hp: 3, lost: 3, healed: 4 },
+        { block: 0, hp: 30, lost: 6, healed: 9 }
+    ])('Extraction heals 150% of actual HP lost, rounded down ($block, $hp)', ({ block, hp, lost, healed }) => {
         runManager.startNewRun('plague_doctor');
         cm = new CombatManager(mockScene, { enemyId: 'slime' });
         cm.player.currentHP = 20;
@@ -78,7 +79,7 @@ describe('CombatManager - Logic & AI', () => {
         expect(cm.skillSystem.execute('EXTRACTION')).toBe(true);
         expect(cm.enemy.statusManager.getStack(STATUS_TYPES.TOXIN)).toBe(0);
         expect(cm.enemy.currentHP).toBe(hp - lost);
-        expect(cm.player.currentHP).toBe(20 + lost * 2);
+        expect(cm.player.currentHP).toBe(20 + healed);
         expect(runManager.player.currentHP).toBe(cm.player.currentHP);
     });
 

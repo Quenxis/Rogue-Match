@@ -24,16 +24,16 @@
         <div class="stats-scroll">
             <table>
                 <thead><tr>
-                    <th>Act · Node</th><th>Enemy</th><th>Rounds</th><th>HP in → out</th>
-                    <th>Dealt</th><th>Taken</th><th>Healed</th><th>Full counters</th><th>Opportunity</th>
+                    <th>Act · Node</th><th>Enemy</th><th>Rounds</th><th>HP in → min → out</th>
+                    <th>Dealt</th><th>Taken</th><th>Blocked</th><th>Healed</th><th>Full counters</th><th>Opportunity</th>
                 </tr></thead>
                 <tbody></tbody>
             </table>
             <p id="stats-empty">Finish a battle to see its results here.</p>
         </div>
         <footer>
-            <span>Completed battles only. Damage counts HP lost on each side. Healing includes revives.<br>
-                Full counters count resolved abilities only. Partial reductions do not count.</span>
+            <span>Select an enemy for healing sources and starting build. Blocked counts damage absorbed by Block.<br>
+                Damage counts HP lost. Healing includes revives. Full counters exclude partial reductions.</span>
             <button type="button" id="copy-stats">Copy report</button>
         </footer>
         <textarea hidden readonly aria-label="Report to copy"></textarea>

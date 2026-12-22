@@ -39,7 +39,9 @@ Route tests cover both five-event rotations, trade eligibility, alternate offers
 `RunStats.test.js` covers effective HP changes, revives, fatal Parry,
 counter rates, archive limits, checkpoint restoration and missing or denied storage. For browser checks,
 copy a report over the reward screen, confirm the reward is still unselected, then choose it and reload.
-Continue should show the same battle exactly once.
+Continue should show the same battle exactly once. Expand an enemy and compare its entry gear, healing sources,
+minimum HP and absorbed damage against Copy report. A consumed Phoenix Feather should appear on the fight
+where it triggered, with a minimum of 0 HP.
 `DungeonTechniques.test.js` covers the five dungeon counters,
 preview isolation and Mana Devour at 6 and 7 gems through turn-end decay. `RunManager.test.js`
 checks adjacent regular encounters on both maps, including locked and scripted nodes.
