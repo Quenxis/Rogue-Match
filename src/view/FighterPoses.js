@@ -84,9 +84,12 @@ export const FIGHTER_POSES = {
         backing: '#453426',
         coveredBy: { body: ['head', 'sword', 'shield'] },
         parts: {
-            body: body(157, 162, 'M110 145 L125 81 L167 75 L193 65 L211 110 L203 124 L185 121 L182 142 '
+            body: body(157, 162, 'M110 145 L121 93 L128 93 L131 96 L140 96 L148 90 L152 84 L152 77 L167 75 '
+                + 'L193 65 L211 110 L203 124 L185 121 L182 142 '
                 + 'L172 144 L169 148 L155 148 L152 141 L134 142 L131 133 L124 150 Z'),
-            head: joint(144, 90, 'M110 33 L172 30 L162 81 L148 98 L112 96 Z'),
+            // Follow the jawline above the clavicle. Leave the neck vertebrae with the torso.
+            head: joint(150, 81, 'M110 33 L172 30 L169 70 L154 76 L154 86 L153 88 L148 91 '
+                + 'L144 94 L141 96 L130 96 L128 94 L126 91 L110 88 Z'),
             sword: joint(114, 147, 'M19 219 L75 155 L94 150 L100 134 L123 142 L129 172 '
                 + 'L102 188 L105 209 L36 243 L15 238 Z'),
             shield: joint(201, 123, 'M184 128 L224 101 L259 121 L253 208 L207 211 L193 177 L188 155 Z')

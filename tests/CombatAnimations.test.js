@@ -209,6 +209,17 @@ describe('Articulated fighters', () => {
         expect(joints.rear.y).toBeLessThan(rearY);
     });
 
+    it('keeps the Skeleton jaw on the skull and the clavicle and vertebrae on the torso', () => {
+        const skeleton = FIGHTER_POSES.tex_skeleton;
+        expect(inkAt(skeleton, 134, 94)).toEqual(['head']);
+        expect(inkAt(skeleton, 134, 97)).toEqual(['body']);
+        expect(inkAt(skeleton, 151, 87)).toEqual(['head']);
+        expect(inkAt(skeleton, 125, 96)).toEqual(['body']);
+        expect(inkAt(skeleton, 131, 97)).toEqual(['body']);
+        expect(inkAt(skeleton, 150, 92)).toEqual(['body']);
+        expect(inkAt(skeleton, 156, 84)).toEqual(['body']);
+    });
+
     it('keeps moving equipment, paws and horns separate from the ink behind them', () => {
         const poses = FIGHTER_POSES;
         expect(inkAt(poses.hero_sprite, 157, 98)).toEqual(['sword']);
