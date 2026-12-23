@@ -32,12 +32,14 @@ function prefer(pool, predicate) {
 export class RewardService {
 
     // The current win is counted when the node is completed, after the player picks a reward.
-    victoryPlan(nodeType, completedBattles, actIndex) {
+    victoryPlan(nodeType, completedBattles, actIndex, completedInAct) {
         if (nodeType === 'BOSS') {
             if (actIndex === ACTS.length - 1) return { victory: true };
             return { relic: true, mastery: true };
         }
         if (nodeType === 'ELITE') return { relic: true, mastery: false };
+        if (nodeType === 'BATTLE' && completedInAct === 1) return { mastery: false, gemBag: true };
+        if (nodeType === 'BATTLE' && actIndex === 0 && completedInAct === 2) return { mastery: false, enchant: 2 };
         const win = completedBattles + 1;
         return { mastery: nodeType === 'BATTLE' && (win <= 3 || win % 2 === 1) };
     }

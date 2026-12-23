@@ -17,6 +17,7 @@ const rooms = {
     SHOP: { name: 'Shop', icon: '💰', color: 0xc5a000 },
     TREASURE: { name: 'Treasure', icon: '💎', color: 0x4682b4 },
     VAULT: { name: 'Vault', icon: '🔐', color: 0x156c63 },
+    GEMSMITH: { name: 'Gemsmith', icon: '⚒️', color: 0x994b1b },
     REST: { name: 'Camp', icon: '🔥', color: 0xff4500, radius: 20 },
     BOSS: { name: 'Boss', icon: '💀', color: 0x8b0000, radius: 24 }
 };
@@ -195,9 +196,9 @@ export class MapScene extends Phaser.Scene {
         caption(this, x, 174, 'Choose a glowing room to continue', '25px Arial', '#d2e3e5');
 
         const types = Object.values(rooms);
-        this.add.rectangle(x, 879, 1480, 72, 0x0b1624, 0.9).setStrokeStyle(1, 0x796646);
+        this.add.rectangle(x, 879, 1730, 72, 0x0b1624, 0.9).setStrokeStyle(1, 0x796646);
         types.forEach(({ icon, color, name }, index) => {
-            const left = x + (index - (types.length - 1) / 2) * 180 - 52;
+            const left = x + (index - (types.length - 1) / 2) * 190 - 64;
             this.add.circle(left, 879, 21, color).setStrokeStyle(2, 0xba9d76);
             caption(this, left, 879, icon, '23px Arial', '#ffffff');
             caption(this, left + 34, 879, name, 'bold 23px Arial', '#e3eff0', undefined, 'left');
@@ -251,7 +252,8 @@ export class MapScene extends Phaser.Scene {
             let hint = {
                 BATTLE: 'Battle  ·  Defeat the enemy to advance',
                 ELITE: 'Elite  ·  Risk a tougher fight for a relic',
-                REST: 'Camp  ·  Recover HP or upgrade a Mastery',
+                REST: runManager.campBagUsed ? 'Camp  ·  Recover HP or upgrade a Mastery'
+                    : 'Camp  ·  Rest, train or reshape your Gem Bag',
                 BOSS: 'Boss  ·  Defeat the guardian of this act'
             }[node.type];
             if (node.type === 'EVENT') {
@@ -260,6 +262,8 @@ export class MapScene extends Phaser.Scene {
                 hint = event?.hint ? event.title + '\n' + event.hint : event?.title;
             } else if (node.type === 'TREASURE') {
                 hint = 'Treasure  ·  Open a chest for a random relic';
+            } else if (node.type === 'GEMSMITH') {
+                hint = 'Gemsmith  ·  Chain two blasts to break crystals\nNo combat  ·  Enchant 1–3 gems in your bag';
             } else if (node.type === 'VAULT') {
                 hint = 'The Vault  ·  Match across three seals in four swaps\nNo combat  ·  Earn up to 50 Gold';
             } else if (node.type === 'SHOP') {
@@ -285,6 +289,8 @@ export class MapScene extends Phaser.Scene {
             this.scene.start('ShopScene');
         } else if (node.type === 'TREASURE') {
             this.scene.start('TreasureScene');
+        } else if (node.type === 'GEMSMITH') {
+            this.scene.start('GemsmithScene', { id: node.forgeId });
         } else if (node.type === 'VAULT') {
             this.scene.start('VaultScene', { id: node.vaultId });
         } else if (node.type === 'EVENT') {

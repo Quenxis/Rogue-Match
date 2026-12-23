@@ -112,7 +112,9 @@ export class BattleScene extends Phaser.Scene {
 
     handleVictory(data) {
         const node = runManager.currentNode;
-        const plan = rewardService.victoryPlan(node?.type, runManager.regularWins, runManager.currentActIndex);
+        const plan = rewardService.victoryPlan(
+            node?.type, runManager.regularWins, runManager.currentActIndex, runManager.regularWinsInAct
+        );
         finishBattle(runManager, data.combat, plan.victory ? 'Victory' : null);
         // Wait a moment for animations
         this.time.delayedCall(1000, () => {
@@ -139,7 +141,9 @@ export class BattleScene extends Phaser.Scene {
                 rewards: {
                     gold: totalGold,
                     choices: plan.relic ? runManager.generateEliteRewards() : [],
-                    mastery: plan.mastery
+                    mastery: plan.mastery,
+                    gemBag: plan.gemBag,
+                    enchant: plan.enchant
                 }
             });
         });

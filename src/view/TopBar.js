@@ -517,10 +517,10 @@ export class TopBar {
         page.add(this.createGuideHeader(startX, y, 'GEM MASTERY'));
         y += 40;
         const rules = [
-            'Open the book to compare your Masteries and relics by gem and match size.',
+            'The book shows your Gem Bag, Masteries and relics. More copies make a gem more likely.',
             'Passive effects always apply. Only the highest eligible tier you own triggers for that gem.',
-            'With Match-4 and Match-5 Sword traits, five Swords trigger only the Match-5 traits.',
-            'Without a Match-5 Sword trait, those five Swords still trigger your Match-4 traits.'
+            'Blasts chain through enchanted gems. A lock absorbs a blast and opens instead.',
+            'Blast hits give base rewards, not matches. Their replacements are ordinary gems.'
         ];
         rules.forEach(line => {
             page.add(this.createGuideLine(startX, y, line));

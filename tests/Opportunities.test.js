@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CombatManager } from '../src/combat/CombatManager.js';
 import { previewSwap } from '../src/combat/MatchPreview.js';
-import { planOpportunities, restoreOpportunities, startOpportunity } from '../src/combat/Opportunities.js';
+import {
+    describeOpportunity, planOpportunities, restoreOpportunities, startOpportunity, tickOpportunity
+} from '../src/combat/Opportunities.js';
 import { runManager as run } from '../src/core/RunManager.js';
 import { BattleStats, validBattles } from '../src/core/RunStats.js';
 import { saveRun, restoreRun, readRun } from '../src/core/RunSave.js';
@@ -44,6 +46,37 @@ afterEach(() => {
 });
 
 describe('Living encounters', () => {
+    it('warns before blasting a Golden Gem and expires the prompt without awarding the bonus', () => {
+        const event = start('gem');
+        event.id = '0-1';
+        grid.grid[1][1].special = true;
+        const result = preview();
+        expect(result.opportunity).toBe('Golden Gem · lost in blast');
+        expect(event.status).toBe('active');
+        const gold = combat.player.gold;
+        combat.handleMatches({ matches: result.matches, special: result.special });
+        expect(event.status).toBe('expired');
+        expect(combat.player.gold).toBe(gold);
+    });
+
+    it('keeps only the surviving eclipse target and expires after both are blasted', () => {
+        const event = start('gem');
+        Object.assign(event, { kind: 'eclipse', sun: '0-1', moon: '1-2' });
+        grid.grid[1][1].special = true;
+        const result = preview();
+        expect(result.opportunity).toBe('Sun · lost in blast');
+        combat.handleMatches({ matches: result.matches, special: result.special });
+        expect(event).toMatchObject({ status: 'active', sun: null, moon: '1-2' });
+        const timeout = { ...event };
+        tickOpportunity(timeout);
+        expect(describeOpportunity(timeout)).toBe('Opportunity passed');
+        expect(combat.player.block).toBe(0);
+        combat.handleMatches({ matches: [], special: { ...result.special, blasts: [grid.grid[1][2]] } });
+        expect(event.status).toBe('expired');
+        expect(combat.player.block).toBe(1); // The Shield itself pays 1, but the Moon pays no bonus.
+        expect(describeOpportunity(event)).toBe('Target lost in the blast');
+    });
+
     it('keeps long Spirit descriptions inside their row and restores normal size for short rewards', () => {
         const view = new OpportunityView({});
         view.line = { width: 420, height: 26, setText: vi.fn(), setScale: vi.fn() };

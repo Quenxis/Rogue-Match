@@ -217,6 +217,20 @@ export class DebugView {
             this.content.appendChild(btn);
         };
 
+        addCheat('Enchant gems (map · free)', () => {
+            const scenes = window.game?.scene;
+            if (!scenes?.isActive('MapScene') || runManager.runOutcome) return;
+            this.toggle();
+            scenes.getScene('MapScene').scene.start('RewardScene', { debugEnchant: true });
+        });
+
+        addCheat('Reshape Gem Bag (map · free)', () => {
+            const scenes = window.game?.scene;
+            if (!scenes?.isActive('MapScene') || runManager.runOutcome) return;
+            this.toggle();
+            scenes.getScene('MapScene').scene.start('RewardScene', { debugBag: true });
+        });
+
         addCheat('Add 100 Gold', () => {
             runManager.player.gold += 100;
             EventBus.emit('ui:refresh_topbar');
@@ -268,7 +282,7 @@ export class DebugView {
             });
         }
 
-        for (const type of ['VAULT', 'TREASURE']) {
+        for (const type of ['GEMSMITH', 'VAULT', 'TREASURE']) {
             addCheat('Play ' + type + ' (use one map node)', () => {
                 const scenes = window.game?.scene;
                 if (!scenes?.isActive('MapScene')) return;
@@ -276,6 +290,7 @@ export class DebugView {
                 if (!node || ['BOSS', 'REST'].includes(node.type)) return;
                 node.type = type;
                 if (type === 'VAULT') node.vaultId = pickVault(runManager.currentActIndex);
+                if (type === 'GEMSMITH') node.forgeId = runManager.currentActIndex * 4;
                 this.toggle();
                 scenes.getScene('MapScene').handleNodeClick(node);
             });

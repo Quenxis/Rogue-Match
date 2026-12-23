@@ -7,6 +7,8 @@ import { GridItem } from '../src/logic/GridDetails.js';
 import { runManager as run } from '../src/core/RunManager.js';
 import { logManager } from '../src/core/LogManager.js';
 import { EventBus } from '../src/core/EventBus.js';
+import { EVENTS } from '../src/core/Constants.js';
+import { BattleStats } from '../src/core/RunStats.js';
 
 describe('First wave preview', () => {
     let grid;
@@ -38,6 +40,99 @@ describe('First wave preview', () => {
         combat.destroy();
         relics.destroy();
         run.resetRun();
+    });
+
+    it('predicts a post-swap blast, excludes collateral from matches and leaves live state alone', () => {
+        const { player, enemy } = start('BOW', 'golden_armor');
+        enemy.currentIntent = { technique: 'PICKPOCKET', value: 7, steal: 5, counters: ['COIN'] };
+        grid.grid[1][1].special = true;
+        const before = grid.getGridSnapshot();
+        const rng = vi.spyOn(Math, 'random');
+        const result = preview();
+        expect(rng).not.toHaveBeenCalled();
+        expect(result).toMatchObject({
+            groups: [{ type: 'BOW', count: 3 }],
+            player: { block: 1, mana: 1, gold: 1 },
+            sources: ['Explosive Arrow'], technique: null,
+            special: { triggers: [{ r: 0, c: 1, type: 'BOW' }] }
+        });
+        expect(result.special.blasts.map(t => t.id)).toEqual(['1-0', '0-1', '1-2']);
+        expect(grid.getGridSnapshot()).toEqual(before);
+        const gold = player.gold;
+        combat.handleMatches({ matches: result.matches, special: result.special, directSwap: true });
+        expect(player.gold).toBe(gold + 1);
+        expect(player.block).toBe(1);
+        expect(player.mana).toBe(1);
+        expect(enemy.currentIntent.broken).toBeFalsy();
+    });
+
+    it('previews infection overdose for any hero and does not roll random survivor targets', () => {
+        const { enemy } = start('SHIELD', null, 3, 'warrior');
+        grid.grid[1][1].special = true;
+        grid.grid[0][0].infected = true;
+        enemy.statusManager.applyStack('TOXIN', 10);
+        const rng = vi.spyOn(Math, 'random');
+        expect(preview()).toMatchObject({
+            enemy: { currentHP: -25, TOXIN: -10 }, randomConversion: true, sources: ['Magnetic Shield']
+        });
+        expect(rng).not.toHaveBeenCalled();
+        expect(enemy.statusManager.getStack('TOXIN')).toBe(10);
+    });
+
+    it('includes the full blast in the victory report when the matched bows already kill', () => {
+        const { player, enemy } = start('BOW');
+        combat.battleStats = new BattleStats(combat, run);
+        enemy.currentHP = 1;
+        player.currentHP -= 5;
+        const hp = player.currentHP;
+        grid.grid[1][1].special = true;
+        grid.grid[1][0].type = 'POTION';
+        const result = preview();
+        const finish = vi.fn(() => ({
+            hp: player.currentHP, gold: player.gold, board: structuredClone(combat.battleStats.board)
+        }));
+        EventBus.on(EVENTS.VICTORY, finish);
+        try {
+            combat.handleMatches({ matches: result.matches, special: result.special, directSwap: true });
+            expect(finish).toHaveBeenCalledOnce();
+            expect(finish.mock.results[0].value).toMatchObject({
+                hp: hp + 1, gold: run.player.gold, board: { specials: 1, blasted: 3 }
+            });
+            expect(run.player.currentHP).toBe(hp + 1);
+        } finally {
+            EventBus.off(EVENTS.VICTORY, finish);
+        }
+    });
+
+    it('waits for the last Coin cascade before applying Greed Pact on a plain attack turn', async () => {
+        const { player, enemy } = start('COIN', 'greed_pact');
+        const hp = player.currentHP;
+        run.enchanted.COIN = 2;
+        enemy.currentIntent = { type: 'ATTACK', value: 5 };
+        const { promise, resolve } = Promise.withResolvers();
+        grid.pendingResolution = promise;
+        combat.endTurn();
+        expect(combat.turn).toBe('PLAYER');
+        combat.handleMatches({ matches: preview().matches, swapWave: 2 });
+        grid.pendingResolution = null;
+        resolve();
+        await promise;
+        expect(player.currentHP).toBe(hp);
+        expect(combat.turn).toBe('ENEMY');
+    });
+
+    it.each(['CURSED_SEED', 'ACID_POOL'])('clears a blasted %s target without direct-match recoil', technique => {
+        const { enemy } = start('BOW');
+        grid.grid[1][1].special = true;
+        enemy.currentIntent = { technique, seedId: '1-2', value: 8, recoil: 10, thorns: 2 };
+        expect(combat.getTechnique().value).toBe(8);
+        const result = preview();
+        expect(result.technique).toContain(technique === 'ACID_POOL' ? 'Acid cleared' : 'Seed lost');
+        grid.grid[1][2].type = 'EMPTY';
+        combat.handleMatches({ matches: result.matches, special: result.special });
+        expect(combat.getTechnique().value).toBe(0);
+        expect(enemy.currentIntent.broken).toBeFalsy();
+        if (technique === 'CURSED_SEED') expect(combat.getTechnique().recoil).toBe(0);
     });
 
     it('previews the next Reckoning after Thorns without changing live HP or buffing Swords', () => {

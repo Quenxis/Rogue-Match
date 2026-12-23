@@ -1,10 +1,13 @@
 import { placeVault } from '../logic/Vault.js';
+import { placeGemsmith } from '../logic/Gemsmith.js';
 import { RELICS } from '../data/relics.js';
 import { ACTS } from '../data/acts.js';
 import { HEROES, BERSERKER, heroLoadout } from '../data/heroes.js';
 import { EventBus } from './EventBus.js';
 import { EVENTS } from './Constants.js';
 import { planOpportunities } from '../combat/Opportunities.js';
+import { newGemBag } from '../logic/GemBag.js';
+import { emptyEnchants } from '../logic/SpecialGems.js';
 
 export class RunManager {
     constructor() {
@@ -22,6 +25,10 @@ export class RunManager {
         return ACTS[this.currentActIndex];
     }
 
+    get regularWinsInAct() {
+        return this.map.flat().filter(node => node.status === 'COMPLETED' && node.type === 'BATTLE').length;
+    }
+
     resetRun() {
         this.lastCheckpoint = null;
         this.battles = [];
@@ -37,6 +44,9 @@ export class RunManager {
         this.matchMasteries = new Set();
         this.masteryRanks = new Map();
         this.regularWins = 0;
+        this.gemBag = newGemBag();
+        this.enchanted = emptyEnchants();
+        this.campBagUsed = false;
         this.previousDraft = [];
         Object.assign(this.player, {
             currentHP: 0,
@@ -253,6 +263,7 @@ export class RunManager {
         this._ensureFairness();
         this._ensureTreasureAccess();
         placeVault(this.map, this.currentActIndex);
+        placeGemsmith(this.map, this.currentActIndex);
     }
 
     // Cover missing starts with shared reachable nodes in the challenge zone.

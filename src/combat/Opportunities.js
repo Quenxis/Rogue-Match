@@ -101,7 +101,10 @@ export function tickOpportunity(state) {
 export function describeOpportunity(state, fullBelt) {
     const def = OPPORTUNITIES[state.kind];
     if (state.status === 'won') return state.reward;
+    if (state.status === 'expired' && state.blastLoss && state.turns > 0) return 'Target lost in the blast';
     if (state.status !== 'active') return 'Opportunity passed';
+    if (state.kind === 'eclipse' && state.sun === null) return `Match the Moon for +${def.block} Block`;
+    if (state.kind === 'eclipse' && state.moon === null) return `Match the Sun for +${def.gold} Gold`;
     if (state.kind === 'eclipse') return `Sun +${def.gold} Gold   ·   Moon +${def.block} Block`;
     if (state.kind === 'gem') return `Match the gilded gem for +${def.gold} Gold`;
     if (state.kind === 'chest') {
@@ -112,11 +115,24 @@ export function describeOpportunity(state, fullBelt) {
 }
 
 // Runs once per player wave, after normal match effects. Nested targets are immutable for hover previews.
-export function resolveOpportunity(combat, matches) {
+export function resolveOpportunity(combat, matches, blasts = []) {
     const state = combat.opportunity;
     if (state?.status !== 'active' || combat.player.isDead) return;
     const gems = matches.filter(m => !m.isTrash && m.type !== 'TRASH' && m.type !== GEM_TYPES.EMPTY);
     const def = OPPORTUNITIES[state.kind];
+    if (blasts.length && (state.kind === 'gem' || state.kind === 'eclipse')) {
+        const targets = state.kind === 'gem' ? ['id'] : ['sun', 'moon'];
+        for (const key of targets) {
+            if (blasts.some(tile => tile.id === state[key])) {
+                state[key] = null;
+                state.blastLoss = key;
+            }
+        }
+        if (targets.every(key => state[key] === null)) {
+            state.status = 'expired';
+            return;
+        }
+    }
     let gold = 0;
     if (state.kind === 'eclipse') {
         const rewards = [];

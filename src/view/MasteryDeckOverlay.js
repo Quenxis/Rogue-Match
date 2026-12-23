@@ -1,8 +1,9 @@
 import { runManager } from '../core/RunManager.js';
 import { HEROES, heroLabel } from '../data/heroes.js';
 import { buildEntries, gemNames } from '../logic/BuildGuide.js';
+import { BAG_BASE, BAG_SIZE } from '../logic/GemBag.js';
+import { SPECIALS } from '../logic/SpecialGems.js';
 
-const pageSize = 8;
 const gold = '#edca85';
 const muted = '#a4bdce';
 
@@ -84,13 +85,26 @@ export class MasteryDeckOverlay extends Phaser.GameObjects.Container {
             this.text(index < 2 ? 162 : 221, y, title, 'bold 24px Arial', selected ? gold : '#e1ecf5');
             if (index < 2) {
                 this.text(447, y, String(index ? relics.length : all.length), 'bold 23px Arial', muted, true);
+            } else {
+                const count = runManager.gemBag[key];
+                const color = count === BAG_BASE ? muted : count > BAG_BASE ? '#93f2cf' : '#ffc381';
+                const special = runManager.enchanted[key];
+                if (special) {
+                    this.gem(358, y, 'enchanted_' + key, 38);
+                    this.text(394, y, String(special), 'bold 22px Arial', '#93f2cf', true);
+                }
+                this.text(447, y, String(count), 'bold 24px Arial', color, true);
             }
         });
-        this.text(153, 419, 'FILTER BY GEM', 'bold 18px Arial', muted);
+        this.text(153, 401, `GEM BAG   ·   ${BAG_SIZE} GEMS`, 'bold 19px Arial', gold);
+        const hasSpecials = Object.values(runManager.enchanted).some(count => count > 0);
+        const bagHint = hasSpecials ? 'Totals include enchanted copies.' : 'More copies draw more often.';
+        this.text(153, 430, bagHint, '20px Arial', muted);
         const byGem = !!gemNames[this.filter];
         const entries = byGem ? buildEntries(this.filter, this.sizeChoice) : this.filter === 'ALL' ? all : relics;
         this.text(570, 247, labels[this.filter] + (byGem ? ' matches' : ''), 'bold 35px Georgia', '#fff1d7');
         if (byGem) {
+            this.drawEnchantment(this.filter);
             [3, 4, 5].forEach((size, i) => {
                 const x = 1325 + i * 172;
                 this.button(x, 245, 156, 58, size === this.sizeChoice, () => {
@@ -106,16 +120,19 @@ export class MasteryDeckOverlay extends Phaser.GameObjects.Container {
             : this.filter === 'ALL' ? 'Passives stack with the highest matching tier. Select a gem to compare sizes.'
                 : 'Equipped for this run. Select a gem to see which relics trigger on a match.';
         this.text(570, 302, hint, '22px Arial', muted);
+        const pageSize = byGem ? 6 : 8;
         const pages = Math.max(1, Math.ceil(entries.length / pageSize));
         this.page = Math.min(this.page, pages - 1);
         const start = this.page * pageSize;
         entries.slice(start, start + pageSize).forEach((entry, i) => {
-            this.drawEntry(566 + (i % 2) * 613, 345 + Math.floor(i / 2) * 149, entry);
+            const row = Math.floor(i / 2) + (byGem ? 1 : 0);
+            this.drawEntry(566 + (i % 2) * 613, 345 + row * 149, entry);
         });
         if (!entries.length) {
-            this.text(1168, 602, 'No bonuses yet', 'bold 32px Georgia', gold, true);
+            const title = byGem ? 'No Masteries or relics for this match' : 'No bonuses yet';
             const hint = byGem ? 'This match still gives its normal effect.' : 'Find upgrades on your journey.';
-            this.text(1168, 652, hint, '23px Arial', muted, true);
+            this.text(1168, byGem ? 677 : 602, title, 'bold 32px Georgia', gold, true);
+            this.text(1168, byGem ? 727 : 652, hint, '23px Arial', muted, true);
         }
         if (pages > 1) {
             this.text(1170, 966, `${this.page + 1}  /  ${pages}`, '22px Arial', muted, true);
@@ -129,6 +146,19 @@ export class MasteryDeckOverlay extends Phaser.GameObjects.Container {
                 this.text(x, 966, step < 0 ? '‹  Prev' : 'Next  ›', 'bold 22px Arial', gold, true);
             }
         }
+    }
+
+    drawEnchantment(type) {
+        const { name, description, color } = SPECIALS[type];
+        const count = runManager.enchanted[type];
+        const total = runManager.gemBag[type];
+        this.content.add(this.scene.add.rectangle(566, 345, 1207, 136, 0x162635).setOrigin(0));
+        this.content.add(this.scene.add.rectangle(568, 413, 4, 136, color));
+        this.gem(638, 413, 'enchanted_' + type, 100);
+        this.text(713, 384, name, 'bold 28px Georgia', '#fff1d7');
+        const status = `${count} of ${total} enchanted`;
+        this.text(1597, 384, status, 'bold 24px Arial', count ? '#93f2cf' : muted, true);
+        this.text(713, 435, description, '22px Arial', '#d2deea', false, 1018);
     }
 
     drawEntry(x, y, entry) {

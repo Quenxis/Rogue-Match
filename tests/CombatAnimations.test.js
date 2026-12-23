@@ -125,6 +125,33 @@ function inkAt(pose, x, y) {
 }
 
 describe('Articulated fighters', () => {
+    function createMotion(pose) {
+        const joints = Object.fromEntries(Object.entries(pose.parts).map(([name, part]) =>
+            [name, part.knee ? { x: part.x, y: part.y } : {}]
+        ));
+        const sprite = {
+            active: true, x: 320, y: 680, originX: 0.5, originY: 0.9, displayWidth: 300, displayHeight: 300
+        };
+        const root = {
+            setPosition: vi.fn(), setScale: vi.fn().mockReturnThis(),
+            setAlpha: vi.fn().mockReturnThis(), setVisible: vi.fn()
+        };
+        return Object.assign(Object.create(FighterMotion.prototype), {
+            pose, joints, root, sprite, time: 0, restX: sprite.x
+        });
+    }
+
+    function kneePosition({ pose, joints }, [kx, ky]) {
+        const { body } = joints;
+        const angle = body.angle * Math.PI / 180;
+        const dx = kx - pose.parts.body.x;
+        const dy = ky - pose.parts.body.y;
+        return [
+            body.x + dx * Math.cos(angle) - dy * Math.sin(angle),
+            body.y + dx * Math.sin(angle) + dy * Math.cos(angle)
+        ];
+    }
+
     it('covers the active roster except the Doctor and keeps sampled frames inside the atlas', () => {
         const roster = [...Object.values(HEROES), ...Object.values(ENEMIES)];
         const keys = roster.map(actor => actor.texture).filter(key => key !== 'hero_doctor');
@@ -159,6 +186,39 @@ describe('Articulated fighters', () => {
                 for (const cover of covers) expect(order.indexOf(cover)).toBeGreaterThan(order.indexOf(layer));
             }
         }
+    });
+
+    it('keeps the Orc knees behind their moving cuffs and the soles on the ground', () => {
+        const orc = FIGHTER_POSES.tex_orc;
+        expect(inkAt(orc, 144, 217)).toEqual(['body']);
+        expect(inkAt(orc, 144, 221)).toEqual(['leadBoot']);
+        expect(inkAt(orc, 224, 223)).toEqual(['body']);
+        expect(inkAt(orc, 224, 227)).toEqual(['backBoot']);
+        expect(inkAt(orc, 138, 262)).toEqual(['base']);
+        expect(inkAt(orc, 242, 271)).toEqual(['base']);
+        expect(inkAt(orc, 180, 167)).toEqual(['chest']);
+        expect(inkAt(orc, 183, 197)).toEqual(['body']);
+    });
+
+    it('keeps both Orc knees at the boot rims through breathing, wind-up and strike', () => {
+        const motion = createMotion(FIGHTER_POSES.tex_orc);
+        const { parts } = motion.pose;
+        const { chest } = motion.joints;
+        const breaths = [];
+        for (const advance of [0, -0.5, 1]) {
+            motion.sprite.x = motion.restX + motion.pose.direction * advance * 50;
+            for (let frame = 0; frame < 130; frame++) {
+                motion.update(100);
+                if (!advance) breaths.push(chest.y);
+                for (const boot of [parts.leadBoot, parts.backBoot]) {
+                    const [kx, ky] = boot.knee;
+                    const [x, y] = kneePosition(motion, boot.knee);
+                    const length = Math.hypot(kx - boot.x, ky - boot.y);
+                    expect(Math.abs(Math.hypot(x - boot.x, y - boot.y) - length)).toBeLessThan(0.25);
+                }
+            }
+        }
+        expect(Math.max(...breaths) - Math.min(...breaths)).toBeGreaterThan(2);
     });
 
     it('prints each joint detail on a single layer, including the ends of the moving claws', () => {
@@ -239,9 +299,27 @@ describe('Articulated fighters', () => {
         expect(inkAt(poses.tex_rat, 116, 161)).toEqual(['farPaw']);
         expect(inkAt(poses.tex_rat, 105, 153)).toEqual(['farPaw']);
         expect(inkAt(poses.tex_rat, 119, 154)).toEqual(['body']);
+        // The leg pivots above the grounded foot without carrying a second copy of the instep.
+        expect(inkAt(poses.tex_rat, 122, 207)).toEqual(['leadLeg']);
+        expect(inkAt(poses.tex_rat, 134, 224)).toEqual(['leadLeg']);
+        expect(inkAt(poses.tex_rat, 130, 230)).toEqual(['base']);
+        expect(inkAt(poses.tex_rat, 143, 231)).toEqual(['base']);
+        expect(inkAt(poses.tex_rat, 111, 240)).toEqual(['base']);
+        expect(inkAt(poses.tex_rat, 199, 244)).toEqual(['base']);
+        expect(poses.tex_rat.parts.leadLeg.parent).toBeUndefined();
         expect(inkAt(poses.tex_dragon, 137, 251)).toEqual(['base']);
-        expect(inkAt(poses.tex_dire_wolf, 53, 206)).toEqual(['head']);
-        expect(inkAt(poses.tex_dire_wolf, 233, 135)).toEqual(['tail']);
+        const wolf = poses.tex_dire_wolf;
+        expect(inkAt(wolf, 53, 206)).toEqual(['head']);
+        expect(inkAt(wolf, 233, 135)).toEqual(['tail']);
+        expect(inkAt(wolf, 49.5, 158.4)).toEqual(['head']); // Blood Hunt eye
+        expect(inkAt(wolf, 85, 126)).toEqual(['head']);
+        expect(inkAt(wolf, 87, 94)).toEqual(['body']); // Mane above the ear
+        expect(inkAt(wolf, 138, 138)).toEqual(['body']);
+        const paws = [['front', 55, 36], ['near', 129, 118], ['far', 183, 171], ['hock', 261, 255]];
+        for (const [leg, shinX, pawX] of paws) {
+            expect(inkAt(wolf, shinX, 231)).toEqual([leg]);
+            expect(inkAt(wolf, pawX, 250)).toEqual([leg]);
+        }
         expect(inkAt(poses.tex_rotten_ent, 109, 66)).toEqual(['head']);
         expect(inkAt(poses.tex_rotten_ent, 188, 77)).toEqual(['growth']);
         expect(inkAt(poses.tex_thorn_guardian, 215, 37)).toEqual(['head']);
@@ -261,19 +339,8 @@ describe('Articulated fighters', () => {
 
     it('changes each stance and strike without displacing the combat sprite', () => {
         for (const pose of Object.values(FIGHTER_POSES)) {
-            const joints = Object.fromEntries(Object.entries(pose.parts).map(([name, part]) =>
-                [name, part.knee ? { x: part.x, y: part.y } : {}]
-            ));
-            const sprite = {
-                active: true, x: 320, y: 680, originX: 0.5, originY: 0.9, displayWidth: 300, displayHeight: 300
-            };
-            const root = {
-                setPosition: vi.fn(), setScale: vi.fn().mockReturnThis(),
-                setAlpha: vi.fn().mockReturnThis(), setVisible: vi.fn()
-            };
-            const motion = Object.assign(Object.create(FighterMotion.prototype), {
-                pose, joints, root, sprite, time: 0, restX: sprite.x
-            });
+            const motion = createMotion(pose);
+            const { sprite, joints } = motion;
             motion.update(0);
             const start = joints.body.angle;
             motion.update(850);
@@ -291,11 +358,7 @@ describe('Articulated fighters', () => {
                 expect(joints[name].angle).not.toBeCloseTo(idleAngles[i]);
                 expect([joints[name].x, joints[name].y]).toEqual([part.x, part.y]);
                 const [kx, ky] = part.knee;
-                const a = joints.body.angle * Math.PI / 180;
-                const dx = kx - pose.parts.body.x;
-                const dy = ky - pose.parts.body.y;
-                const targetX = joints.body.x + dx * Math.cos(a) - dy * Math.sin(a);
-                const targetY = joints.body.y + dx * Math.sin(a) + dy * Math.cos(a);
+                const [targetX, targetY] = kneePosition(motion, part.knee);
                 const direction = Math.atan2(ky - part.y, kx - part.x) + joints[name].angle * Math.PI / 180;
                 expect(direction).toBeCloseTo(Math.atan2(targetY - part.y, targetX - part.x));
             });

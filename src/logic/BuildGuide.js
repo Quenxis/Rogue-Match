@@ -1,4 +1,5 @@
 import { runManager } from '../core/RunManager.js';
+import { SPECIALS } from './SpecialGems.js';
 import { RELICS } from '../data/relics.js';
 import { masteryManager, TRIGGERS } from './MasteryManager.js';
 
@@ -119,6 +120,10 @@ export function getRewardNote(choice) {
         case 'RELIC': {
             const pair = pairing(choice.id);
             if (pair) return { label: 'With ' + pair.name, text: pair.text };
+            const synergy = gemSynergies[choice.id];
+            if (synergy && runManager.enchanted[synergy[0]]) {
+                return { label: 'With ' + SPECIALS[synergy[0]].name, text: synergy[1] };
+            }
             if (choice.id === 'travelers_backpack') {
                 return { label: 'After equipping', text: `${p.currentHP + 25} / ${p.maxHP + 25} HP` };
             }
@@ -136,3 +141,11 @@ export function getRewardNote(choice) {
         }
     }
 }
+
+const gemSynergies = {
+    merchants_blade: ['COIN', 'Converted Coins can form a match and fire the Blade, even in a cascade.'],
+    golden_armor: ['COIN', 'New Coins can trigger the Armor by forming a match after the fall.'],
+    greed_pact: ['COIN', 'A cascade of converted Coins counts for the Pact. Blast hits alone do not.'],
+    mirror_armor: ['SHIELD', 'Extra Shield matches can fuel your end-of-turn hit.'],
+    tortoise_shell: ['BOW', 'Swords destroyed by the explosion do not break the Shell bonus.']
+};

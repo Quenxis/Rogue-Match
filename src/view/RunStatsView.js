@@ -6,6 +6,9 @@ import { RELICS } from '../data/relics.js';
 import { masteryManager } from '../logic/MasteryManager.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OPPORTUNITIES } from '../combat/Opportunities.js';
+import { bagTypes } from '../logic/GemBag.js';
+import { validEnchants } from '../logic/SpecialGems.js';
+import { gemNames } from '../logic/BuildGuide.js';
 
 function reports() {
     const rows = recentRuns();
@@ -36,14 +39,28 @@ function rowData(battle) {
     ];
 }
 
+function gemCounts(counts) {
+    return bagTypes.map(type => `${gemNames[type]} ${counts[type]}`).join(', ');
+}
+
 function details(battle) {
     const { build, healing } = battle;
     const sources = Object.entries(healing ?? {}).map(([name, hp]) => `${name} +${hp}`);
     const relics = build?.relics.map(id => RELICS[id]?.name ?? id);
     const masteries = build?.masteries.map(([id, rank]) => `${masteryManager.traits.get(id)?.name ?? id} R${rank}`);
+    let bag = build?.bag ? ` · Gem Bag: ${gemCounts(build.bag)}` : '';
+    if (validEnchants(build?.enchanted, build?.bag)) {
+        const upgrades = bagTypes.filter(t => build.enchanted[t]).map(t => `${gemNames[t]} ${build.enchanted[t]}`);
+        if (upgrades.length) bag += ' · Enchanted: ' + upgrades.join(', ');
+    }
+    const b = battle.board;
+    let board = b ? `Cascades: ${b.chains}/${b.swaps} scoring swaps · ${b.extraWaves} extra waves`
+        + ` · Longest: ${b.longest} waves · Matched: ${gemCounts(b.matched)}` : '';
+    if (b?.specials > 0) board += ` · Specials: ${b.specials} · Blasted: ${b.blasted}`;
     return {
+        board,
         sources: sources.join(', ') || '—',
-        gear: build ? `Relics: ${relics.join(', ') || '—'} · Masteries: ${masteries.join(', ') || '—'}` : ''
+        gear: build ? `Relics: ${relics.join(', ') || '—'} · Masteries: ${masteries.join(', ') || '—'}` + bag : ''
     };
 }
 
@@ -54,8 +71,9 @@ export function battleReport(battles) {
     ];
     let previous;
     for (const battle of battles) {
-        const { sources, gear } = details(battle);
+        const { sources, gear, board } = details(battle);
         lines.push([battle.version, ...rowData(battle), sources].join(' | '));
+        if (board) lines.push('  ' + board);
         if (gear && gear !== previous) lines.push('  Build at entry · ' + gear);
         previous = gear;
     }
@@ -92,13 +110,13 @@ function render(dialog, run) {
         const tr = body.insertRow();
         for (const value of rowData(battle)) tr.insertCell().textContent = value;
         if (!battle.build && !battle.healing) continue;
-        const { sources, gear } = details(battle);
+        const { sources, gear, board } = details(battle);
         const info = body.insertRow();
         info.hidden = true;
         info.className = 'fight-details';
         const cell = info.insertCell();
         cell.colSpan = tr.cells.length;
-        cell.textContent = ['Healing: ' + sources, gear].filter(Boolean).join('\n');
+        cell.textContent = ['Healing: ' + sources, gear, board].filter(Boolean).join('\n');
         const button = document.createElement('button');
         const enemy = tr.cells[1];
         button.type = 'button';

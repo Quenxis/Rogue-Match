@@ -71,11 +71,12 @@ export function previewTechnique(enemy, grid, moves, gold) {
     const intent = enemy.currentIntent;
     switch (intent?.technique ?? intent?.effect) {
         case 'ACID_POOL': {
-            const active = !intent.broken && grid?.grid?.some(row => row.some(tile => tile.id === intent.seedId));
+            const active = !intent.broken && grid?.grid?.some(row =>
+                row.some(tile => tile.id === intent.seedId && tile.type !== GEM_TYPES.EMPTY));
             return {
                 name: 'Acid Pool', value: active ? intent.value : 0, seedId: active ? intent.seedId : null,
                 countered: !active, cancelled: !active,
-                description: 'Match the gem marked in green this turn to cancel the attack.',
+                description: 'Clear the gem marked in green this turn to cancel the attack. Blasts also work.',
                 hint: active ? 'Acid ready' : 'Acid cleared · no attack'
             };
         }

@@ -1,7 +1,7 @@
 // Joint pivots and overlapping ink contours on a 300 × 300 reference square.
 // Paths use absolute coordinate pairs. Draw parents first, then their attachments.
 // Movement inputs are breathing, weight transfer, occasional gesture, lunge and phase.
-// Phaser joint angles are degrees. The boots, paws or root tips stay on the base frame.
+// Phaser joint angles are degrees. Feet can stay on the base or pivot with the leg at a contact point.
 const body = (x, y, path) => ({ x, y, path });
 const joint = (x, y, path, parent = 'body') => ({ x, y, path, parent });
 const shin = (x, y, kneeX, kneeY, path) => ({ x, y, knee: [kneeX, kneeY], path });
@@ -104,26 +104,56 @@ export const FIGHTER_POSES = {
     },
     tex_orc: {
         direction: -1, speed: 2.08,
-        stance: { sway: 3, step: 3.2 },
+        stance: { sway: 1.2, step: 1.8 },
         base: 'M113 244 L170 241 L177 273 L107 275 Z M221 249 L252 243 L268 282 L220 282 Z',
         backing: '#443222',
-        coveredBy: { body: ['head', 'fist', 'axe'] },
-        parts: {
-            leadBoot: shin(151, 247, 151, 215, 'M124 226 L143 194 L168 198 L173 226 L167 252 L127 252 Z'),
-            backBoot: shin(240, 251, 227, 216, 'M203 202 L231 197 L254 215 L260 253 L230 258 L209 235 Z'),
-            body: body(185, 183, 'M113 140 L125 84 L177 63 L216 63 L233 102 L221 146 L228 169 '
-                + 'L231 181 L235 191 L240 198 L238 202 '
-                + 'L231 218 L204 214 L190 235 L175 222 L171 223 L168 212 L127 222 '
-                + 'L133 198 L156 161 L151 149 L141 166 L135 166 L131 158 Z'),
-            axe: joint(132, 151, 'M16 82 L103 75 L113 134 L124 137 L131 141 L140 157 L135 169 L120 181 L128 204 '
-                + 'L106 212 L76 173 L19 160 Z'),
-            fist: joint(216, 99, 'M179 100 L193 54 L244 51 L276 123 L268 201 L242 198 L232 193 L229 175 '
-                + 'L225 155 L229 140 L209 125 L205 118 Z'),
-            head: joint(159, 97, 'M111 42 L187 32 L193 83 L175 98 L143 116 L119 106 Z')
+        // Keep the knees on the thighs. The leather rims rotate in front of the extended skin.
+        coveredBy: {
+            body: ['chest', 'fist', 'leadBoot', 'backBoot'],
+            chest: ['head', 'fist', 'axe']
         },
-        move({ body, head, axe, fist }, breath, sway, snarl, strike) {
-            body.y = 183 - 2.6 * breath + 2 * snarl;
-            body.angle = 1.9 * sway - 4 * strike;
+        underpaint: {
+            chest: [
+                ['#28351c', 'M125 144 L143 149 L140 164 L133 167 Z'],
+                ['#5b7a39', 'M126 145 L139 149 L139 160 L132 164 Z']
+            ],
+            body: [
+                ['#1e1713', 'M229 174 L236 174 L235 191 L241 199 L237 197 L231 191 Z'],
+                ['#191719', 'M130 215 L161 211 L163 228 L132 230 Z M208 217 L237 209 L245 224 L214 236 Z'],
+                ['#546e34', 'M135 216 L159 213 L161 226 L138 228 Z M214 219 L235 213 L241 221 L218 234 Z'],
+                ['#79994a', 'M137 217 L149 216 L147 227 L139 228 Z M217 221 L233 219 L230 229 L221 232 Z']
+            ]
+        },
+        parts: {
+            body: body(148, 218, 'M155 168 L167 163 L209 158 L221 158 L228 169 '
+                + 'L232 180 L234 192 L240 198 L238 202 '
+                + 'L237 211 L242 220 L232 229 L218 234 L212 222 L203 217 L190 235 L175 222 L171 223 '
+                + 'L168 214 L159 215 L162 224 L137 228 L134 216 L127 214 '
+                + 'L133 198 L137 181 Z'),
+            chest: joint(185, 170, 'M113 140 L125 84 L177 63 L216 63 L233 102 L221 146 L224 165 '
+                + 'L211 172 L202 175 L188 177 L184 180 L177 180 L170 176 L158 171 L151 149 '
+                + 'L143 164 L137 164 L133 155 Z'),
+            leadBoot: shin(151, 247, 148, 218, 'M124 216 L135 216 L137 219 L145 220 L153 219 L159 217 '
+                + 'L159 214 L166 214 L171 226 L167 252 L127 252 Z'),
+            backBoot: shin(240, 251, 226, 224, 'M209 223 L214 222 L216 225 L224 226 L230 224 L235 220 '
+                + 'L238 216 L235 211 L244 210 L254 224 L260 253 L230 258 L209 235 Z'),
+            axe: joint(132, 151, 'M16 82 L103 75 L113 134 L124 137 L131 141 L139 155 L138 161 L136 169 L120 181 L128 204 '
+                + 'L106 212 L76 173 L19 160 Z', 'chest'),
+            fist: joint(216, 99, 'M179 100 L193 54 L244 51 L276 123 L268 201 L242 198 L232 193 L229 175 '
+                + 'L225 155 L229 140 L209 125 L205 118 Z', 'chest'),
+            head: joint(159, 97, 'M111 42 L187 32 L193 83 L175 98 L143 116 L119 106 Z', 'chest')
+        },
+        move({ body, chest, head, axe, fist }, breath, sway, snarl, strike) {
+            // Rock the hips around the front knee. Counter-rotate slightly to hold the rear knee at its cuff.
+            const shift = this.stance.sway * sway + this.direction * this.stance.step * strike;
+            // Follow the front shin's arc for this small shift (3 units back, 29 up from the ankle).
+            const rise = this.parts.leadBoot.y - this.parts.body.y;
+            const offset = this.parts.body.x - this.parts.leadBoot.x;
+            body.y = this.parts.body.y + (offset + shift / 2) * shift / rise;
+            body.angle = -0.3 * shift;
+            // Breath and the axe wind-up move above the belt.
+            chest.y = this.parts.chest.y - this.parts.body.y - 1.2 * breath + snarl;
+            chest.angle = 1.6 * sway - 4 * strike - body.angle;
             head.angle = -3 * breath - 7 * snarl + 4 * strike;
             axe.angle = 4 * breath + 11 * snarl + 26 * strike;
             fist.angle = -2 * sway - 3 * breath - 7 * snarl;
@@ -131,11 +161,14 @@ export const FIGHTER_POSES = {
     },
     tex_rat: {
         direction: -1, speed: 3.95,
-        base: 'M101 223 L140 223 L182 227 L221 225 L235 274 L77 273 L82 231 Z',
+        base: 'M101 229 L133 227 L135 225 L152 225 L159 226 L182 227 L221 225 L235 274 L77 273 L82 231 Z',
         backing: '#89715c',
-        coveredBy: { body: ['paw', 'farPaw', 'head'] },
+        coveredBy: { leadLeg: ['body', 'paw'], body: ['paw', 'farPaw', 'head'] },
         // Continue the dark flank and pale belly behind the near claws when they swing forward.
         underpaint: {
+            leadLeg: [
+                ['#59453b', 'M117 165 L141 167 L155 206 L154 224 L119 213 Z']
+            ],
             body: [
                 ['#59453b', 'M122 171 L131 171 L134 190 L145 206 L130 205 L121 202 Z'],
                 ['#191419', 'M127 173 L130 170 L134 189 L133 187 L140 202 L136 198 L131 186 Z'],
@@ -145,8 +178,12 @@ export const FIGHTER_POSES = {
             ]
         },
         parts: {
-            body: body(167, 224, 'M87 124 L107 66 L117 42 L213 46 L239 177 L220 235 L167 230 L130 232 '
-                + 'L97 228 L99 194 L108 176 L118 166 L117 160 L117 157 L103 153 L98 151 L94 140 L89 135 Z'),
+            // Pivot the fur at the planted ankle. Leave the instep and toes entirely on the base.
+            leadLeg: body(143, 226, 'M103 184 L124 165 L134 174 L154 212 L153 228 L147 225 L148 230 '
+                + 'L144 226 L144 230 L137 226 L137 230 L134 225 L119 225 L104 210 Z'),
+            body: body(167, 224, 'M87 124 L107 66 L117 42 L213 46 L239 177 L220 235 L167 230 '
+                + 'L154 220 L153 215 L151 217 L142 211 L145 214 L137 207 L138 211 L127 191 '
+                + 'L125 177 L124 168 L117 160 L117 157 L103 153 L98 151 L94 140 L89 135 Z'),
             tail: joint(221, 202, 'M222 193 L241 179 L208 48 L288 44 L292 226 L220 210 Z'),
             // Follow the ear and cheek tufts. The pale throat stays on the torso during a sniff.
             head: joint(110, 108, 'M18 127 L65 55 L106 60 L108 69 L116 67 L123 67 L128 71 '
@@ -160,9 +197,10 @@ export const FIGHTER_POSES = {
             farPaw: joint(107, 154, 'M70 164 L97 152 L102 149 L104 146 L108 148 L110 154 L111 151 '
                 + 'L115 157 L116 155 L121 161 L118 165 L112 168 L104 178 L105 201 L70 203 Z')
         },
-        move({ body, tail, head, paw, farPaw }, breath, sway, sniff, strike, phase) {
+        move({ body, leadLeg, tail, head, paw, farPaw }, breath, sway, sniff, strike, phase) {
             body.angle = 1.5 * breath - 4.5 * strike;
             body.y = 224 - 1.4 * breath;
+            leadLeg.angle = 2.1 * breath - 4.9 * strike;
             tail.angle = 3 * sway + 2 * Math.sin(phase * 0.7);
             head.angle = -2 * breath + sniff * (6 + 3 * Math.sin(phase * 4)) - 5 * strike;
             paw.angle = 3.5 * breath + 4 * sniff + 8 * strike;
@@ -258,23 +296,56 @@ export const FIGHTER_POSES = {
     tex_dire_wolf: {
         direction: -1, speed: 2.86,
         stance: { sway: 3.1, step: 3.8 },
-        base: 'M8 239 L44 231 L69 231 L66 269 L8 269 Z M87 235 L144 234 L143 270 L85 270 Z '
-            + 'M143 235 L201 233 L198 268 L142 268 Z M230 239 L287 240 L286 269 L226 269 Z',
-        backing: '#361f2b',
-        coveredBy: { body: ['head', 'tail'] },
+        // Each leg owns its paw down to the claws. The weight shifts around a pad on the floor.
+        base: 'M0 0 L1 0 L1 1 L0 1 Z',
+        backing: '#211421',
+        coveredBy: {
+            front: ['body'], near: ['body'], far: ['body'], hock: ['body'],
+            body: ['head', 'tail']
+        },
+        // Continue the shadow behind the haunch and the fur under the raised brow.
+        underpaint: {
+            hock: [
+                ['#563541', 'M210 155 L242 147 L241 169 L224 185 L214 179 Z'],
+                ['#774c55', 'M211 156 L227 154 L231 176 L221 167 L227 187 L215 177 Z'],
+                ['#352232', 'M236 148 L242 155 L239 163 L237 158 L231 168 Z']
+            ],
+            body: [
+                ['#472035', 'M72 126 L102 115 L104 138 L91 150 L83 145 L71 149 Z'],
+                ['#2d1223', 'M76 147 L90 139 L108 137 L99 147 L102 142 L90 146 Z'],
+                ['#452337', 'M31 129 L64 119 L65 138 L36 153 L31 149 Z'],
+                ['#241222', 'M31 142 L44 129 L39 138 L54 129 L46 136 L40 140 L31 149 Z']
+            ]
+        },
         parts: {
-            front: shin(47, 237, 80, 197, 'M29 241 L48 218 L57 208 L69 186 L101 189 L95 216 L63 245 Z'),
-            near: shin(127, 238, 145, 190, 'M105 239 L111 217 L124 184 L166 182 L168 212 L135 245 Z'),
-            far: shin(178, 236, 188, 184, 'M157 239 L174 214 L163 181 L182 168 L201 189 L215 204 L207 224 L192 241 Z'),
-            hock: shin(262, 239, 233, 190, 'M204 165 L253 173 L274 192 L286 245 L246 245 L235 210 L204 196 Z'),
-            body: body(148, 179, 'M51 138 L111 50 L185 57 L198 83 L201 111 L204 119 L226 122 '
-                + 'L250 152 L248 165 L257 181 L249 189 L207 189 L182 182 L153 195 L120 216 '
-                + 'L98 210 L75 197 L68 186 Z'),
+            front: shin(41, 256, 83, 191, 'M7 225 L47 217 L60 203 L63 192 L71 185 L78 181 L81 173 L99 180 L103 213 '
+                + 'L85 227 L72 242 L66 264 L7 264 Z'),
+            near: shin(116, 258, 145, 171, 'M86 265 L86 234 L107 229 L105 217 L116 204 L116 170 '
+                + 'L147 148 L163 161 L166 177 L166 194 L168 207 L154 224 L144 259 L141 265 Z'),
+            far: shin(171, 254, 183, 170, 'M143 265 L145 236 L163 230 L171 207 L167 183 L161 166 '
+                + 'L199 153 L204 175 L205 192 L216 199 L198 238 L189 263 Z'),
+            hock: shin(255, 257, 218, 147, 'M202 169 L216 138 L229 136 L246 154 L263 166 L277 174 L281 208 L288 265 '
+                + 'L221 265 L228 229 L222 209 L212 197 L204 192 Z'),
+            body: body(148, 179, 'M31 143 L34 106 L90 43 L184 44 L198 86 L204 119 L226 122 '
+                + 'L243 141 L239 147 L234 147 L231 145 L230 154 L226 165 L225 159 L222 156 '
+                + 'L223 162 L223 172 L219 169 L213 165 L210 161 L215 168 L220 172 L220 178 L222 184 '
+                + 'L217 179 L215 174 L214 182 L211 191 L207 185 L204 181 '
+                + 'L198 177 L188 173 L179 175 L172 181 L164 185 L159 182 L158 178 L155 175 L156 167 '
+                + 'L155 160 L153 164 L148 160 L140 166 L136 173 L132 178 L132 171 L130 174 L126 178 '
+                + 'L123 185 L122 192 L125 190 L125 196 L133 192 L125 214 L115 222 L103 214 L99 206 '
+                + 'L97 201 L94 196 L92 191 L88 196 L83 201 L83 193 L81 190 L76 187 L75 191 L72 193 L67 195 '
+                + 'L60 184 L45 163 L31 152 Z'),
             tail: joint(213, 133, 'M209 120 L199 100 L198 68 L197 27 L297 25 L300 175 L245 153 L229 144 L220 129 Z'),
-            head: joint(87, 140, 'M6 156 L56 73 L115 53 L92 113 L102 155 L84 196 L58 208 L30 214 L6 196 Z')
+            // Follow the brow, ear and cheek tufts. The crest and glowing scars belong to the torso.
+            head: joint(56, 136, 'M6 156 L27 137 L31 146 L35 141 L40 136 L38 142 L43 138 L50 133 L56 126 '
+                + 'L61 124 L60 133 L65 127 L70 124 L85 120 L95 117 L100 114 L95 123 L90 133 L85 140 '
+                + 'L79 144 L87 146 L94 145 L100 143 L96 148 L90 152 L95 155 L99 162 L92 160 L81 160 '
+                + 'L86 165 L87 172 L80 169 L74 170 L71 172 L76 176 L78 182 L71 180 L65 182 L59 186 L56 194 '
+                + 'L56 210 L30 214 L6 196 Z')
         },
         move({ body, tail, head }, breath, sway, prowl, strike, phase) {
-            body.y = 179 - 2 * breath + 2.8 * prowl;
+            // Let the shoulders dip on the lunge while the hips stay over the rear legs.
+            body.y = 179 - 1.5 * breath + 1.8 * prowl + 4.1 * strike - 2.2 * sway;
             body.angle = 1.3 * sway - 2 * strike;
             head.angle = 2.5 * breath - 7 * prowl + 5 * strike;
             tail.angle = 5 * Math.sin(phase * 0.6 - 0.5) + 5 * prowl + 6 * strike;

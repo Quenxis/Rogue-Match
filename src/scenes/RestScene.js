@@ -1,4 +1,6 @@
-import { backdrop } from '../view/RouteUI.js';
+import { action, backdrop } from '../view/RouteUI.js';
+import { offerGems } from '../logic/GemBag.js';
+import { gemBagView } from '../view/GemBagView.js';
 import { runManager } from '../core/RunManager.js';
 import { masteryManager } from '../logic/MasteryManager.js';
 import { TopBar } from '../view/TopBar.js';
@@ -23,7 +25,13 @@ export class RestScene extends Phaser.Scene {
         backdrop(this);
         this.options = this.add.container(0, 0);
         const title = this.label(960, 133, 'At the Campfire', 56, '#ffe2ac', 'Georgia');
-        this.options.add([title, this.label(960, 198, 'Rest or train once before the boss.', 25)]);
+        this.options.add([title, this.label(960, 198, 'Choose one camp action before the boss.', 25)]);
+        this.bagOffers = null;
+        if (!runManager.campBagUsed) {
+            this.options.add(action(this, 960, 986, 585, 'Reshape Gem Bag   ·   Once per run at camp', () => {
+                this.openBag();
+            }, true));
+        }
         this.options.add(this.add.rectangle(455, 598, 530, 666, 0x1d141c, 0.96).setStrokeStyle(2, 0x966041));
         this.options.add(this.add.rectangle(1240, 598, 978, 666, 0x101928, 0.97).setStrokeStyle(2, 0x637b98));
         this.options.add(this.label(455, 325, 'Recover', 36, '#ffc986', 'Georgia'));
@@ -143,6 +151,27 @@ export class RestScene extends Phaser.Scene {
             .on('pointerout', () => bg.setFillStyle(color, 1));
         container.add([bg, text]);
         return container;
+    }
+
+    openBag() {
+        if (this.hasActed || this.actionPending || runManager.campBagUsed) return;
+        this.options.setVisible(false);
+        this.restBtn.setVisible(false);
+        const title = this.label(960, 171, 'Reshape your Gem Bag', 54, '#ffe2ac', 'Georgia');
+        const note = this.label(960, 241, 'Trading replaces rest or training. Only one camp trade per run.', 25);
+        this.bagOffers ??= offerGems(runManager.gemBag);
+        const panel = gemBagView(this, runManager.gemBag, this.bagOffers, message => {
+            panel.destroy();
+            title.destroy();
+            note.destroy();
+            if (message) {
+                runManager.campBagUsed = true;
+                this.finishAction(message);
+            } else {
+                this.options.setVisible(true);
+                this.restBtn.setVisible(true);
+            }
+        }, 'Back to camp');
     }
 
     handleRest(amount) {

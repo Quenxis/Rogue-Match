@@ -20,6 +20,36 @@ describe('Map checkpoints', () => {
         run.resetRun();
     });
 
+    it('keeps the bag and camp choice, validates counts and loads pre-bag checkpoints', () => {
+        run.gemBag.COIN++;
+        run.gemBag.MANA--;
+        run.enchanted.COIN = 3;
+        run.campBagUsed = true;
+        expect(saveRun(run)).toBe(true);
+        const saved = readRun();
+        run.startNewRun();
+        expect(run.enchanted.COIN).toBe(0);
+        expect(run.campBagUsed).toBe(false);
+        expect(restoreRun(run, saved)).toBe(true);
+        expect(run.gemBag).toMatchObject({ COIN: 7, MANA: 5 });
+        expect(run.campBagUsed).toBe(true);
+        expect(run.enchanted.COIN).toBe(3);
+        for (const COIN of [8, -1, 0.1]) {
+            expect(restoreRun(run, { ...saved, enchanted: { ...saved.enchanted, COIN } })).toBe(false);
+        }
+        delete saved.enchanted;
+        expect(restoreRun(run, saved)).toBe(true);
+        expect(run.enchanted.COIN).toBe(0);
+        for (const change of [{ COIN: 8 }, { COIN: 9, MANA: 3 }, { COIN: 6.5, MANA: 5.5 }]) {
+            expect(restoreRun(run, { ...saved, gemBag: { ...saved.gemBag, ...change } })).toBe(false);
+        }
+        delete saved.gemBag;
+        delete saved.campBagUsed;
+        expect(restoreRun(run, saved)).toBe(true);
+        expect(Object.values(run.gemBag)).toEqual([6, 6, 6, 6, 6, 6]);
+        expect(run.campBagUsed).toBe(false);
+    });
+
     it('resumes at the saved map with the same route, inventory and ranks, without re-equipping relics', () => {
         const trait = 'sword_uncommon_sharpening_stone';
         run.enterNode(run.map[0][0]);

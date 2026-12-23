@@ -6,6 +6,20 @@
 
 ## Current State
 
+- [Special gems and Gemsmith](docs/CURRENT_STATE.md#special-gems-and-gemsmith) are playable.
+  Try Shift+D → Cheats → Play GEMSMITH on a new map, or Enchant gems for a free choice.
+  Run stats separates triggered specials and blasted tiles from matches.
+  In a 0.4.74 Huntress run the owner deliberately pursued enchanted gems. Explosions and synergies
+  often came as surprises, and relics felt like incidental bonuses. Explore how relics could affect
+  deliberate gem placement while keeping unexpected chains.
+
+- The owner deferred [Orc weight transfer](docs/art/CHARACTER_MOTION.md#deferred-until-final-polish)
+  to final polish. Continue with gameplay and mechanics.
+
+- [Gem Bag playtest](docs/CURRENT_STATE.md#gem-bag-playtest) replaces the second regular reward per act.
+  From the map use Shift+D → Cheats → Reshape Gem Bag for a free trade. The book shows counts.
+  Run stats includes each battle's starting bag, matched gems and manual cascades.
+
 - Browser loop: three heroes, Warrior style selection and two 12-tier acts. The opening screen explains
   swap previews. The map shows room progress and a legend. Victory, combat defeat and event defeat
   all show the last room and combat totals. View report opens the latest record before choosing a hero.
@@ -46,7 +60,7 @@
   shield rim during guard and the Crystal Burrower's two claws during its attack.
 - The Spider alternates its two hind legs. Check the Huntress's bow against her cloak and the
   Young Dragon's cheek against the near wing at full extension.
-- **Automated tests** — `npm.cmd test` runs 278 tests in 27 files.
+- **Automated tests** — `npm.cmd test` runs 325 tests in 31 files.
 
 ## How to Run the Game
 

@@ -37,6 +37,24 @@ afterEach(() => {
 });
 
 describe('Local combat records', () => {
+    it('reports the entry bag and distinct manual chains without counting trash or skill conversions', () => {
+        const stats = start();
+        const matches = Array.from({ length: 3 }, () => ({ type: 'COIN' }));
+        for (const swapWave of [1, 2, 3, 1, 0]) combat.handleMatches({ swapWave, matches });
+        stats.recordSwapWave(2, [{ type: 'SHIELD' }, { type: 'TRASH' }]);
+        stats.finish(run, combat);
+        run.gemBag.COIN++;
+        run.gemBag.BOW--;
+        const rows = validBattles(run.battles);
+        expect(rows[0].board).toMatchObject({
+            swaps: 2, chains: 2, extraWaves: 3, longest: 3, matched: { COIN: 12, SHIELD: 1 }
+        });
+        expect(rows[0].board.matched).not.toHaveProperty('TRASH');
+        expect(battleReport(rows)).toContain('Cascades: 2/2 scoring swaps');
+        expect(battleReport(rows)).toContain('Coin 6');
+        expect(validBattles([{ ...rows[0], board: {} }])[0].board).toBeUndefined();
+    });
+
     it.each(['Victory', 'Defeat'])('captures the final fight before resetting on %s', async outcome => {
         run.startNewRun('warrior', 'berserker');
         run.startNextAct();

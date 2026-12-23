@@ -8,10 +8,27 @@ Per `AGENTS.md`, the human project owner is the final authority on game directio
 
 ## 1. Decided by Owner
 
+### Design freedom during development
+
+The owner supports proposals to change, replace or retire any part of the game, including previously approved
+features, items, interactions, Masteries, hero classes and entire systems. The team can recommend removing
+something simply because the game would play better without it, even when no new feature conflicts with it.
+Judge proposals by the player experience. Explain the benefit, the trade-off and a simple way to test the idea.
+Existing implementation effort alone is no reason to keep a mechanic.
+
+For example, if changing gem frequencies makes Midas Touch too strong, consider reworking or retiring
+Midas Touch alongside tuning the frequencies. The team can explore both approaches before making a recommendation.
+No specific change to Midas Touch or the board is approved here.
+
+The owner still decides major changes. Current rules remain in effect until superseded by an approved change.
+Reviewers should distinguish intentional changes within that scope from unintended regressions.
+
+### Current gameplay decisions
+
 | Decision | Outcome & Implementation Status | Evidence |
 | :--- | :--- | :--- |
-| **Mastery pacing experiment** | Offer drafts on regular wins 1, 2, 3, 5, 7 and every other win thereafter, counting across both acts. Elites offer a relic. The Act 1 boss offers a relic followed by a draft. | `src/logic/RewardService.js`, `tests/RewardScene.test.js` |
-| **Campfire training** | Spend a rest site on healing or upgrading one owned Mastery for this run. Relics remain uncapped. | `src/scenes/RestScene.js`, `tests/MasteryRanks.test.js` |
+| **Mastery pacing** | Draft on odd regular wins across acts. Replace the second regular reward in each act with a bag trade and the third in Act I with enchantment. Elites offer a relic. The Act I boss offers a relic followed by a draft. | `src/logic/RewardService.js`, `tests/RewardScene.test.js` |
+| **Campfire** | Choose healing, one Mastery upgrade or a Gem Bag trade. Only one camp trade per run. | `src/scenes/RestScene.js`, `tests/RestScene.test.js` |
 | **Thorns vs. full Block** | Thorns keep firing even when an incoming attack is fully absorbed by Block (`actualDamage === 0`), provided the defender survives. **Implemented.** | `src/combat/entities/Entity.js`, `src/combat/StatusEffectManager.js` (`bf7058e`), `tests/Entity.test.js` |
 | **`thief` event encounter** | Redirected `'thief'` in `events.json` (`mysterious_stranger`) to `'slime'` for now; the `mysterious_stranger` event remains design-unfinished. **Implemented.** | `src/data/events.json` (`5fc50a0`), `tests/EventData.test.js` |
 | **0 HP in an event** | Reaching 0 HP from an event outcome triggers a standard run defeat (`resetRun()` + return to `HeroSelectScene`). **Implemented.** | `src/scenes/EventScene.js` (`5fc50a0`), `tests/EventData.test.js` |
@@ -40,6 +57,25 @@ Sprint 1 tests single-use Strength, 3/5/8 Toxin with overflow, Match-4 Parry,
 under the delegated experiment, separate from the permanent decisions in §1.
 
 ## 3. Balance and variability
+
+### Build identity and replayability
+
+The owner chose strong synergies with occasional extreme combinations (B with some C).
+Prioritize builds that change which moves players seek and how they use their hero's abilities.
+Players should be able to discover different strategies on repeat runs with the same hero.
+An exceptionally strong combination is acceptable when it takes deliberate choices to assemble
+and is not the default outcome of every run.
+
+Following [build research](BUILD_RESEARCH.md), the owner chose Gem Bag option C for the first sprint.
+Pick one of three random gem types to increase, then choose which type to reduce. The
+[playtest limits and timing](CURRENT_STATE.md#gem-bag-playtest) are experimental.
+Skill evolution remains a future idea. Keystones are on hold.
+
+The owner approved six transformations, explosion option B and the Gemsmith puzzle (option C).
+Each enchanted copy keeps its base match type. Blast hits pay base resources and chain through
+other specials once. Only actual matches count for match bonuses. The workshop uses the same
+blast geometry to teach placement and order. The [playtest tuning](CURRENT_STATE.md#special-gems-and-gemsmith)
+is provisional, especially the reward pace, automatic Midas conversions and blast refills.
 
 ### Tactical difficulty B, v0.4.63
 

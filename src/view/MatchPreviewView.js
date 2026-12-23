@@ -1,4 +1,5 @@
 import { previewSwap } from '../combat/MatchPreview.js';
+import { SPECIALS } from '../logic/SpecialGems.js';
 
 const label = key => key === 'currentHP' ? 'HP' : key[0].toUpperCase() + key.slice(1).toLowerCase().replace('_', ' ');
 const amounts = changes => Object.entries(changes).map(([key, n]) => `${n > 0 ? '+' : '−'}${Math.abs(n)} ${label(key)}`);
@@ -18,14 +19,30 @@ export class MatchPreviewView {
         this.clear();
         const { selectedTile, scene, isInputLocked } = this.view;
         const { combatManager: combat, gridLogic: grid } = scene;
-        if (!selectedTile || isInputLocked || grid.pendingResolution || !combat?.canInteract()) return;
+        if (isInputLocked || grid.pendingResolution || !combat?.canInteract()) return;
+        if (!selectedTile) {
+            const item = grid.getItemAt(sprite.getData('row'), sprite.getData('col'));
+            if (!item?.special && !item?.infected) return;
+            const spec = item.special ? SPECIALS[item.type]
+                : { name: 'Infected', description: 'Clear this gem to apply 2 Toxin.', color: 0xbdee6a };
+            const top = scene.opportunityView?.visible ? 272 : 101;
+            this.root = scene.add.container(0, 0).setDepth(180);
+            const title = scene.add.text(58, top + 16, spec.name, { font: 'bold 28px Georgia', color: '#ffe6ad' });
+            const desc = scene.add.text(58, top + 62, spec.description, {
+                font: '23px Arial', color: '#f1f5ff', wordWrap: { width: 440 }
+            });
+            const box = scene.add.rectangle(34, top, 488, desc.height + 86, 0x101b2a, 0.97)
+                .setOrigin(0).setStrokeStyle(2, spec.color);
+            this.root.add([box, title, desc]);
+            return;
+        }
         if (combat.currentMoves <= 0 || !selectedTile.sprite.scene) return;
         const target = { r: sprite.getData('row'), c: sprite.getData('col') };
         if (Math.abs(selectedTile.r - target.r) + Math.abs(selectedTile.c - target.c) !== 1) return;
         const result = previewSwap(combat, grid, selectedTile, target);
         if (!result) return;
 
-        this.root = scene.add.container(0, 0).setDepth(16);
+        this.root = scene.add.container(0, 0).setDepth(180);
         const frame = scene.add.graphics();
         this.root.add(frame);
         const width = 498;
@@ -73,7 +90,10 @@ export class MatchPreviewView {
             notes.push(`Reckoning   ${from} → ${to} base DMG`);
         }
         if (result.possibleCrit) notes.push('50% crit chance · shown without crit');
-        if (result.randomConversion) notes.push('Random conversion after match');
+        if (result.randomConversion) notes.push('Random board effect after match');
+        const { blasts, unlocks } = result.special;
+        if (blasts.length) notes.push(`Blast · ${blasts.length} extra ${blasts.length === 1 ? 'tile' : 'tiles'}`);
+        if (unlocks.length) notes.push(`Unlock · ${unlocks.length} ${unlocks.length === 1 ? 'tile' : 'tiles'}`);
         if (result.technique) notes.push(result.technique);
         if (result.opportunity) notes.push(result.opportunity);
         for (const note of notes) y += text(x, y, note, 21, '#ffda91', width - 44, false) + 8;
@@ -87,6 +107,15 @@ export class MatchPreviewView {
 
         // Mark the actual gems before the swap, even when both endpoints score.
         const side = this.view.tileSize - 7;
+        for (const tile of blasts.concat(unlocks)) {
+            const gem = this.view.sprites[tile.id];
+            if (!gem) continue;
+            const left = gem.x - side / 2;
+            const top = gem.y - side / 2;
+            const tone = unlocks.includes(tile) ? 0x79dcff : 0xff7946;
+            frame.fillStyle(tone, 0.24).fillRoundedRect(left, top, side, side, 12);
+            frame.lineStyle(3, tone, 0.92).strokeRoundedRect(left, top, side, side, 12);
+        }
         for (const match of result.matches) {
             const gem = this.view.sprites[match.id];
             if (!gem) continue;

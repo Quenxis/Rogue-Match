@@ -7,6 +7,7 @@
 import { EventBus } from '../core/EventBus.js';
 import { EVENTS, ENTITIES, GAME_SETTINGS, GEM_DROP, GRID_SETTLE_MS } from '../core/Constants.js';
 import { MatchPreviewView } from './MatchPreviewView.js';
+import { animateSpecials, gemTexture } from './SpecialGemArt.js';
 
 const DEBUG = false;
 
@@ -231,7 +232,7 @@ export class GridView {
 
         // --- DETERMINE TEXTURE ---
         // Masquerade Logic: If silent & Trash, show Original Type.
-        let textureKey = item.type;
+        let textureKey = gemTexture(item);
         if ((item.isTrash || item.type === 'TRASH') && item.originalType && silent) {
             textureKey = item.originalType;
         }
@@ -576,8 +577,12 @@ export class GridView {
         }
     }
 
-    animateMatches({ matches }) {
+    animateMatches({ matches, special }) {
         if (!this.scene || !this.scene.sys) return;
+        if (special) {
+            matches = matches.concat(special.blasts);
+            if (!this.skipMode) animateSpecials(this, special.triggers);
+        }
         // If skipping, destroy instantly
         if (this.skipMode) {
             matches.forEach(coord => {
@@ -669,7 +674,7 @@ export class GridView {
                 const targetY = this.getY(row);
                 const x = this.getX(col);
 
-                const sprite = this.scene.add.sprite(x, targetY, item.type);
+                const sprite = this.scene.add.sprite(x, targetY, gemTexture(item));
                 this.tokenContainer.add(sprite);
                 sprite.setDisplaySize(50 * GAME_SETTINGS.GRID_SCALE, 50 * GAME_SETTINGS.GRID_SCALE);
                 this.bindGemInput(sprite, row, col, item.id);
@@ -693,7 +698,7 @@ export class GridView {
             const targetY = this.getY(row);
             const x = this.getX(col);
 
-            const sprite = this.scene.add.sprite(x, startY, item.type);
+            const sprite = this.scene.add.sprite(x, startY, gemTexture(item));
             this.tokenContainer.add(sprite);
             sprite.setDisplaySize(50 * GAME_SETTINGS.GRID_SCALE, 50 * GAME_SETTINGS.GRID_SCALE);
             this.bindGemInput(sprite, row, col, item.id);
@@ -832,13 +837,14 @@ export class GridView {
         if (sprite) {
             const r = sprite.getData('row');
             const c = sprite.getData('col');
-            const newSprite = this.createToken(r, c, item, silent);
+            this.createToken(r, c, item, silent);
+            const newSprite = this.sprites[item.id];
 
             // Pop Animation
             if (!silent && newSprite) {
                 this.scene.tweens.add({
                     targets: newSprite,
-                    scale: { from: 0.5, to: newSprite.scaleX }, // Pop up
+                    scale: { from: newSprite.scaleX * 0.6, to: newSprite.scaleX },
                     duration: 200,
                     ease: 'Back.out'
                 });

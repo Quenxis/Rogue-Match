@@ -3,6 +3,13 @@
 The owner accepted the current motion pass at playtest 0.4.43. Use these lessons when adding or
 redrawing a fighter. Leave the existing roster as-is unless a new issue or art change calls for a revision.
 
+## Deferred until final polish
+
+- Orc Warrior (owner feedback, 0.4.89). The stance is firmer, but the motion from chest to belt
+  still looks pronounced compared with the nearly still hips and legs. Compare a full breathing
+  cycle and an axe swing at combat size. Tune the balance across the waist while preserving the
+  planted soles and knee-to-cuff contact. The owner accepted the Rat and Dire Wolf for now.
+
 ## Before painting
 
 - Sketch the resting pose, wind-up and full attack at battle size. Mark the floor, planted toes or roots,
@@ -12,6 +19,8 @@ redrawing a fighter. Leave the existing roster as-is unless a new issue or art c
   and cloth behind a leg. Extend the material through the joint. Avoid baking a second outline underneath.
 - Keep rigid objects whole across crossings. Split the cloth behind a bow into visible regions that
   share a pivot. Give loose hems some delay. Plan which hand holds each item and which parts stay planted.
+- For a weight-bearing paw, try pivoting the whole lower leg around one pad as on the Dire Wolf.
+  Keep the claws on that layer. Check both ends of the weight shift for sliding or a second ankle outline.
 - Keep eyes, cracks and projectile origins identifiable. Save clean transparent edges without a white
   matte or baked floor shadow. Preserve a common canvas, scale and origin across exports.
   Show one representative fighter in combat before producing a series.
@@ -31,6 +40,10 @@ Export a neutral composite for the current pipeline. Changing the crop or propor
   by the claws at full reach. The Rat uses optional `underpaint` paths on the body to continue fur
   lines inside its masked overlaps. The renderer bakes these paths once when building the atlas.
 - Plant the contact point and let the shin follow the knee. Keep knee guards with the appropriate segment.
+  For open boot cuffs like the Orc's, draw the rim on the shin in front of the knee. Continue the
+  skin behind it and check both the deepest lean and the highest point of the breathing cycle.
+  Check knee-to-ankle distance as well as direction. If knees sink into the cuffs, separate chest
+  motion at the belt and constrain the hips to a short arc over the planted ankle.
   A foot that lifts needs to carry its tip. Attach glows and projectile origins to the moving joint with
   [FighterMotion.point](../../src/view/FighterMotion.js). Keep board effects in board coordinates.
 

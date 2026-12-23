@@ -5,6 +5,7 @@
  */
 
 import { audioManager } from '../core/AudioManager.js';
+import { createSpecialTextures } from '../view/SpecialGemArt.js';
 
 export class BootScene extends Phaser.Scene {
     constructor() {
@@ -66,6 +67,7 @@ export class BootScene extends Phaser.Scene {
     }
 
     create() {
+        createSpecialTextures(this);
         // Init Audio Manager
         audioManager.init(this);
 

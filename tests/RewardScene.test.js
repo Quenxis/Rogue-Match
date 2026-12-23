@@ -29,20 +29,28 @@ describe('RewardScene (B4)', () => {
         runManager.startNewRun('warrior');
     });
 
-    it('offers Masteries on regular wins 1, 2, 3, 5, 7 across acts and resets between runs', () => {
+    it('offers the bag on each second victory and enchants on the third win of Act I', () => {
         const offers = [];
+        const bags = [];
+        const enchants = [];
         for (let win = 1; win <= 8; win++) {
             if (win === 5) runManager.startNextAct();
             const node = runManager.map[runManager.currentTier][0];
             node.type = 'BATTLE';
             runManager.enterNode(node);
-            const plan = rewardService.victoryPlan(node.type, runManager.regularWins, runManager.currentActIndex);
+            const plan = rewardService.victoryPlan(
+                node.type, runManager.regularWins, runManager.currentActIndex, runManager.regularWinsInAct
+            );
             if (plan.mastery) offers.push(win);
+            if (plan.gemBag) bags.push(win);
+            if (plan.enchant) enchants.push([win, plan.enchant]);
             runManager.completeLevel();
             runManager.completeLevel();
             expect(runManager.regularWins).toBe(win);
         }
-        expect(offers).toEqual([1, 2, 3, 5, 7]);
+        expect(offers).toEqual([1, 5, 7]);
+        expect(enchants).toEqual([[3, 2]]);
+        expect(bags).toEqual([2, 6]);
         runManager.startNewRun();
         expect(runManager.regularWins).toBe(0);
     });

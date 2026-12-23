@@ -8,9 +8,13 @@ import { EventBus } from '../core/EventBus.js';
 import { EVENTS, GAME_SETTINGS, GRID_SETTLE_MS } from '../core/Constants.js';
 import { ITEM_TYPES, GridItem } from './GridDetails.js';
 import { runManager } from '../core/RunManager.js';
+import { gemPool } from './GemBag.js';
+import { planSpecials, transformSurvivors } from './SpecialGems.js';
 
 export class GridData {
-    constructor(rows, cols) {
+    constructor(rows, cols, bag = runManager.gemBag, enchanted = runManager.enchanted) {
+        this.gemPool = gemPool(bag);
+        this.specialOdds = Object.fromEntries(Object.keys(bag).map(type => [type, enchanted[type] / bag[type]]));
         this.rows = rows;
         this.cols = cols;
         this.grid = []; // 2D Array: grid[row][col]
@@ -78,6 +82,8 @@ export class GridData {
             const item = entry.item;
 
             item.isTrash = true;
+            item.special = false;
+            item.infected = false;
             item.originalType = item.type; // Optional: if we want to revert? But usually permanent.
             item.type = 'TRASH'; // Or keep type but treat as trash?
             // Spec: "Mění typ drahokamu na bezbarvý/neutrální... Netvoří trojice."
@@ -94,6 +100,12 @@ export class GridData {
      * Initialize the grid with random items.
      * Ensures no initial matches exist.
      */
+    drawnGem(type, id) {
+        const item = new GridItem(type, id);
+        if (this.specialOdds[type] && Math.random() < this.specialOdds[type]) item.special = true;
+        return item;
+    }
+
     initialize() {
         let attempts = 0;
         let valid = false;
@@ -102,8 +114,7 @@ export class GridData {
             attempts++;
             this.grid = [];
             let idCounter = 0;
-            // Exclude EMPTY from random generation
-            const types = Object.values(ITEM_TYPES).filter(t => t !== ITEM_TYPES.EMPTY);
+            const types = this.gemPool;
 
             for (let r = 0; r < this.rows; r++) {
                 const row = [];
@@ -113,7 +124,7 @@ export class GridData {
                         randomType = types[Math.floor(Math.random() * types.length)];
                     } while (this.wouldCauseMatch(r, c, randomType, row)); // Prevent pre-matches
 
-                    row.push(new GridItem(randomType, `item_${idCounter++}`));
+                    row.push(this.drawnGem(randomType, `item_${idCounter++}`));
                 }
                 this.grid.push(row);
             }
@@ -211,6 +222,8 @@ export class GridData {
         return this.grid.map(row => row.map(item => ({
             type: item.type,
             id: item.id,
+            special: item.special,
+            infected: item.infected,
             isLocked: item.isLocked,
             isTrash: item.isTrash
         })));
@@ -307,25 +320,21 @@ export class GridData {
         }
     }
 
-    async resolveCascade(matches, directSwap = false) {
-        // 0. Include Adjacent Trash in Matches (Destruction Logic)
-        const trashMatches = this.checkAdjacentTrash(matches);
-        // Combine matches, ensuring no duplicates if possible (though Set inside checkAdjacentTrash helps)
-        // Actually, let's just push unique items to matches array if formatted same
-        trashMatches.forEach(tm => {
-            // Check if already in matches to avoid double counting?
-            if (!matches.some(m => m.r === tm.r && m.c === tm.c)) {
-                matches.push(tm);
-            }
-            if (!matches.some(m => m.r === tm.r && m.c === tm.c)) {
-                matches.push(tm);
-            }
-        });
+    async resolveCascade(matches, directSwap = false, swapWave = directSwap ? 1 : 0) {
+        matches = matches.concat(this.checkAdjacentTrash(matches));
+        const special = planSpecials(this.grid, matches);
+        for (const { r, c } of special.unlocks) {
+            const item = this.grid[r][c];
+            item.isLocked = false;
+            EventBus.emit(EVENTS.GRID_ITEM_UPDATED, { item });
+        }
 
         // 1. Clear Matched Items
-        matches.forEach(({ r, c }) => {
+        matches.concat(special.blasts).forEach(({ r, c }) => {
             if (this.grid[r][c].type !== ITEM_TYPES.EMPTY) {
                 // Clear state
+                this.grid[r][c].special = false;
+                this.grid[r][c].infected = false;
                 this.grid[r][c].isLocked = false;
                 this.grid[r][c].isTrash = false;
                 this.grid[r][c].type = ITEM_TYPES.EMPTY;
@@ -335,7 +344,9 @@ export class GridData {
         // 2. Emit Event AFTER clearing grid so listeners don't re-find the same gems
         // CRITICAL: Tell View about ALL matches (core + adjacent trash)
         const conversions = [];
-        EventBus.emit(EVENTS.MATCHES_FOUND, { matches, directSwap, beforeGravity: task => conversions.push(task) });
+        EventBus.emit(EVENTS.MATCHES_FOUND, {
+            matches, special, directSwap, swapWave, beforeGravity: task => conversions.push(task)
+        });
 
         // Keep targets stationary until the sparks land. Separate groups pick from the updated board.
         const animation = new Promise(resolve => setTimeout(resolve, this.isFastForward ? 1 : 300));
@@ -345,10 +356,12 @@ export class GridData {
         }
         await animation;
         if (this.isDestroyed) return;
+        const update = item => EventBus.emit(EVENTS.GRID_ITEM_UPDATED, { item });
+        transformSurvivors(this.grid, special.triggers, update, directSwap);
 
         // Existing and incoming gems fall as one stack in each column.
         this.applyGravity();
-        this.refill();
+        this.refill(special.blasts);
         await new Promise(resolve => setTimeout(resolve, this.isFastForward ? 1 : GRID_SETTLE_MS));
         if (this.isDestroyed) return;
 
@@ -360,7 +373,7 @@ export class GridData {
             // CRITICAL: Tell the View to animate these matches!
             // EventBus.emit(EVENTS.MATCHES_FOUND, { matches: newMatches }); // MOVED to handleMatchResolution logic
 
-            await this.resolveCascade(newMatches);
+            await this.resolveCascade(newMatches, false, swapWave ? swapWave + 1 : 0);
         } else {
             // MATCHING SETTLED - CHECK FOR DEADLOCK
             if (!this.hasPossibleMoves()) {
@@ -474,6 +487,8 @@ export class GridData {
         this.grid.forEach(row => row.forEach(item => {
             flatItems.push({
                 type: item.type,
+                special: item.special,
+                infected: item.infected,
                 isLocked: item.isLocked,
                 isTrash: item.isTrash,
                 id: item.id
@@ -494,6 +509,8 @@ export class GridData {
                 for (let c = 0; c < this.cols; c++) {
                     const info = flatItems[idx++];
                     this.grid[r][c].type = info.type;
+                    this.grid[r][c].special = info.special;
+                    this.grid[r][c].infected = info.infected;
                     // CRITICAL: Must update Lock/Trash state for simulation to be valid!
                     this.grid[r][c].isLocked = info.isLocked;
                     this.grid[r][c].isTrash = info.isTrash;
@@ -515,6 +532,8 @@ export class GridData {
                     const info = flatItems[idx++];
                     const item = this.grid[r][c];
                     item.type = info.type;
+                    item.special = info.special;
+                    item.infected = info.infected;
                     item.isLocked = info.isLocked;
                     item.isTrash = info.isTrash;
                     item.id = info.id;
@@ -556,7 +575,7 @@ export class GridData {
                         // If we leave it as TRASH type but !isTrash, it might act weird if not handled.
                         // Safest: Reroll type now or let reshuffle handle it if we change type here.
                         // Let's randomize it to a valid base type.
-                        const types = Object.values(ITEM_TYPES).filter(t => t !== ITEM_TYPES.EMPTY);
+                        const types = this.gemPool;
                         item.type = types[Math.floor(Math.random() * types.length)];
                     }
                 }
@@ -613,12 +632,14 @@ export class GridData {
         return 0;
     }
 
-    refill() {
+    refill(blasts = []) {
+        // A blast can set off any existing special, but its own replacements are ordinary.
+        const plain = Array(this.cols).fill(0);
+        for (const tile of blasts) plain[tile.c]++;
         const newItems = [];
         let idCounter = Date.now();
 
-        // Include MANA, exclude EMPTY
-        const types = Object.values(ITEM_TYPES).filter(t => t !== ITEM_TYPES.EMPTY);
+        const types = this.gemPool;
 
         for (let c = 0; c < this.cols; c++) {
             for (let r = 0; r < this.rows; r++) {
@@ -648,7 +669,9 @@ export class GridData {
                         }
                     } while (!valid && attempts < 10);
 
-                    const newItem = new GridItem(randomType, `item_${idCounter++}_${r}_${c}`);
+                    const id = `item_${idCounter++}_${r}_${c}`;
+                    const newItem = plain[c] > 0 ? new GridItem(randomType, id) : this.drawnGem(randomType, id);
+                    if (plain[c] > 0) plain[c]--;
                     this.grid[r][c] = newItem;
 
                     newItems.push({
@@ -791,7 +814,8 @@ export class GridData {
             for (let c = 0; c < this.cols; c++) {
                 const item = this.grid[r][c];
                 // console.log(`[DEBUG] Check ${r},${c}: Locked=${item.isLocked}, Trash=${item.isTrash}, Type=${item.type}`);
-                if (!item.isLocked && !item.isTrash && item.type !== ITEM_TYPES.EMPTY && item.type !== targetType) {
+                if (!item.isLocked && !item.isTrash && !item.special && !item.infected
+                    && item.type !== ITEM_TYPES.EMPTY && item.type !== targetType) {
                     candidates.push({ r, c, id: item.id });
                 }
             }
@@ -817,9 +841,10 @@ export class GridData {
         if (this.isDestroyed) return [];
 
         // 4. Convert
-        selected.forEach(({ r, c }) => {
+        selected.forEach(({ r, c }, index) => {
             const item = this.grid[r][c];
             item.type = targetType;
+            if (index === 0 && options.enchantFirst) item.special = true;
             // Trigger visual update for this specific item
             EventBus.emit(EVENTS.GRID_ITEM_UPDATED, { item: item });
         });

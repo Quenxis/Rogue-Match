@@ -13,6 +13,13 @@ describe('Build book and reward comparisons', () => {
         run.resetRun();
     });
 
+    it('shows a build-specific tip for an enchanted bag even without a paired Mastery', () => {
+        const note = () => getRewardNote({ type: 'RELIC', id: 'merchants_blade' });
+        expect(note().label).toBe('After equipping');
+        run.enchanted.COIN = 2;
+        expect(note().label).toBe('With Midas Coin');
+    });
+
     it('uses the combat fallback and keeps same-tier effects, passives and eligible relics', () => {
         const passive = 'bow_barbed_tips';
         run.unlockMastery(passive);

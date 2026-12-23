@@ -302,11 +302,12 @@ export class MasteryManager {
             rarity: RARITY.RARE,
             trigger: TRIGGERS.MATCH_4,
             values: [1, 2, 3],
-            description: amount => `Match-4 [icon:icon_coin] converts ${amount} random `
-                + (amount === 1 ? 'gem' : 'gems') + ' into [icon:icon_coin].',
+            description: amount => `Match-4 [icon:icon_coin] turns ${amount} random `
+                + (amount === 1 ? 'gem' : 'gems') + ' into Coins. On a direct swap, the first is a Midas Coin.',
             execute: (context, amount) => {
                 const convert = async grid => {
                     const converted = await grid.transmuteRandomGems(amount, GEM_TYPES.COIN, {
+                        enchantFirst: context.directSwap,
                         duringMatch: !!context.beforeGravity,
                         preModificationCallback: targets => new Promise(resolve => {
                             if (!targets.length) return resolve();

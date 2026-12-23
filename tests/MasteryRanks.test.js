@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 describe('Campfire training', () => {
-    it('converts the three selected Midas III gems before gravity, within the original cascade', async () => {
+    it.each([false, true])('converts three Midas III gems before gravity, direct swap %s', async direct => {
         vi.useFakeTimers();
         const grid = new GridData(4, 4);
         grid.initialize();
@@ -36,7 +36,7 @@ describe('Campfire training', () => {
             vi.spyOn(grid, 'refill').mockImplementation(() => {});
             vi.spyOn(grid, 'hasPossibleMoves').mockReturnValue(true);
             const check = vi.spyOn(grid, 'findMatches').mockReturnValue([]);
-            const pending = grid.handleMatchResolution(matches);
+            const pending = grid.handleMatchResolution(matches, direct);
             await vi.advanceTimersByTimeAsync(500);
             expect(gravity).not.toHaveBeenCalled();
             const { targets, onComplete } = onCast.mock.calls[0][0];
@@ -46,6 +46,8 @@ describe('Campfire training', () => {
             await pending;
             expect(gravity).toHaveBeenCalledOnce();
             expect(check).toHaveBeenCalledOnce();
+            expect(grid.grid.flat().filter(gem => gem.special).map(gem => gem.id))
+                .toEqual(direct ? [targets[0].id] : []);
             for (const target of targets) {
                 expect(grid.grid[target.r][target.c]).toMatchObject({ id: target.id, type: 'COIN' });
             }

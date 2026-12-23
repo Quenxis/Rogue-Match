@@ -11,6 +11,7 @@ import { RewardScene } from '../scenes/RewardScene.js';
 import { ShopScene } from '../scenes/ShopScene.js';
 import { EventScene } from '../scenes/EventScene.js';
 import { VaultScene } from '../scenes/VaultScene.js';
+import { GemsmithScene } from '../scenes/GemsmithScene.js';
 import { TreasureScene } from '../scenes/TreasureScene.js';
 import { logManager } from './LogManager.js';
 import { initDebugTools } from './DebugTools.js';
@@ -31,7 +32,7 @@ const config = {
     backgroundColor: '#000000',
     scene: [
         BootScene, HeroSelectScene, MapScene, BattleScene, RewardScene, ShopScene,
-        EventScene, TreasureScene, RestScene, VaultScene
+        EventScene, TreasureScene, RestScene, VaultScene, GemsmithScene
     ],
     scale: {
         mode: Phaser.Scale.FIT,

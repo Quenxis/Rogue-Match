@@ -6,11 +6,13 @@ import { POTION_DATA } from './Constants.js';
 import { masteryManager } from '../logic/MasteryManager.js';
 import { archiveRun, validBattles } from './RunStats.js';
 import { restoreOpportunities } from '../combat/Opportunities.js';
+import { validGemBag } from '../logic/GemBag.js';
+import { validEnchants } from '../logic/SpecialGems.js';
 
 const KEY = 'rogue-match.run';
 const FORMAT = 1;
 const potions = new Map(Object.values(POTION_DATA).map(potion => [potion.id, potion]));
-const rooms = ['BATTLE', 'ELITE', 'BOSS', 'REST', 'SHOP', 'TREASURE', 'EVENT', 'VAULT'];
+const rooms = ['BATTLE', 'ELITE', 'BOSS', 'REST', 'SHOP', 'TREASURE', 'EVENT', 'VAULT', 'GEMSMITH'];
 const count = value => Number.isSafeInteger(value) && value >= 0;
 
 function validMap({ currentActIndex, currentTier, map }) {
@@ -32,6 +34,9 @@ function valid(save) {
     const { player, masteries, previousDraft, regularWins, specialization } = save;
     const loadout = heroLoadout(save.selectedHeroId, specialization);
     if (specialization !== undefined && specialization !== loadout.specialization) return false;
+    if (save.gemBag !== undefined && !validGemBag(save.gemBag)) return false;
+    if (save.enchanted !== undefined && !validEnchants(save.enchanted, save.gemBag)) return false;
+    if (save.campBagUsed !== undefined && typeof save.campBagUsed !== 'boolean') return false;
     return count(regularWins) && count(player?.currentHP) && player.currentHP > 0
         && count(player.maxHP) && player.currentHP <= player.maxHP && count(player.gold)
         && Array.isArray(player.relics) && player.relics.every(id => Object.hasOwn(RELICS, id))
@@ -47,6 +52,9 @@ export function saveRun(run) {
     const save = {
         format: FORMAT, currentActIndex, currentTier, map, selectedHeroId, regularWins, previousDraft,
         specialization: run.specialization,
+        gemBag: run.gemBag,
+        enchanted: run.enchanted,
+        campBagUsed: run.campBagUsed,
         battles: run.battles,
         opportunities: run.opportunities,
         player: {
@@ -94,6 +102,9 @@ export function restoreRun(run, save) {
     run.map = save.map;
     run.currentNode = run.map[run.currentTier - 1]?.find(node => node.status === 'COMPLETED') ?? null;
     run.regularWins = save.regularWins;
+    if (save.gemBag) run.gemBag = { ...save.gemBag };
+    if (save.enchanted) run.enchanted = { ...save.enchanted };
+    run.campBagUsed = save.campBagUsed ?? false;
     run.previousDraft = save.previousDraft;
     run.matchMasteries = new Set(save.masteries.map(([id]) => id));
     run.masteryRanks = new Map(save.masteries.filter(([, rank]) => rank > 1));

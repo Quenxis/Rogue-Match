@@ -31,13 +31,18 @@ The human owner acts as studio owner / CEO and is the final authority on:
 - Deleting project files, committing (unless pre-authorized for the task), merging into `dev`/`main`, or pushing to `origin`
 
 ## Development & Code Quality Principles
-- Understand existing code before modifying it; avoid unnecessary rewrites and preserve valuable existing mechanics.
+- Understand existing code before modifying it. Avoid unnecessary rewrites and unintended regressions.
 - Separate game logic (`src/logic/`, `src/combat/`), rendering (`src/scenes/`, `src/view/`), content (`src/data/`), and persistence. Keep gameplay logic testable without Phaser where practical.
 - Use data-driven content (`src/data/`, `src/core/Constants.js`) and avoid global mutable state or duplicated logic.
 - No minification; keep lines under ~120 characters, one statement per line, clear names, and meaningful abstractions.
 - Do not silently change public interfaces, and do not add placeholder implementations presented as finished features.
 
 ## Division of work
+- The owner welcomes proposals to rethink any part of the game, from a single item to an entire class or system.
+  Flag features that add little, duplicate other mechanics or limit better ideas. Consider reworking or removing them.
+  Explain what players gain and lose. Keep implementation within the approved scope.
+  When reviewing a change, preserve behavior outside that scope and verify the intended new behavior within it.
+  See [design freedom during development](docs/DECISIONS.md#design-freedom-during-development).
 - The team builds playable features, proposes design options with trade-offs, creates and integrates assets,
   diagnoses bugs and verifies technical correctness. Prioritize a small playable change over a long proposal.
 - The owner playtests for fun, difficulty, pacing and readability, selects art direction and makes final decisions.
@@ -82,8 +87,11 @@ For every meaningful task:
 - **Specialists (read-only during audits/reviews):**
   - `game-architect` — architecture, coupling, technical debt, Steam packaging
   - `game-designer` — Match-3/combat/progression design, UX, scope guard (proposes, never decides)
+  - `animation-vfx` — fighter motion, layer separation, effect timing, alignment and visual checks
   - `qa-engineer` — test coverage, bug reproduction, lifecycle/async checks, verification scenarios
   - `code-reviewer` — independent `git diff` review against scope, single-source-of-truth, and `AGENTS.md`
-  - `executive-advisor` — Czech-language CEO/producer advisor evaluating Codex/team deliverables against Steam scope and value
-- **Tool configs:** Antigravity reads `.agents/agents/*.md`; OpenAI Codex reads `.codex/config.toml` and `.codex/agents/*.toml`. In environments without subagents, the main agent must run an explicit self-review pass on its own `git diff` before reporting completion.
+  - `executive-advisor` — optional second opinion in Czech on player value, priorities, cost and Steam scope
+- **Codex configuration:** `.codex/config.toml` and `.codex/agents/*.toml`.
+  Name reusable tasks by specialty (e.g. `animation_review`), keeping character names in the task description.
+  If subagents are unavailable, the main agent must explicitly review its own `git diff` before reporting completion.
 - **Rules:** Two agents must never edit the same files simultaneously; the agent that implements a change never reviews it.

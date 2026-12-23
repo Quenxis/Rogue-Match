@@ -5,6 +5,9 @@ import { RELICS } from '../data/relics.js';
 import { TopBar } from '../view/TopBar.js';
 import { MasteryCard } from '../view/MasteryCard.js';
 import { getRewardNote } from '../logic/BuildGuide.js';
+import { offerGems } from '../logic/GemBag.js';
+import { gemBagView } from '../view/GemBagView.js';
+import { enchantView } from '../view/EnchantView.js';
 
 const STAGE_CLICK_GUARD_MS = 400;
 
@@ -16,12 +19,18 @@ export class RewardScene extends Phaser.Scene {
     init(data = {}) {
         const rewards = data.rewards || {};
         this.treasure = !!data.treasure;
+        this.debugBag = !!data.debugBag;
+        this.bagReward = this.debugBag || !!rewards.gemBag;
+        this.debugEnchant = !!data.debugEnchant;
+        this.forgeCount = data.forgeCount ?? 0;
+        this.enchantCount = this.debugEnchant ? 2 : this.forgeCount || rewards.enchant;
         this.baseGold = rewards.gold ?? 10;
         this.specialChoices = Array.isArray(rewards.choices) ? rewards.choices : [];
         this.tier = data.tier !== undefined ? data.tier : (runManager.currentTier ?? 0);
         this.offerMastery = rewards.mastery ?? true;
         this.stage = this.specialChoices.length ? 'RELIC' : this.offerMastery ? 'MASTERY' : 'SUPPLIES';
         this.hasChosen = false;
+        this.finished = false;
         this.acceptChoiceAt = 0;
         this.goldAdded = false;
         this.rewardCards = [];
@@ -35,12 +44,35 @@ export class RewardScene extends Phaser.Scene {
         backdrop(this, 0.61);
 
         // Add base gold immediately
-        if (!this.goldAdded && !this.treasure) {
+        if (!this.goldAdded && !this.treasure && !this.debugBag && !this.debugEnchant && !this.forgeCount) {
             runManager.addGold(this.baseGold);
             this.goldAdded = true;
         }
 
         this.topBar = new TopBar(this);
+        if (this.enchantCount) {
+            const subtitle = this.debugEnchant ? 'Dev Menu   ·   Free enchantment'
+                : this.forgeCount ? 'Gem Workshop' : `Victory   ·   +${this.baseGold} Gold`;
+            this.add.text(centerX, 142, subtitle, { font: 'bold 26px Arial', color: '#f3cd85' }).setOrigin(0.5);
+            enchantView(this, runManager, this.enchantCount, this.debugEnchant, changed => {
+                if (changed) this.time.delayedCall(950, () => this.finishRewards());
+                else this.finishRewards();
+            });
+            return;
+        }
+        if (this.bagReward) {
+            const subtitle = this.debugBag ? 'Dev Menu   ·   Free exchange' : `Victory   ·   +${this.baseGold} Gold`;
+            this.add.text(centerX, 155, subtitle, { font: 'bold 26px Arial', color: '#f3cd85' }).setOrigin(0.5);
+            this.add.text(centerX, 232, 'Reshape your Gem Bag', {
+                font: 'bold 58px Georgia', color: '#fff2d6'
+            }).setOrigin(0.5);
+            const bag = runManager.gemBag;
+            gemBagView(this, bag, offerGems(bag), message => {
+                if (message) this.time.delayedCall(800, () => this.finishRewards());
+                else this.finishRewards();
+            });
+            return;
+        }
         this.add.text(centerX, 131, this.treasure ? 'T R E A S U R E' : 'V I C T O R Y', {
             font: 'bold 26px Arial', color: '#f3cd85'
         }).setOrigin(0.5);
@@ -189,7 +221,9 @@ export class RewardScene extends Phaser.Scene {
     }
 
     finishRewards() {
-        runManager.completeLevel();
+        if (this.finished) return;
+        this.finished = true;
+        if (!this.debugBag && !this.debugEnchant) runManager.completeLevel();
         this.scene.start('MapScene');
     }
 }

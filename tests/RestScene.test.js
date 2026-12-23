@@ -13,6 +13,51 @@ if (typeof globalThis.Phaser === 'undefined') {
 const { RestScene } = await import('../src/scenes/RestScene.js');
 
 describe('RestScene double-click guard (B14)', () => {
+    it('keeps camp offers after backing out and spends the action as soon as the trade commits', () => {
+        runManager.startNewRun();
+        const scene = Object.create(RestScene.prototype);
+        const buttons = new Map();
+        function box(x, y) {
+            const item = {
+                setInteractive: () => item,
+                setStrokeStyle: () => item,
+                setFillStyle: () => item,
+                on(event, handler) {
+                    if (event === 'pointerdown') buttons.set([x, y].join(), handler);
+                    return item;
+                }
+            };
+            return item;
+        }
+        scene.add = {
+            rectangle: box,
+            text: () => ({ setOrigin: () => ({ setResolution: () => ({ width: 200 }) }) }),
+            image: () => ({ setScale: vi.fn() }),
+            container: () => ({ add: vi.fn(), destroy: vi.fn(), removeAll: vi.fn() })
+        };
+        scene.options = { setVisible: vi.fn() };
+        scene.restBtn = { setVisible: vi.fn() };
+        scene.label = () => ({ destroy: vi.fn() });
+        scene.finishAction = vi.fn();
+        scene.openBag();
+        const offers = scene.bagOffers;
+        const before = { ...runManager.gemBag };
+        buttons.get('564,450')();
+        buttons.get('0,0')();
+        expect(scene.options.setVisible).toHaveBeenLastCalledWith(true);
+        expect(runManager.gemBag).toEqual(before);
+        expect(runManager.campBagUsed).toBe(false);
+        scene.openBag();
+        expect(scene.bagOffers).toBe(offers);
+        buttons.get('564,450')();
+        const remove = buttons.get(offers[0] === 'SWORD' ? '645,707' : '435,707');
+        remove();
+        remove();
+        expect(runManager.campBagUsed).toBe(true);
+        expect(runManager.gemBag[offers[0]]).toBe(7);
+        expect(scene.finishAction).toHaveBeenCalledOnce();
+    });
+
     it('spends the camp on a single upgrade, ignoring a second upgrade and healing', () => {
         runManager.startNewRun('warrior');
         runManager.player.currentHP = 20;

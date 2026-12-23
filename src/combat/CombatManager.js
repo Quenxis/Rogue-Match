@@ -131,6 +131,9 @@ export class CombatManager {
      * This ensures win/lose conditions are always checked.
      */
     handleEntityDied(data) {
+        // A lethal match still pays for its whole blast before the victory report is captured.
+        // Player deaths (including Phoenix Feather) must resolve immediately.
+        if (this.resolvingSpecials && !this.player.isDead) return;
         // Delegate all victory/defeat logic to checkWinCondition to ensure proper scene transitions
         this.checkWinCondition();
     }
@@ -321,6 +324,7 @@ export class CombatManager {
 
         const { matches } = data;
         const playerWave = this.turn === ENTITIES.PLAYER;
+        if (playerWave && data.swapWave) this.battleStats?.recordSwapWave(data.swapWave, matches);
         if (playerWave) recordTechniqueMatches(this.enemy.currentIntent, matches);
 
         // 1. Group by Type
@@ -334,7 +338,19 @@ export class CombatManager {
             byType[type].push(m);
         });
 
-        // 2. Resolve Groups (Connected Components)
+        this.resolvingSpecials = !!(data.special?.triggers.length || data.special?.toxin);
+        try {
+            this.resolveGroups(byType, playerWave, data);
+            if (data.special) this.resolveSpecials(data.special);
+        } finally {
+            this.resolvingSpecials = false;
+        }
+        if (playerWave) resolveOpportunity(this, matches, data.special?.blasts);
+        this.emitState();
+        this.checkWinCondition();
+    }
+
+    resolveGroups(byType, playerWave, data) {
         Object.entries(byType).forEach(([type, tiles]) => {
             const groups = this.findConnectedGroups(tiles);
             groups.forEach(group => {
@@ -343,13 +359,38 @@ export class CombatManager {
                     && type !== 'TRASH' && group.length >= intent.matchSize) {
                     intent.broken = true;
                 }
-                this.resolveMatchGroup(type, group.length, group, data.beforeGravity);
+                this.resolveMatchGroup(type, group.length, group, data.beforeGravity, data.directSwap);
             });
         });
 
-        if (playerWave) resolveOpportunity(this, matches);
-        this.emitState();
-        this.checkWinCondition();
+    }
+
+    resolveSpecials({ blasts, triggers, toxin }) {
+        if (!triggers.length && !toxin) return;
+        const p = this.player;
+        const e = this.enemy;
+        if (p.isDead) return;
+        this.battleStats?.recordSpecials(triggers, blasts);
+        // Collateral is not a match. Aggregate hits per damage type so Thorns cannot fire per tile.
+        const counts = {};
+        for (const { type } of blasts) counts[type] = (counts[type] ?? 0) + 1;
+        if (counts.COIN) p.addGold(counts.COIN);
+        if (counts.MANA) p.addMana(counts.MANA);
+        if (counts.SHIELD) p.addBlock(counts.SHIELD);
+        if (counts.POTION) {
+            if (runManager.hasRelic('corrupted_flask')) toxin += counts.POTION;
+            else p.heal(counts.POTION, 'Blast');
+        }
+        if (toxin && !e.isDead) {
+            e.statusManager.applyStack(STATUS_TYPES.TOXIN, toxin);
+            this.events.emit(EVENTS.TOXIN_APPLIED);
+            this.checkToxinOverdose(true);
+        }
+        if (counts.SWORD && !e.isDead) e.takeDamage(counts.SWORD * 2, p);
+        if (counts.BOW && !e.isDead && !p.isDead) e.takeDamage(counts.BOW, p, { isPiercing: true });
+        if (triggers.length) {
+            this.logger.log(`Special gems: ${triggers.length} triggered, ${blasts.length} extra tiles cleared.`, 'info');
+        }
     }
 
     findConnectedGroups(tiles) {
@@ -393,7 +434,7 @@ export class CombatManager {
         return groups;
     }
 
-    resolveMatchGroup(type, size, tiles = [], beforeGravity) {
+    resolveMatchGroup(type, size, tiles = [], beforeGravity, directSwap = false) {
         const p = this.player;
         const e = this.enemy;
         const sm = p.statusManager;
@@ -405,6 +446,7 @@ export class CombatManager {
             combatManager: this,
             matchSize: size,
             matchTiles: tiles,
+            directSwap,
             logger: this.logger,
             onTrait: this.onPreviewTrait,
             beforeGravity,
@@ -613,11 +655,7 @@ export class CombatManager {
         if (this.player.isDead || this.enemy.isDead) return;
         if (this.endingAfterCascade) return;
         const grid = this.scene?.gridLogic ?? window.grid;
-        const waitForBoard = this.opportunity?.status === 'active' || this.enemy.currentIntent?.technique
-            || runManager.hasMastery('coin_rare_midas_touch')
-            || runManager.hasRelic('merchants_blade') || runManager.hasRelic('spellstring')
-            || runManager.hasRelic('gamblers_die');
-        if (grid?.pendingResolution && waitForBoard) {
+        if (grid?.pendingResolution) {
             // Count the last swap's cascades even if End Turn is pressed during the fall.
             this.endingAfterCascade = true;
             grid.setFastForward(true);
@@ -723,10 +761,10 @@ export class CombatManager {
         });
     }
 
-    checkToxinOverdose() {
+    checkToxinOverdose(fromSpecial = false) {
         if (!this.enemy || this.enemy.isDead) return;
 
-        if (runManager.hasRelic('corrupted_flask')) {
+        if (fromSpecial || runManager.hasRelic('corrupted_flask')) {
             let stacks = this.enemy.statusManager.getStack(STATUS_TYPES.TOXIN);
             while (stacks >= 12) {
                 this.logger.log(`OVERDOSE! Exploded for 25 True Damage!`, 'relic');

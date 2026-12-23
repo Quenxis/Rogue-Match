@@ -1,4 +1,4 @@
-import { GAME_SETTINGS } from '../core/Constants.js';
+import { GAME_SETTINGS, GEM_TYPES } from '../core/Constants.js';
 
 // Both the HUD and execution use the same result. Attack values precede Strength and Weakness.
 export function previewTechnique(enemy, grid, moves) {
@@ -31,7 +31,8 @@ export function previewTechnique(enemy, grid, moves) {
         case 'CURSED_SEED': {
             const broken = !!intent.broken;
             const recoil = enemy.damageAfterVulnerability(intent.recoil);
-            const missing = !broken && !grid?.grid?.some(row => row.some(tile => tile.id === intent.seedId));
+            const missing = !broken && !grid?.grid?.some(row =>
+                row.some(tile => tile.id === intent.seedId && tile.type !== GEM_TYPES.EMPTY));
             const intact = !broken && !missing;
             return {
                 name: 'Cursed Seed',

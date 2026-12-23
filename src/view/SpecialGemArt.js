@@ -1,0 +1,91 @@
+import { SPECIALS } from '../logic/SpecialGems.js';
+
+// Layer a small enamel sigil and directional sparks onto the current item art.
+// Keep this atlas separate so the base illustrations can be replaced independently.
+export function createSpecialTextures(scene) {
+    for (const [type, spec] of Object.entries(SPECIALS)) {
+        const image = scene.textures.get(type).getSourceImage();
+        for (const infected of [false, true]) {
+            const key = (infected ? 'infected_' : 'enchanted_') + type;
+            if (scene.textures.exists(key)) continue;
+            const texture = scene.textures.createCanvas(key, 144, 144);
+            const ctx = texture.getContext();
+            const color = infected ? '#c1f535' : '#' + spec.color.toString(16).padStart(6, '0');
+            const glow = ctx.createRadialGradient(72, 72, 6, 72, 72, 71);
+            glow.addColorStop(0, color + 'c0');
+            glow.addColorStop(0.62, color + '64');
+            glow.addColorStop(1, color + '00');
+            ctx.fillStyle = glow;
+            ctx.fillRect(0, 0, 144, 144);
+            ctx.shadowColor = color;
+            ctx.shadowBlur = 10;
+            ctx.drawImage(image, 0, 0, 144, 144);
+            ctx.fillStyle = color;
+            for (const [x, y, d] of [[24, 49, 9], [42, 18, 5], [119, 72, 6]]) {
+                ctx.fill(new Path2D(`M${x} ${y - d}l2 ${d - 2} 5 2 -5 2 -2 ${d - 2} -2 ${2 - d} -5 -2 5 -2Z`));
+            }
+            ctx.translate(111, 109);
+            const rim = new Path2D('M0 -30 L30 0 0 30 -30 0 Z');
+            ctx.fillStyle = '#100f20';
+            ctx.fill(rim);
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 4;
+            ctx.stroke(rim);
+            ctx.fillStyle = color;
+            ctx.fill(new Path2D(infected ? 'M0 -18 Q-24 13 0 14 Q24 13 0 -18' : sigils[type]));
+            texture.refresh();
+        }
+    }
+}
+
+const sigils = {
+    SWORD: 'M-19 0 L-7 -9 -7 -4 7 -4 7 -9 19 0 7 9 7 4 -7 4 -7 9Z',
+    MANA: 'M6 -20 L-12 3 -2 3 -7 20 12 -4 2 -4Z',
+    SHIELD: 'M-13 -10 H-5 V2 A5 5 0 0 0 5 2 V-10 H13 V2 A13 13 0 0 1 -13 2Z',
+    COIN: 'M-15 -6 L-6 -1 0 -13 6 -1 15 -6 10 9 -10 9Z',
+    POTION: 'M-6 -15 H6 V-10 H4 V-5 Q22 14 0 15 Q-22 14 -4 -5 V-10 H-6Z',
+    BOW: 'M0 -19 L4 -6 15 -13 8 -2 20 2 6 5 11 15 0 8 -12 15 -6 4 -19 0 -7 -4 -13 -14 -3 -7Z'
+};
+
+export function gemTexture(item) {
+    if (item.isTrash || item.type === 'TRASH') return 'trash';
+    if (item.special) return 'enchanted_' + item.type;
+    if (item.infected) return 'infected_' + item.type;
+    return item.type;
+}
+
+export function animateSpecials(view, triggers) {
+    const { scene, tileSize } = view;
+    triggers.forEach(({ type, r, c }, index) => {
+        const x = view.getX(c);
+        const y = view.getY(r);
+        const tone = SPECIALS[type].color;
+        const row = type === 'SWORD';
+        const column = type === 'MANA';
+        const radius = type === 'BOW' ? 1.58 : 0.9;
+        const fx = scene.add.graphics().setPosition(x, y).setDepth(9);
+        if (row || column) {
+            const a = row ? view.getX(0) - x - tileSize / 2 : 0;
+            const b = column ? view.getY(0) - y - tileSize / 2 : 0;
+            for (const [width, color, alpha] of [[34, tone, 0.35], [12, tone, 0.88], [4, 0xfffce4, 1]]) {
+                fx.lineStyle(width, color, alpha).lineBetween(a, b, row ? a + tileSize * view.cols : 0,
+                    column ? b + tileSize * view.rows : 0);
+            }
+        } else {
+            fx.fillStyle(tone, 0.23).fillCircle(0, 0, tileSize * radius);
+            fx.lineStyle(5, tone, 0.88).strokeCircle(0, 0, tileSize * radius);
+        }
+        for (let i = 0; i < 12; i++) {
+            const angle = i * Math.PI / 6;
+            const dx = Math.cos(angle) * tileSize;
+            const dy = Math.sin(angle) * tileSize;
+            fx.lineStyle(4, i % 2 ? tone : 0xfff6cf).lineBetween(dx * 0.3, dy * 0.3, dx * 0.75, dy * 0.75);
+        }
+        fx.setScale(0.2).setAlpha(0);
+        scene.tweens.add({
+            targets: fx, scale: 1, alpha: 1, delay: Math.min(140, index * 45), duration: 110, ease: 'Quad.out',
+            onComplete: () => scene.tweens.add({ targets: fx, alpha: 0, duration: 200, onComplete: () => fx.destroy() })
+        });
+    });
+}

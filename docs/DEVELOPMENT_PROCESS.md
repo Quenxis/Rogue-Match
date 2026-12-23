@@ -56,25 +56,27 @@ Verified via `git show-ref` and `git log` on `2026-12-21`:
 
 ---
 
-## 3. Agent Team Roles & Multi-Tool Setup
+## 3. Codex team
 
-The repository defines specialized read-only subagents in `.agents/agents/` (for Antigravity) and `.codex/agents/` + `.codex/config.toml` (for OpenAI Codex), coordinated by a **Project Lead** (main agent):
+The Project Lead coordinates approved implementation, verification and reporting in Czech.
+Use the read-only specialists in `.codex/agents/` for specific questions.
 
-| Role | Antigravity / Codex Files | Responsibility |
-| :--- | :--- | :--- |
-| **Project Lead** | `AGENTS.md` | Coordination, planning, implementation of approved tasks, running tests, reporting to owner in Czech. |
-| **game-architect** | `.agents/agents/game-architect.md`, `.codex/agents/game-architect.toml` | Maps real architecture, scene flow, coupling, technical debt, asset/audio pipeline, and Steam packaging needs. Read-only (`CONFIRMED` vs `SUSPECTED`). |
-| **game-designer** | `.agents/agents/game-designer.md`, `.codex/agents/game-designer.toml` | Documents implemented gameplay, evaluates pacing/UX/game feel, enforces Scope Guard, proposes 2–3 options with trade-offs. Read-only; never decides. |
-| **qa-engineer** | `.agents/agents/qa-engineer.md`, `.codex/agents/qa-engineer.toml` | Audits test coverage, checks Phaser lifecycle/async hazards, designs regression cases and 2–3 min browser smoke checklists. Read-only. |
-| **code-reviewer** | `.agents/agents/code-reviewer.md`, `.codex/agents/code-reviewer.toml` | Reviews actual changes/`git diff` against scope, single-source-of-truth, and `AGENTS.md`; issues `APPROVE` / `APPROVE WITH CHANGES` / `REJECT`. Read-only. |
-| **executive-advisor** | `.agents/agents/executive-advisor.md` | Czech-language CTO/producer advisor giving the owner an independent second opinion (`SCHVALIT` / `VRATIT K UPRAVE` / `ZJEDNODUSIT`) on external team (e.g. Codex) deliverables. Read-only. |
+| Role | Focus |
+| --- | --- |
+| `game-architect` | Architecture, coupling, migration risks and Steam packaging. |
+| `game-designer` | Gameplay, encounter balance, progression and player choices. |
+| `animation-vfx` | Fighter motion, mask overlap, effect anchors, timing and readability. |
+| `qa-engineer` | Reproduction, test coverage, lifecycle risks and focused playtests. |
+| `code-reviewer` | Independent review of the actual diff, tests and scope. |
+| `executive-advisor` | Optional second opinion in Czech on player value, cost and priorities. |
 
-### Separation-of-Duties Rules (`AGENTS.md`)
-- Two agents must never edit the same files at the same time.
-- The agent that implements a change never reviews it.
-- Read-only agents report findings; only the Project Lead implements, after owner approval.
+### Assignment and independence
 
-### Tool Compatibility
-- **Antigravity:** Automatically discovers `.agents/agents/*.md` and `AGENTS.md`.
-- **OpenAI Codex / Astra:** Automatically discovers `AGENTS.md`, `.codex/config.toml` (`max_threads = 4`, `max_depth = 1`), and `.codex/agents/*.toml` (`sandbox_mode = "read-only"`).
-- **Other tools (Claude Code, Cursor, etc.):** Keep `AGENTS.md` as root instructions and copy the role prompts from `.agents/agents/*.md` (below the YAML frontmatter) into your tool's read-only subagent/mode configuration.
+- Use descriptive task names based on the specialty, such as `animation_review` or `combat_qa`.
+  Keep the individual fighter or feature in the assignment. A task label does not set permissions.
+- Share existing evidence. Use the animation specialist for diagnosis or visual checks and the code reviewer
+  for independent review of the implementation. Ask the advisor only when a second opinion is useful.
+- The owner decides direction and scope. The implementer never reviews their own change when a reviewer
+  is available. Two agents must never edit the same file at the same time.
+- `.codex/config.toml` keeps `max_threads = 4` and `max_depth = 1`. The available roles are a roster,
+  not a requirement to run every specialist. Older profiles in `.agents/agents/` are inactive in Codex.

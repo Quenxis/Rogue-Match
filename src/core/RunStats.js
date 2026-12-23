@@ -2,6 +2,7 @@ import { APP_VERSION } from './Version.js';
 import { HEROES } from '../data/heroes.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OPPORTUNITIES } from '../combat/Opportunities.js';
+import { bagTypes, validGemBag } from '../logic/GemBag.js';
 
 const HISTORY = 'rogue-match.combat-history';
 const outcomes = ['Victory', 'Defeat', 'Event defeat'];
@@ -15,16 +16,40 @@ export class BattleStats {
         this.low = this.entry;
         this.blocked = 0;
         this.healing = {};
+        this.board = {
+            swaps: 0, chains: 0, extraWaves: 0, longest: 0,
+            specials: 0, blasted: 0,
+            matched: Object.fromEntries(bagTypes.map(type => [type, 0]))
+        };
         combat.player.battleStats = this;
         // Snapshot at entry so a consumed Phoenix Feather remains visible in this fight.
         if (run) {
             this.build = {
+                bag: { ...run.gemBag },
+                enchanted: { ...run.enchanted },
                 relics: [...run.player.relics],
                 masteries: Array.from(run.matchMasteries, id => [id, run.masteryRanks.get(id) ?? 1])
             };
         }
         this.rounds = 1;
         this.skills = [];
+    }
+
+    // Count scoring manual swaps and their cascades, excluding spells, enemy waves and trash.
+    recordSwapWave(wave, matches) {
+        const board = this.board;
+        if (wave === 1) board.swaps++;
+        if (wave === 2) board.chains++;
+        if (wave > 1) board.extraWaves++;
+        board.longest = Math.max(board.longest, wave);
+        for (const { type } of matches) {
+            if (Object.hasOwn(board.matched, type)) board.matched[type]++;
+        }
+    }
+
+    recordSpecials(triggers, blasts) {
+        this.board.specials += triggers.length;
+        this.board.blasted += blasts.filter(tile => tile.type !== 'TRASH').length;
     }
 
     recordHit(hp, absorbed) {
@@ -67,7 +92,7 @@ export class BattleStats {
             low: this.low, blocked: this.blocked, healing: { ...this.healing }, build: this.build,
             // Includes revives and excludes overhealing. HP outside combat is never counted.
             healed: player.currentHP + player.hpLost - this.entry,
-            skills: this.skills, event
+            skills: this.skills, event, board: this.board
         });
     }
 }
@@ -84,6 +109,10 @@ export function validBattles(rows) {
         .map(row => {
             const { event, low, blocked, healing, build } = row;
             const result = { ...row };
+            const board = row.board;
+            if (!board || ![board.swaps, board.chains, board.extraWaves, board.longest].every(count)
+                || !bagTypes.every(type => count(board.matched?.[type]))) delete result.board;
+            if (build?.bag && !validGemBag(build.bag)) result.build = { ...build, bag: undefined };
             if (event && (!Object.hasOwn(OPPORTUNITIES, event.kind) || typeof event.result !== 'string')) {
                 delete result.event;
             }

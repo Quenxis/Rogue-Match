@@ -124,7 +124,7 @@ export class OpportunityView {
         }
 
         const full = runManager.player.potions.length >= 3;
-        const key = [state.status, state.progress, state.turns, full].join('/');
+        const key = [state.status, state.progress, state.turns, state.blastLoss, full].join('/');
         if (key !== this.key) {
             this.key = key;
             this.time.setText(active ? (state.turns === 1 ? 'Last turn' : '2 turns') : '');
@@ -133,7 +133,9 @@ export class OpportunityView {
             if (active && state.kind === 'chest') detail = `${state.progress} / 2 seals broken`;
             if (active && state.kind === 'gem') detail = 'Follows the gem as it falls';
             if (active && state.order) detail = 'In order · 1 per wave';
-            if (active && state.kind === 'eclipse') detail = 'Match one or both in the same wave';
+            if (active && state.kind === 'eclipse') {
+                detail = state.blastLoss ? 'One target lost in the blast' : 'Match one or both in the same wave';
+            }
             if (state.status === 'won') detail = 'Reward collected';
             if (state.status === 'won' && state.kind === 'eclipse' && state.progress === 2) {
                 detail = 'Eclipse! Both rewards collected';
