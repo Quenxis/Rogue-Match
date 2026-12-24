@@ -7,9 +7,15 @@ export const RELIC_PRICE = 100;
 export const RESTOCK_PRICE = 25;
 const pick = items => items[Math.floor(Math.random() * items.length)];
 
-function drawRelics(run, limit) {
-    const pool = run.getAvailableRelicIds();
-    const ids = [];
+// Blind prizes must not impose a new cost or change the player's swap controls.
+function blindPrizes(run) {
+    return run.getAvailableRelicIds().filter(id => !RELICS[id].major && !RELICS[id].requiresConsent);
+}
+
+function drawRelics(run, limit, saved = []) {
+    const available = run.getAvailableRelicIds();
+    const ids = [...new Set(saved)].filter(id => available.includes(id)).slice(0, limit);
+    const pool = available.filter(id => !ids.includes(id));
     while (pool.length && ids.length < limit) {
         const index = Math.floor(Math.random() * pool.length);
         ids.push(pool.splice(index, 1)[0]);
@@ -31,10 +37,7 @@ export function prepareStops(run, events) {
     const offered = new Set(stops.map(n => n.eventId));
     for (const node of stops) {
         if (node.type === 'SHOP') {
-            const valid = Array.isArray(node.stock) && node.stock.length === Math.min(available.length, 6)
-                && new Set(node.stock).size === node.stock.length
-                && node.stock.every(id => available.includes(id));
-            if (!valid) node.stock = drawRelics(run, 6);
+            node.stock = drawRelics(run, 6, Array.isArray(node.stock) ? node.stock : []);
         }
         if (node.type !== 'EVENT' || !pool.length) continue;
         let event = pool.find(e => e.id === node.eventId);
@@ -101,7 +104,7 @@ export function inspectOption(run, effects, relicId, potionIndex = 0, selectedId
         else changes.push(RELICS[relicId].name);
     }
     if (effects.gamble_relic) {
-        const prize = run.getAvailableRelicIds().length ? 'a relic' : '50 Gold';
+        const prize = blindPrizes(run).length ? 'a relic' : '50 Gold';
         changes.push(`${effects.gamble_relic * 100}% chance of ${prize}`);
     }
     if (effects.start_battle) changes.push(`Fight ${ENEMIES[effects.start_battle].name}`);
@@ -118,9 +121,9 @@ export function resolveOption(run, effects, relicId, potionIndex, selectedId) {
     if (effects.tradeRelic) run.removeRelic(selectedId);
     if (effects.train) masteryManager.upgrade(selectedId);
     if (effects.potion) run.addPotion(POTION_DATA[effects.potion]);
-    if (effects.relic) run.addRelic(relicId);
+    if (effects.relic) run.addRelic(relicId, true);
     if (result.gambleWon) {
-        const id = pick(run.getAvailableRelicIds());
+        const id = pick(blindPrizes(run));
         if (id) run.addRelic(id);
         else run.addGold(50);
         return { summary: id ? 'Won ' + RELICS[id].name : 'Won 50 Gold', relic: RELICS[id] };
@@ -136,6 +139,7 @@ export class Merchant {
         this.run = run;
         this.relics = stock.slice(0, 3);
         this.reserve = stock.slice(3, 6);
+        this.relics.forEach(id => run.recordRelic(id, 'offers'));
         this.sold = new Set();
     }
 
@@ -145,7 +149,12 @@ export class Merchant {
 
     restock() {
         if (!this.replacements || !this.run.spendGold(RESTOCK_PRICE)) return false;
-        this.relics = this.relics.map(id => this.sold.has(id) || !this.reserve.length ? id : this.reserve.shift());
+        this.relics = this.relics.map(id => {
+            if (this.sold.has(id) || !this.reserve.length) return id;
+            const next = this.reserve.shift();
+            this.run.recordRelic(next, 'offers');
+            return next;
+        });
         this.reserve = [];
         return true;
     }
@@ -153,7 +162,8 @@ export class Merchant {
     buy(item) {
         if (this.sold.has(item.id) || this.run.player.gold < item.cost) return false;
         if (item.type === 'RELIC') {
-            if (!this.relics.includes(item.id) || !this.run.addRelic(item.id)) return false;
+            if (!this.relics.includes(item.id) || !this.run.getAvailableRelicIds().includes(item.id)
+                || !this.run.addRelic(item.id, true)) return false;
         } else if (item.type !== 'POTION' || !this.run.addPotion(item)) return false;
         this.run.spendGold(item.cost);
         this.sold.add(item.id);

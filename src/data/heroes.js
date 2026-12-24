@@ -40,12 +40,32 @@ export const BERSERKER = {
     startingRelics: ['blood_oath']
 };
 
+export const ALTERNATES = {
+    warrior: BERSERKER,
+    huntress: {
+        ...HEROES.huntress,
+        specialization: 'falconer',
+        style: 'Hunt marked gems with your falcon. Catch three in one turn for a bonus attack.',
+        skills: ['HUNT', 'TALON_STRIKE'],
+        startingRelics: ['marked_prey']
+    },
+    plague_doctor: {
+        ...HEROES.plague_doctor,
+        specialization: 'alchemist',
+        style: 'Match Potions to prepare a brew. Your next match chooses its effect.',
+        skills: ['DISTILL', 'OVERCHARGE'],
+        startingRelics: ['experimental_formula']
+    }
+};
+
 export function heroLoadout(id, specialization) {
-    if (id === 'warrior' && specialization === BERSERKER.specialization) return BERSERKER;
+    if (specialization && ALTERNATES[id]?.specialization === specialization) return ALTERNATES[id];
     return HEROES[id] ?? HEROES.warrior;
 }
 
 export function heroLabel(id, specialization) {
+    if (id === 'huntress' && specialization === 'falconer') return 'Huntress · Falconer';
+    if (id === 'plague_doctor' && specialization === 'alchemist') return 'Plague Doctor · Alchemist';
     if (id !== 'warrior') return HEROES[id]?.name ?? '';
     return specialization === BERSERKER.specialization ? 'Warrior · Berserker' : 'Warrior · Guardian';
 }

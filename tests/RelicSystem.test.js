@@ -6,6 +6,7 @@ import { EVENTS } from '../src/core/Constants.js';
 import { GridData } from '../src/logic/GridData.js';
 import { GridItem } from '../src/logic/GridDetails.js';
 import { relicStatus } from '../src/data/relics.js';
+import { BattleStats } from '../src/core/RunStats.js';
 
 describe('Build relics', () => {
     let combat;
@@ -91,6 +92,26 @@ describe('Build relics', () => {
         player.spendMana(3);
         combat.startPlayerTurn();
         expect([player.block, player.mana]).toEqual([0, 2]);
+    });
+
+    it.each([true, false])('pays Pact from Shell before Mirror regardless of order (%s)', reverse => {
+        const ids = ['greed_pact', 'mirror_armor', 'tortoise_shell'];
+        const { player, enemy } = start(...(reverse ? ids.reverse() : ids));
+        player.currentHP = 5;
+        match('BOW');
+        EventBus.emit(EVENTS.TURN_END, { combat });
+        expect([player.currentHP, player.block, enemy.maxHP - enemy.currentHP]).toEqual([5, 0, 3]);
+    });
+
+    it('records a single Phoenix revive on a lethal Greed Pact penalty', () => {
+        const { player } = start('greed_pact', 'phoenix_feather');
+        combat.battleStats = new BattleStats(combat, runManager);
+        player.currentHP = 5;
+        EventBus.emit(EVENTS.TURN_END, { combat });
+        expect(player.isDead).toBe(false);
+        expect(player.currentHP).toBe(Math.floor(player.maxHP / 2));
+        expect(runManager.hasRelic('phoenix_feather')).toBe(false);
+        expect(combat.battleStats.relicUses.phoenix_feather.other).toBe(1);
     });
 
     it.each([true, false])('mirrors Block after Tortoise Shell in either order (mirror first %s)', first => {

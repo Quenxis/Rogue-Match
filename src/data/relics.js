@@ -1,12 +1,17 @@
-import { SKILL_DATA, ENTITIES, GAME_SETTINGS, GEM_TYPES, STATUS_TYPES } from '../core/Constants.js';
+import { SKILL_DATA, ENTITIES, GAME_SETTINGS, GEM_TYPES, STATUS_TYPES, PREY } from '../core/Constants.js';
 
 const bladeCap = 8;
 const spellstringDamage = 5;
+export const HOURGLASS_BLEED = 6;
 
 export function relicStatus(id, combat) {
     const turn = combat?.turnState;
     const relic = RELICS[id];
     if (!turn || !relic) return null;
+    if (id === 'phantom_gloves') {
+        return { label: combat.scene?.gridLogic?.freeSetupUsed ? 'Free swap spent · paid swaps available'
+            : 'First special + ordinary setup is free' };
+    }
     if (relic.turnFlag && turn[relic.turnFlag]) return { spent: true, label: 'Used this turn' };
     if (relic.hooks?.onCombatStart || (id === 'cracked_shield' && combat.hasDefended)) {
         return { spent: true, label: 'Used this battle' };
@@ -37,6 +42,23 @@ function chooseLuckyGem(manager) {
 }
 
 export const RELICS = {
+    'twisted_compass': {
+        name: 'Twisted Compass',
+        icon: '🧭',
+        type: 'PASSIVE',
+        major: true,
+        requiresAny: ['SWORD', 'MANA'],
+        description: 'Match a Flaming Sword or Arcane Crystal by moving it. Its beam follows your swap direction.'
+    },
+    'blast_buckler': {
+        name: 'Blast Buckler',
+        icon: '💥',
+        type: 'PASSIVE',
+        requiresAny: ['SWORD', 'BOW', 'MANA'],
+        turnFlag: 'bucklerUsed',
+        block: 4,
+        description: 'Blast 2+ Shields in the first wave of a swap for +4 Block. Once per turn.'
+    },
     'merchants_blade': {
         name: "Merchant's Blade",
         description: `First Coin match each turn deals 1 DMG per Gold gained (up to ${bladeCap}). Keep the Gold.`,
@@ -93,14 +115,17 @@ export const RELICS = {
     },
     'vampire_ring': {
         name: 'Vampire Ring',
-        description: 'Heals 2 HP when matching 4+ items.',
+        description: 'Heal 2 HP per gem type with 4+ matched tiles in a wave. Separate groups count together.',
         icon: '💍',
         color: 0xff0000,
         type: 'PASSIVE',
         // Hook logic will be handled by CombatManager looking up this ID
         hooks: {
-            onMatch: (combat, count, type) => {
+            onMatch: (combat, count, type, source) => {
                 if (count >= 4) {
+                    if (combat.player.currentHP < combat.player.maxHP) {
+                        combat.manager.battleStats?.recordRelic('vampire_ring', source);
+                    }
                     combat.player.heal(2, 'Vampire Ring');
                     combat.log('Vampire Ring healed 2 HP!');
                     return true; // Triggered
@@ -110,6 +135,7 @@ export const RELICS = {
         }
     },
     'golden_idol': {
+        retired: true,
         name: 'Golden Idol',
         description: 'Gain 5 extra [icon:icon_coin] after winning a battle.',
         icon: '🗿',
@@ -141,14 +167,16 @@ export const RELICS = {
         }
     },
     'phantom_gloves': {
+        requiresConsent: true,
         name: 'Phantom Gloves',
-        description: 'Allows you to swap gems without creating a match.',
+        description: 'Swap without matching for 1 move. First special + ordinary setup each battle is free.',
         icon: '👻',
         color: 0xE4ACE4,
         type: 'PASSIVE',
         hooks: {} // Logic handled in GridData
     },
     'crimson_hourglass': {
+        major: true,
         turnFlag: 'crimsonTriggered',
         name: 'Crimson Hourglass',
         description: 'Start with 4 Moves. Spending your last Move applies 6🩸 once per turn.',
@@ -166,14 +194,17 @@ export const RELICS = {
                 combat.log('Crimson Hourglass: +1 Move. Beware the cost!');
                 return true;
             },
-            onSwap: (combat) => {
+            onSwap: (combat, swap) => {
                 const state = combat.manager.turnState;
                 state.crimsonDelta = null;
                 if (combat.currentMoves !== 0 || state.crimsonTriggered) return false;
                 const status = combat.player.statusManager;
                 const before = status.getStack('BLEED');
-                status.applyStack('BLEED', 6);
+                status.applyStack('BLEED', HOURGLASS_BLEED);
                 state.crimsonDelta = status.getStack('BLEED') - before;
+                if (swap?.accepted && state.crimsonDelta > 0) {
+                    combat.manager.battleStats?.recordRelic('crimson_hourglass', 'swap');
+                }
                 state.crimsonTriggered = true;
                 return true;
             },
@@ -189,8 +220,9 @@ export const RELICS = {
         }
     },
     'greed_pact': {
+        major: true,
         name: 'Greed Pact',
-        description: 'Matching [icon:icon_coin] gives 3x gold but you take 5 DMG if you end turn without collecting any [icon:icon_coin]',
+        description: 'Coin matches give triple Gold. Take 5 DMG at turn end without a Coin match. Blasts do not count.',
         icon: '💰',
         color: 0xffd700,
         type: 'PASSIVE',
@@ -204,13 +236,11 @@ export const RELICS = {
                 }
                 return true;
             },
-            onTurnEnd: (combat) => {
-                // Access the underlying manager from the context proxy
-                // The proxy exposes 'manager' property based on my previous edit to RelicSystem
+            onTurnPenalty: (combat) => {
                 const cm = combat.manager;
                 if (cm && cm.turnState && !cm.turnState.goldCollected) {
                     combat.log('Greed Curse claims its price: 5 DMG!', 'warning');
-                    combat.player.takeDamage(5); // Direct damage, ignores block? Usually curses do true damage or normal. Let's do normal takeDamage.
+                    combat.player.takeDamage(5);
                     return true;
                 }
                 return false;
@@ -224,6 +254,26 @@ export const RELICS = {
         color: 0x228B22,
         type: 'PASSIVE',
         hooks: {}, // Handled in CombatManager
+        heroSpecific: true
+    },
+    'marked_prey': {
+        name: 'Marked Prey',
+        description: `${PREY.count} gems marked each turn. Match or strike for ${PREY.direct} piercing DMG, `
+            + `blast for ${PREY.blast}. Catch any ${PREY.count} in one turn for a bonus hit of ${PREY.bonus} DMG.`,
+        icon: '🦅',
+        color: 0xffc463,
+        type: 'PASSIVE',
+        hooks: {},
+        heroSpecific: true
+    },
+    'experimental_formula': {
+        name: 'Experimental Formula',
+        description: 'Match Potions to brew instead of healing. Your next manual match picks the recipe. '
+            + 'Blasts and cascades skip brewing.',
+        icon: '⚗️',
+        color: 0x73edbb,
+        type: 'PASSIVE',
+        hooks: {},
         heroSpecific: true
     },
     'corrupted_flask': {
@@ -300,12 +350,13 @@ export const RELICS = {
     },
     'healing_herb': {
         name: 'Healing Herb',
-        description: 'Matching 3+ [icon:icon_potion] heals +2 HP / or +2 DMG to enemy.',
+        description: 'Potion matches heal 2 extra HP. With Corrupted Flask they deal 2 damage instead.',
         icon: '🌿',
         type: 'PASSIVE',
         hooks: {} // Logic in CombatManager.resolveMatchGroup
     },
     'cracked_shield': {
+        retired: true,
         name: 'Cracked Shield',
         description: 'Your first [icon:icon_shield] match of combat gives +50% Block.',
         icon: '🛡️', // Maybe broken shield icon if available?
@@ -416,6 +467,9 @@ export const RELICS = {
                 const manager = combat.manager;
                 const regenerate = () => {
                     if (manager?.isDestroyed || manager?.turn === ENTITIES.ENDED || combat.player.isDead) return;
+                    if (combat.player.currentHP < combat.player.maxHP) {
+                        manager.battleStats?.recordRelic('regeneration_stone');
+                    }
                     combat.player.heal(2, 'Regeneration Stone');
                     combat.log('Regeneration Stone: +2 HP');
                     combat.emitEvent('combat:player_heal', { value: 2, type: 'RELIC', skipAnimation: false });

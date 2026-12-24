@@ -57,12 +57,12 @@ export function gemTexture(item) {
 
 export function animateSpecials(view, triggers) {
     const { scene, tileSize } = view;
-    triggers.forEach(({ type, r, c }, index) => {
+    triggers.forEach(({ type, r, c, axis }, index) => {
         const x = view.getX(c);
         const y = view.getY(r);
         const tone = SPECIALS[type].color;
-        const row = type === 'SWORD';
-        const column = type === 'MANA';
+        const row = axis ? axis === 'row' : type === 'SWORD';
+        const column = axis ? axis === 'column' : type === 'MANA';
         const radius = type === 'BOW' ? 1.58 : 0.9;
         const fx = scene.add.graphics().setPosition(x, y).setDepth(9);
         if (row || column) {

@@ -46,6 +46,9 @@ export class EventScene extends Phaser.Scene {
         }
 
         const { title, description, options } = this.event;
+        if (this.relicId && options.some(option => option.effects.relic)) {
+            runManager.recordRelic(this.relicId, 'offers');
+        }
         caption(this, 960, 146, runManager.currentAct.name.toUpperCase(), 'bold 22px Arial', '#e4be7e');
         caption(this, 960, 222, title, 'bold 61px Georgia', '#fff1d7');
         const art = this.add.graphics();
@@ -67,7 +70,8 @@ export class EventScene extends Phaser.Scene {
 
         if (options.some(o => o.effects.relic) && RELICS[this.relicId]) {
             const relic = RELICS[this.relicId];
-            caption(this, 1310, 348, `${relic.icon}  ${relic.name}`, 'bold 30px Georgia', '#f4cd82');
+            const tag = relic.major ? 'Major · ' : '';
+            caption(this, 1310, 348, `${relic.icon}  ${tag}${relic.name}`, 'bold 30px Georgia', '#f4cd82');
             caption(this, 1310, 408, effectText(relic.description), '23px Arial', '#d2e0eb', 835);
         } else if (!this.training) {
             caption(this, 1310, 396, 'Choose your path', 'bold 32px Georgia', '#f4cd82');

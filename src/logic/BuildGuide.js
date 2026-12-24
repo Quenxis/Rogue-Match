@@ -20,7 +20,7 @@ const matchRelics = {
 function relatedRelics(type, size) {
     const ids = matchRelics[type].filter(id => id !== 'quiver_of_plenty' || size >= 4);
     if (size >= 4) ids.push('vampire_ring');
-    ids.push('gamblers_die');
+    ids.push('gamblers_die', 'experimental_formula');
     return ids.filter(id => runManager.hasRelic(id));
 }
 
@@ -55,14 +55,16 @@ export function buildEntries(filter, size = 3) {
         : filter === 'ALL' ? [] : relatedRelics(filter, size);
     for (const id of relics) {
         const relic = RELICS[id];
-        if (relic) entries.push({ ...relic, id, label: relic.heroSpecific ? 'Hero relic' : 'Relic' });
+        if (!relic) continue;
+        const label = relic.major ? 'Major relic' : relic.heroSpecific ? 'Hero relic' : 'Relic';
+        entries.push({ ...relic, id, label });
     }
     return entries;
 }
 
 // These are explanations of existing interactions, never modifiers to the draft or damage.
 const pairings = [
-    ['merchants_blade', 'greed_pact', 'Tripled Gold counts toward the Blade’s damage cap.'],
+    ['merchants_blade', 'greed_pact', 'Your first 3 Coins already reach the Blade’s 8 damage cap.'],
     ['merchants_blade', 'coin_uncommon_pockets', 'Extra Gold from Deep Pockets adds damage up to the cap.'],
     ['merchants_blade', 'golden_armor', 'Your first Coin match both attacks and adds Block.'],
     ['spellstring', 'mana_battery', 'Opening Mana helps you cast before your first Bow match.'],
@@ -73,6 +75,9 @@ const pairings = [
     ['mirror_armor', 'heavy_plating', 'Opening Block can fuel Mirror Armor on turn one.'],
     ['mirror_armor', 'golden_armor', 'Your first Coin match adds Block for Mirror Armor.'],
     ['mirror_armor', 'enduring_guard', 'Keep Block between turns for another Mirror Armor hit.'],
+    ['greed_pact', 'tortoise_shell', 'Skip Sword matches and the Shell can absorb the 5 damage penalty.'],
+    ['blood_oath', 'regeneration_stone', 'Automatic healing can reduce Reckoning damage.'],
+    ['blood_oath', 'vampire_ring', 'Healing before Reckoning can reduce its damage.'],
     ['arcane_overflow', 'mana_uncommon_flow', 'Extra Mana from Essence Flow counts toward overflow.'],
     ['arcane_overflow', 'mana_battery', 'Starting Mana leaves less room before your matches overflow.'],
     ['healing_herb', 'corrupted_flask', 'With Corrupted Flask, the herb deals damage instead of healing.'],
@@ -118,6 +123,21 @@ export function getRewardNote(choice) {
         case 'TRAIT':
             return masteryNote(masteryManager.getTrait(choice.id));
         case 'RELIC': {
+            const relic = RELICS[choice.id];
+            if (relic?.requiresAny) {
+                const compatible = relic.requiresAny.filter(t => runManager.enchanted[t] > 0);
+                const names = compatible.map(t => SPECIALS[t].name).join(' · ');
+                return { label: relic.major ? 'Major · Compatible gems' : 'Compatible gems', text: names };
+            }
+            if (choice.id === 'phantom_gloves') {
+                return { label: 'Set up a combo', text: 'Move a gem into position. Check the cost before swapping.' };
+            }
+            const trio = ['merchants_blade', 'greed_pact', 'golden_armor'];
+            if (trio.includes(choice.id) && trio.every(id => id === choice.id || runManager.hasRelic(id))) {
+                return {
+                    label: 'First Coin match each turn', text: '3 Coins give 9+ Gold, 8 base damage and 6 Block.'
+                };
+            }
             const pair = pairing(choice.id);
             if (pair) return { label: 'With ' + pair.name, text: pair.text };
             const synergy = gemSynergies[choice.id];
@@ -127,6 +147,7 @@ export function getRewardNote(choice) {
             if (choice.id === 'travelers_backpack') {
                 return { label: 'After equipping', text: `${p.currentHP + 25} / ${p.maxHP + 25} HP` };
             }
+            if (relic?.major) return { label: 'Major relic', text: 'Always active once taken. Check the trade-off before choosing.' };
             return { label: 'After equipping', text: `Relics   ${p.relics.length} → ${p.relics.length + 1}` };
         }
         case 'GOLD':
@@ -143,6 +164,11 @@ export function getRewardNote(choice) {
 }
 
 const gemSynergies = {
+    spellstring: ['BOW', 'Cast before matching the Arrow. Blasted Bows alone do not spend the bonus.'],
+    arcane_overflow: ['MANA', 'Blasts can fill your Mana. Only a Mana match pays overflow damage.'],
+    healing_herb: ['POTION', 'Match the Flask for the herb bonus. Infected gems alone do not trigger it.'],
+    serrated_fang: ['SWORD', 'Match the Flaming Sword to apply Bleed. Blast hits alone do not count.'],
+    spiked_shield: ['SHIELD', 'Converted Shields can form a match and protect you before a hit.'],
     merchants_blade: ['COIN', 'Converted Coins can form a match and fire the Blade, even in a cascade.'],
     golden_armor: ['COIN', 'New Coins can trigger the Armor by forming a match after the fall.'],
     greed_pact: ['COIN', 'A cascade of converted Coins counts for the Pact. Blast hits alone do not.'],

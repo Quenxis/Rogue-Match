@@ -42,6 +42,99 @@ describe('First wave preview', () => {
         run.resetRun();
     });
 
+    it('rotates a moved Sword, pays the Buckler once and leaves previews side-effect free', async () => {
+        start('SWORD', 'twisted_compass');
+        run.addRelic('blast_buckler');
+        grid.grid[1][1].special = true;
+        grid.grid[0][1].type = 'SHIELD';
+        grid.grid[2][1].type = 'SHIELD';
+        combat.battleStats = new BattleStats(combat, run);
+        const result = preview();
+        expect(result.special.triggers[0].axis).toBe('column');
+        expect(result.special.blasts.map(t => t.id)).toEqual(['0-1', '2-1']);
+        expect(result.player.block).toBe(6);
+        expect(combat.turnState.bucklerUsed).toBeUndefined();
+        expect(combat.battleStats.relicUses).toEqual({});
+        grid.isFastForward = true;
+        vi.spyOn(grid, 'refill').mockImplementation(() => {
+            const rows = [['MANA', 'BOW', 'SWORD'], ['SHIELD', 'MANA', 'COIN'], ['BOW', 'POTION', 'SWORD']];
+            grid.grid = rows.map((row, r) => row.map((type, c) => new GridItem(type, r + '-' + c)));
+        });
+        vi.spyOn(grid, 'hasPossibleMoves').mockReturnValue(true);
+        await grid.swapItems(0, 1, 1, 1);
+        expect(combat.player.block).toBe(6);
+        expect(combat.battleStats.relicUses.blast_buckler.swap).toBe(1);
+        combat.resolveSpecials(result.special, true);
+        expect(combat.player.block).toBe(8);
+        combat.startPlayerTurn();
+        combat.resolveSpecials(result.special, false);
+        expect(combat.player.block).toBe(2);
+        combat.resolveSpecials(result.special, true);
+        expect(combat.player.block).toBe(8);
+    });
+
+    it('charges only paid setups on the final move, including after a free same-type swap', async () => {
+        start('SWORD', 'phantom_gloves');
+        run.addRelic('crimson_hourglass');
+        combat.currentMoves = 1;
+        grid.grid[0][0].special = true;
+        grid.grid[0][1].type = 'SWORD';
+        grid.grid[0][2].type = 'POTION';
+        const left = { r: 0, c: 0 };
+        grid.grid[0][0].isLocked = true;
+        expect(previewSwap(combat, grid, left, a)).toBeNull();
+        expect(await grid.swapItems(0, 0, 0, 1)).toBe(false);
+        grid.grid[0][0].isLocked = false;
+        expect(previewSwap(combat, grid, left, a)).toMatchObject({ cost: 0, bleed: false });
+        expect(grid.freeSetupUsed).toBeFalsy();
+        vi.spyOn(grid, 'hasPossibleMoves').mockReturnValue(true);
+        vi.useFakeTimers();
+        try {
+            const free = grid.swapItems(0, 0, 0, 1);
+            expect(grid.pendingResolution).toBeTruthy();
+            await vi.advanceTimersByTimeAsync(310);
+            await free;
+            expect(grid.grid[0][1].special).toBe(true);
+            expect(combat.currentMoves).toBe(1);
+            expect(combat.player.statusManager.getStack('BLEED')).toBe(0);
+            expect(previewSwap(combat, grid, a, left)).toMatchObject({ cost: 1, bleed: true });
+            const paid = grid.swapItems(0, 1, 0, 0);
+            await vi.advanceTimersByTimeAsync(310);
+            await paid;
+            expect(combat.currentMoves).toBe(0);
+            expect(combat.player.statusManager.getStack('BLEED')).toBe(6);
+            expect(grid.pendingResolution).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('rejects a free setup at zero moves and counts only confirmed last-move Bleed', async () => {
+        start('SWORD', 'crimson_hourglass');
+        combat.battleStats = new BattleStats(combat, run);
+        const left = { r: 0, c: 0 };
+        combat.currentMoves = 1;
+        const status = combat.player.statusManager;
+        status.applyStack('BLEED', 98);
+        expect(await grid.swapItems(0, 0, 0, 1)).toBe(false);
+        expect(combat.battleStats.relicUses).toEqual({});
+        run.addRelic('phantom_gloves');
+        grid.grid[0][0].special = true;
+        combat.currentMoves = 0;
+        expect(await grid.swapItems(0, 0, 0, 1)).toBe(false);
+        expect(grid.freeSetupUsed).toBe(false);
+        combat.currentMoves = 1;
+        grid.freeSetupUsed = true;
+        expect(previewSwap(combat, grid, left, a).bleedGain).toBe(1);
+        status.applyStack('BLEED', 1);
+        expect(previewSwap(combat, grid, left, a).bleedGain).toBe(0);
+        status.removeStack('BLEED', 1);
+        vi.spyOn(grid, 'finishSetup').mockResolvedValue();
+        expect(await grid.swapItems(0, 0, 0, 1)).toBe(true);
+        expect(status.getStack('BLEED')).toBe(99);
+        expect(combat.battleStats.relicUses.crimson_hourglass.swap).toBe(1);
+    });
+
     it('predicts a post-swap blast, excludes collateral from matches and leaves live state alone', () => {
         const { player, enemy } = start('BOW', 'golden_armor');
         enemy.currentIntent = { technique: 'PICKPOCKET', value: 7, steal: 5, counters: ['COIN'] };

@@ -17,6 +17,9 @@ import { GridView } from '../view/GridView.js';
 import { CombatManager } from '../combat/CombatManager.js';
 import { CombatView } from '../view/CombatView.js';
 import { OpportunityView } from '../view/OpportunityView.js';
+import { FalconView } from '../view/FalconView.js';
+import { preloadFalcon } from '../view/TalonStrikePreview.js';
+import { SCOUT } from '../view/FalconScout.js';
 import { GaolView } from '../view/GaolView.js';
 import { GroveView } from '../view/GroveView.js';
 import { CombatLogView } from '../view/CombatLogView.js';
@@ -32,7 +35,10 @@ export class BattleScene extends Phaser.Scene {
     }
 
     preload() {
-        // Items loaded in BootScene (Global)
+        if (runManager.specialization === 'falconer') {
+            preloadFalcon(this);
+            if (!this.textures.exists(SCOUT)) this.load.image(SCOUT, 'assets/entities/falcon_scout.png');
+        }
     }
 
     create(data) {
@@ -97,6 +103,7 @@ export class BattleScene extends Phaser.Scene {
 
         // Start Combat Logic (Emits initial state to View)
         this.combatManager.init();
+        this.falconView = this.combatManager.prey ? new FalconView(this) : null;
 
         // Listen for Victory
         this.onVictoryBound = this.handleVictory.bind(this);
@@ -111,6 +118,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     handleVictory(data) {
+        if (!this.combatManager.skillSystem.diving) this.falconView?.victory();
         const node = runManager.currentNode;
         const plan = rewardService.victoryPlan(
             node?.type, runManager.regularWins, runManager.currentActIndex, runManager.regularWinsInAct
@@ -162,6 +170,7 @@ export class BattleScene extends Phaser.Scene {
             EventBus.off(EVENTS.GAME_OVER, this.onDefeatBound);
             this.opportunityView?.destroy();
             this.opportunityView = null;
+            this.falconView = null;
             if (this.combatManager) {
                 this.combatManager.destroy();
                 this.combatManager = null;
@@ -196,6 +205,7 @@ export class BattleScene extends Phaser.Scene {
     update(time, delta) {
         this.backdrop?.update(delta);
         this.opportunityView?.update(delta);
+        this.falconView?.update(delta);
         this.combatView?.doctorMotion?.update(delta);
         this.combatView?.heroMotion?.update(delta);
         this.combatView?.enemyMotion?.update(delta);

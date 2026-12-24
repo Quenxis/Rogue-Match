@@ -39,6 +39,15 @@ describe('Build book and reward comparisons', () => {
         expect(ids('BOW', 4)).toContain('bow_rupture');
     });
 
+    it('explains the complete Coin payoff and only names compatible enchanted copies', () => {
+        run.addRelic('greed_pact');
+        run.addRelic('golden_armor');
+        expect(getRewardNote({ type: 'RELIC', id: 'merchants_blade' }).text).toContain('6 Block');
+        run.enchanted.MANA = 1;
+        run.enchanted.POTION = 2;
+        expect(getRewardNote({ type: 'RELIC', id: 'blast_buckler' }).text).toBe('Arcane Crystal');
+    });
+
     it('offers the three playstyles in the general pool and explains their gem links', () => {
         const relics = ['merchants_blade', 'spellstring', 'gamblers_die'];
         expect(run.getAvailableRelicIds()).toEqual(expect.arrayContaining(relics));

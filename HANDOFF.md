@@ -6,12 +6,39 @@
 
 ## Current State
 
+- Next discussion: if all six hero styles were equally strong, why pick each one? Compare the
+  decisions each changes on the board. Balance tuning is deferred. The v0.4.114 playtest is in
+  the working tree on `codex/hero-identity`, including untracked files. Check `git status` before
+  continuing. The branch tip alone does not include that playtest.
+
+- Auto end turn waits for cascades, board animations, queued combat actions and Falconer attacks
+  before the 300 ms grace period. Manual End Turn still fast-forwards the board.
+  At zero moves Hunt requires enough Mana to follow up with Talon Strike. Hover Hunt for the
+  combined cost. An affordable strike on existing prey still keeps the turn open.
+
+- Alchemist is playable under Plague Doctor. Compare the next match after Potions or Distill and
+  check the doubled preview after Overcharge. Falconer is playable under Huntress. Compare a natural
+  marked match with Hunt followed by Talon Strike on an enchanted gem. Hover before committing mana.
+  Shift+D → CHEATS → Preview Talon Strike remains a separate visual-only test.
+  See [Hero identity](docs/DECISIONS.md#hero-identity).
+
+- Playtest feedback (v0.4.104) — the owner found Falconer and Alchemist more engaging but very strong.
+  Defer tuning. Compare each with its base hero at similar progression, including before the first
+  enchantment. Track turns to win, HP lost and reasons to choose the base kit.
+  Falconer opens with one scouting pass around the enemy. Hunt brakes above the board, flashes the
+  falcon's eye and sends a spark to the selected gem. Try targets on both sides and an immediate swap.
+  On the third catch, check the enemy strike from a match and from Talon Strike. The latter should
+  continue from the gem, with one falcon even on victory.
+
+- [Relics rework](docs/RELICS_REWORK.md#playtest-rules) is playable. All owned relics stay active.
+  Check whether Phantom Gloves, Twisted Compass and Blast Buckler change which swaps players choose.
+  Compatible enchants only unlock random offers. Players may skip a relic reward.
+
 - [Special gems and Gemsmith](docs/CURRENT_STATE.md#special-gems-and-gemsmith) are playable.
   Try Shift+D → Cheats → Play GEMSMITH on a new map, or Enchant gems for a free choice.
   Run stats separates triggered specials and blasted tiles from matches.
   In a 0.4.74 Huntress run the owner deliberately pursued enchanted gems. Explosions and synergies
-  often came as surprises, and relics felt like incidental bonuses. Explore how relics could affect
-  deliberate gem placement while keeping unexpected chains.
+  often came as surprises, and relics felt like incidental bonuses. Compare against the new placement effects.
 
 - The owner deferred [Orc weight transfer](docs/art/CHARACTER_MOTION.md#deferred-until-final-polish)
   to final polish. Continue with gameplay and mechanics.
@@ -60,7 +87,7 @@
   shield rim during guard and the Crystal Burrower's two claws during its attack.
 - The Spider alternates its two hind legs. Check the Huntress's bow against her cloak and the
   Young Dragon's cheek against the near wing at full extension.
-- **Automated tests** — `npm.cmd test` runs 325 tests in 31 files.
+- **Automated tests** — `npm.cmd test` runs 376 tests in 36 files.
 
 ## How to Run the Game
 

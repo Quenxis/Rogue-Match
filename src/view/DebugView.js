@@ -195,7 +195,7 @@ export class DebugView {
     }
 
     renderCheats() {
-        const addCheat = (label, callback) => {
+        const addCheat = (label, callback, log = true) => {
             const btn = document.createElement('div');
             btn.innerHTML = `> ${label}`;
             Object.assign(btn.style, {
@@ -212,10 +212,24 @@ export class DebugView {
                 const cm = activeCombatScene ? activeCombatScene.combatManager : null;
 
                 callback(cm);
-                logManager.log(`Cheat: ${label}`, 'warning');
+                if (log) logManager.log(`Cheat: ${label}`, 'warning');
             };
             this.content.appendChild(btn);
         };
+
+        if (this._getActiveCombatScene()) {
+            addCheat('Preview Talon Strike (selected gem or center)', async cm => {
+                if (!cm?.canInteract()) return;
+                this.toggle();
+                const scene = cm.scene;
+                try {
+                    const { previewTalonStrike } = await import('./TalonStrikePreview.js');
+                    if (scene.combatManager === cm) await previewTalonStrike(scene);
+                } catch (error) {
+                    console.warn('Talon Strike preview unavailable', error);
+                }
+            }, false);
+        }
 
         addCheat('Enchant gems (map · free)', () => {
             const scenes = window.game?.scene;
@@ -383,7 +397,8 @@ export class DebugView {
             const data = RELICS[id];
             const owned = runManager.hasRelic(id);
             const btn = document.createElement('div');
-            btn.innerHTML = `[${owned ? 'X' : ' '}] ${data.name}`;
+            const tag = data.retired ? 'Legacy' : data.major ? 'Major' : '';
+            btn.textContent = `[${owned ? 'X' : ' '}] ${data.name} ${tag}`;
             Object.assign(btn.style, {
                 padding: '2px 0',
                 cursor: 'pointer',
@@ -393,6 +408,8 @@ export class DebugView {
             btn.onclick = () => {
                 if (owned) runManager.removeRelic(id);
                 else runManager.addRelic(id);
+                const scene = window.game?.scene.getScenes(true)[0];
+                scene?.topBar?.render();
                 this.render();
             };
             this.content.appendChild(btn);

@@ -209,18 +209,20 @@ export class DoctorMotion {
 
     drawDetails(t, lift, cast) {
         const g = this.bubbles.clear();
+        const charged = this.brew === 2;
+        const glow = charged ? 0xffae33 : 0x8cff3e;
         // Cork at (379, 141) in source coordinates. Keep the particles relative to the grip.
         for (let i = 0; i < 4; i++) {
             const age = (t * 0.74 + i / 4) % 1;
             const x = 10 + Math.sin(t * 3 + i * 4) * (3 + 9 * age);
             const y = -31 - age * (32 + 18 * lift);
             const alpha = Math.sin(age * Math.PI);
-            g.fillStyle(0x67ff4a, alpha * 0.2).fillCircle(x, y, 7);
-            g.fillStyle(0xa4ff75, alpha * 0.94).fillCircle(x, y, 3.7 - 1.8 * age);
+            g.fillStyle(charged ? glow : 0x67ff4a, alpha * 0.2).fillCircle(x, y, 7);
+            g.fillStyle(charged ? 0xffef99 : 0xa4ff75, alpha * 0.94).fillCircle(x, y, 3.7 - 1.8 * age);
         }
-        const light = 0.04 + 0.03 * Math.sin(t * 4) + 0.06 * lift + 0.1 * cast;
+        const light = (this.brew ? 0.24 : 0.04) + 0.03 * Math.sin(t * 4) + 0.06 * lift + 0.1 * cast;
         for (let radius = 36; radius >= 12; radius -= 6) {
-            g.fillStyle(0x8cff3e, light * (1 - radius / 40)).fillCircle(10, 32, radius);
+            g.fillStyle(glow, light * (1 - radius / 40)).fillCircle(10, 32, radius);
         }
         const eye = this.lens.clear();
         eye.fillStyle(0xff521f, 0.12 + lift * 0.34).fillCircle(13, -35, 8);

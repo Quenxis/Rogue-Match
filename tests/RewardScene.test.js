@@ -85,6 +85,25 @@ describe('RewardScene (B4)', () => {
         }
     });
 
+    it.each([false, true])('allows a relic skip without losing the next stage (boss %s)', mastery => {
+        const scene = createSceneStub(new RewardScene());
+        const node = runManager.map[0][0];
+        node.type = mastery ? 'BOSS' : 'TREASURE';
+        runManager.enterNode(node);
+        const choices = [{ type: 'RELIC', id: 'greed_pact' }];
+        scene.init({ treasure: !mastery, rewards: { gold: 0, mastery, choices } });
+        scene.handleChoice({ type: 'SKIP_RELIC' });
+        expect(runManager.hasRelic('greed_pact')).toBe(false);
+        expect(runManager.relicStats.greed_pact).toEqual({ offers: 1, picks: 0 });
+        if (mastery) {
+            expect(scene.stage).toBe('MASTERY');
+            expect(scene.scene.start).not.toHaveBeenCalled();
+        } else {
+            expect(scene.scene.start).toHaveBeenCalledOnce();
+            expect(runManager.currentTier).toBe(1);
+        }
+    });
+
     it('offers one unowned treasure, then 50 Gold when all eligible relics are taken', () => {
         const ids = runManager.getAvailableRelicIds(false, runManager.getAllStartingRelics());
         const last = ids.pop();

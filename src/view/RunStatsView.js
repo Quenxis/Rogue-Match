@@ -16,7 +16,7 @@ function reports() {
     if (run && !run.runOutcome) {
         rows.unshift({
             hero: run.selectedHeroId, specialization: run.specialization,
-            outcome: 'In progress', battles: validBattles(run.battles)
+            outcome: 'In progress', battles: validBattles(run.battles), relicStats: run.relicStats
         });
     }
     return rows;
@@ -43,6 +43,13 @@ function gemCounts(counts) {
     return bagTypes.map(type => `${gemNames[type]} ${counts[type]}`).join(', ');
 }
 
+function offerSummary(stats) {
+    const rows = Object.entries(stats ?? {}).filter(([id, s]) => Object.hasOwn(RELICS, id)
+        && Number.isSafeInteger(s?.offers) && Number.isSafeInteger(s?.picks));
+    return rows.length ? 'Relics (offers/picks) · ' + rows.map(([id, s]) =>
+        RELICS[id].name + ' ' + s.offers + '/' + s.picks).join(', ') : '';
+}
+
 function details(battle) {
     const { build, healing } = battle;
     const sources = Object.entries(healing ?? {}).map(([name, hp]) => `${name} +${hp}`);
@@ -57,6 +64,11 @@ function details(battle) {
     let board = b ? `Cascades: ${b.chains}/${b.swaps} scoring swaps · ${b.extraWaves} extra waves`
         + ` · Longest: ${b.longest} waves · Matched: ${gemCounts(b.matched)}` : '';
     if (b?.specials > 0) board += ` · Specials: ${b.specials} · Blasted: ${b.blasted}`;
+    const uses = Object.entries(battle.relicUses ?? {}).filter(([id, u]) => Object.hasOwn(RELICS, id)
+        && [u?.swap, u?.cascade, u?.other].every(Number.isSafeInteger));
+    if (uses.length) board += '\n  Relic triggers (swap/cascade/other) · ' + uses.map(([id, u]) =>
+        RELICS[id].name + ' ' + [u.swap, u.cascade, u.other].join('/')).join(', ');
+    if (battle.cappedMoves > 0) board += ' · Move refunds capped: ' + battle.cappedMoves;
     return {
         board,
         sources: sources.join(', ') || '—',
@@ -128,6 +140,13 @@ function render(dialog, run) {
         };
         enemy.replaceChildren(button);
     }
+    const offers = offerSummary(run?.relicStats);
+    if (offers) {
+        const cell = body.insertRow().insertCell();
+        cell.colSpan = dialog.querySelector('thead tr').cells.length;
+        cell.style.whiteSpace = 'normal';
+        cell.textContent = offers;
+    }
     dialog.querySelector('table').hidden = !battles.length;
     dialog.querySelector('#stats-empty').hidden = !!battles.length;
     const fallback = dialog.querySelector('textarea');
@@ -139,7 +158,7 @@ function render(dialog, run) {
         const index = dialog.querySelector('select').selectedIndex;
         const lines = [
             title(run), entries.map(pair => pair.join(' ')).join(' | '),
-            battleReport(battles)
+            battleReport(battles), offers
         ];
         const text = lines.join('\n');
         try {

@@ -32,6 +32,11 @@ export class StatusEffectManager {
         });
     }
 
+    stackGain(type, amount) {
+        if (!CONFIG[type]) return 0;
+        return Math.max(0, Math.min(amount, CONFIG[type].max - this.getStack(type)));
+    }
+
     /**
      * Apply stacks of a specific effect type.
      * Logic: Current = Math.Min(Current + New, Max)
@@ -39,11 +44,8 @@ export class StatusEffectManager {
     applyStack(type, amount, silent = false) {
         if (!CONFIG[type]) return;
 
-        const current = this.stacks[type] || 0;
-        const max = CONFIG[type].max;
-
-        const newTotal = Math.min(current + amount, max);
-        const added = newTotal - current;
+        const added = this.stackGain(type, amount);
+        const newTotal = this.getStack(type) + added;
 
         if (added > 0) {
             this.stacks[type] = newTotal;

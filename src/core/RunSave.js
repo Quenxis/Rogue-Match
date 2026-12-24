@@ -56,6 +56,7 @@ export function saveRun(run) {
         enchanted: run.enchanted,
         campBagUsed: run.campBagUsed,
         battles: run.battles,
+        relicStats: run.relicStats,
         opportunities: run.opportunities,
         player: {
             currentHP: player.currentHP, maxHP: player.maxHP, gold: player.gold,
@@ -96,6 +97,11 @@ export function restoreRun(run, save) {
     const loadout = heroLoadout(save.selectedHeroId, save.specialization);
     run.specialization = loadout.specialization;
     run.battles = validBattles(save.battles);
+    for (const [id, stats] of Object.entries(save.relicStats ?? {})) {
+        if (Object.hasOwn(RELICS, id) && count(stats?.offers) && count(stats?.picks)) {
+            run.relicStats[id] = { offers: stats.offers, picks: stats.picks };
+        }
+    }
     run.opportunities = restoreOpportunities(save.opportunities);
     run.currentActIndex = save.currentActIndex;
     run.currentTier = save.currentTier;

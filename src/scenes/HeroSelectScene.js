@@ -2,7 +2,7 @@
 import { action, backdrop, caption } from '../view/RouteUI.js';
 import { drawRunSummary } from '../view/RunSummary.js';
 import { SKILL_DATA } from '../core/Constants.js';
-import { HEROES, BERSERKER, heroLabel } from '../data/heroes.js';
+import { HEROES, ALTERNATES, heroLabel } from '../data/heroes.js';
 import { runManager } from '../core/RunManager.js';
 import { readRun, restoreRun } from '../core/RunSave.js';
 import { ACTS } from '../data/acts.js';
@@ -84,7 +84,7 @@ export class HeroSelectScene extends Phaser.Scene {
 
     createHeroCard(x, id) {
         const hero = HEROES[id];
-        const warrior = id === 'warrior';
+        const alternate = ALTERNATES[id];
         const frame = this.add.rectangle(x, 537, 450, 604, 0x0b1624, 0.94).setStrokeStyle(2, 0xb49052);
         const plate = this.add.rectangle(x, 396, 426, 298, 0x172b38);
         const art = this.add.image(x, 398, hero.texture);
@@ -95,15 +95,21 @@ export class HeroSelectScene extends Phaser.Scene {
         let choice = hero;
         const choose = loadout => {
             choice = loadout;
-            plate.setFillStyle(choice === BERSERKER ? 0x43222b : 0x172b38);
+            const accent = id === 'warrior' ? 0x43222b : 0x163833;
+            plate.setFillStyle(choice === hero ? 0x172b38 : accent);
             const names = choice.skills.map(key => SKILL_DATA[key].name);
             skills.setText([hero.maxHP + ' HP', ...names].join('   ·   '));
             hint.setText(choice.style);
         };
         choose(hero);
-        if (warrior) {
-            for (const [offset, loadout] of [[-102, hero], [102, BERSERKER]]) {
-                const label = loadout === BERSERKER ? 'Berserker' : 'Guardian';
+        if (alternate) {
+            const labels = {
+                warrior: ['Guardian', 'Berserker'],
+                huntress: ['Huntress', 'Falconer'],
+                plague_doctor: ['Plaguebringer', 'Alchemist']
+            }[id];
+            for (const [offset, loadout] of [[-102, hero], [102, alternate]]) {
+                const label = labels[loadout === hero ? 0 : 1];
                 const button = action(this, x + offset, 784, 192, label, () => this.begin(id, loadout), true);
                 button.first.on('pointerover', () => choose(loadout)).on('pointerout', () => choose(hero));
             }

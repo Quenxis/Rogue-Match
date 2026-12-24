@@ -26,6 +26,9 @@ export class RewardScene extends Phaser.Scene {
         this.enchantCount = this.debugEnchant ? 2 : this.forgeCount || rewards.enchant;
         this.baseGold = rewards.gold ?? 10;
         this.specialChoices = Array.isArray(rewards.choices) ? rewards.choices : [];
+        for (const choice of this.specialChoices) {
+            if (choice.type === 'RELIC') runManager.recordRelic(choice.id, 'offers');
+        }
         this.tier = data.tier !== undefined ? data.tier : (runManager.currentTier ?? 0);
         this.offerMastery = rewards.mastery ?? true;
         this.stage = this.specialChoices.length ? 'RELIC' : this.offerMastery ? 'MASTERY' : 'SUPPLIES';
@@ -123,6 +126,15 @@ export class RewardScene extends Phaser.Scene {
         this.subtitleText?.setText(this.treasure ? 'Take your treasure' : labels[this.stage]);
 
         const startX = centerX - ((choices.length - 1) * gapX) / 2;
+        if (this.stage === 'RELIC' && choices.some(choice => choice.type === 'RELIC')) {
+            const skip = this.add.text(centerX + 410, this.scale.height - 108, 'Skip relic  ›', {
+                font: 'bold 23px Arial', color: '#c4d4de', backgroundColor: '#142130', padding: { x: 26, y: 15 }
+            }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+            skip.on('pointerover', () => skip.setColor('#ffe6ae'));
+            skip.on('pointerout', () => skip.setColor('#c4d4de'));
+            skip.on('pointerdown', () => this.handleChoice({ type: 'SKIP_RELIC' }));
+            this.rewardCards.push(skip);
+        }
         choices.forEach((choice, index) => {
             this.createRewardCard(startX + (index * gapX), startY, choice);
         });
@@ -137,7 +149,7 @@ export class RewardScene extends Phaser.Scene {
                 type: 'SHIELD',
                 icon: relic?.icon,
                 name: relic ? relic.name : choice.id,
-                rarity: 'RELIC',
+                rarity: relic?.major ? 'MAJOR RELIC' : 'RELIC',
                 description: relic ? relic.description : ''
             };
         } else if (choice.type === REWARD_TYPES.GOLD) {
@@ -172,11 +184,12 @@ export class RewardScene extends Phaser.Scene {
 
     handleChoice(choice) {
         if (this.hasChosen || this.time.now < this.acceptChoiceAt) return;
+        if (choice.type === 'SKIP_RELIC' && this.stage !== 'RELIC') return;
         this.hasChosen = true;
 
         if (this.stage === 'RELIC') {
             if (choice.type === 'RELIC' && choice.id) {
-                runManager.addRelic(choice.id);
+                runManager.addRelic(choice.id, true);
                 console.log(`[Reward] Gained Relic: ${choice.id}`);
             } else if (choice.type === REWARD_TYPES.GOLD && choice.value) {
                 runManager.addGold(choice.value);

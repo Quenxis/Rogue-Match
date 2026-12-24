@@ -19,6 +19,59 @@ afterEach(() => {
 });
 
 describe('Route offers', () => {
+    it('filters incompatible and legacy prizes, including shop reserve and named event rewards', () => {
+        const [shop, event] = run.map[0];
+        const stale = ['mana_battery', 'golden_idol', 'blast_buckler', 'cracked_shield'];
+        Object.assign(shop, { type: 'SHOP', stock: stale });
+        Object.assign(event, { type: 'EVENT', eventId: 'sunken_armory', eventRelic: 'blast_buckler' });
+        run.enchanted.POTION = 2;
+        prepareStops(run, events);
+        expect(shop.stock[0]).toBe('mana_battery');
+        expect(new Set(shop.stock).size).toBe(6);
+        for (const id of ['blast_buckler', 'twisted_compass', 'golden_idol', 'cracked_shield']) {
+            expect(shop.stock).not.toContain(id);
+            expect(event.eventRelic).not.toBe(id);
+            expect(run.getAvailableRelicIds()).not.toContain(id);
+        }
+        expect(run.getAvailableRelicIds()).toContain('phantom_gloves');
+        run.enchanted.BOW = 2;
+        expect(run.getAvailableRelicIds()).toContain('blast_buckler');
+        expect(run.getAvailableRelicIds()).not.toContain('twisted_compass');
+        run.enchanted.MANA = 1;
+        expect(run.getAvailableRelicIds()).toContain('twisted_compass');
+        vi.spyOn(Math, 'random').mockReturnValue(0.99);
+        expect(run.generateEliteRewards().map(c => c.id)).not.toContain('twisted_compass');
+        expect(run.getAvailableRelicIds()).toContain('twisted_compass');
+        vi.restoreAllMocks();
+        vi.spyOn(Math, 'random').mockReturnValue(0);
+        expect(run.generateEliteRewards().map(c => c.id)).toContain('twisted_compass');
+        expect(run.generateEliteRewards().map(c => c.id)).toContain('twisted_compass');
+        run.addRelic('twisted_compass');
+        expect(run.getAvailableRelicIds()).not.toContain('twisted_compass');
+    });
+
+    it('never forces a risky relic from a blind prize even with only majors and gloves left', () => {
+        run.enchanted.SWORD = 1;
+        const avoid = ['crimson_hourglass', 'greed_pact', 'twisted_compass', 'phantom_gloves'];
+        for (const id of run.getAvailableRelicIds()) if (!avoid.includes(id)) run.addRelic(id);
+        expect(run.getAvailableRelicIds().sort()).toEqual(avoid.sort());
+        vi.spyOn(Math, 'random').mockReturnValue(0);
+        const gamble = { gamble_relic: 0.5 };
+        expect(inspectOption(run, gamble).changes.join()).toContain('50 Gold');
+        expect(resolveOption(run, gamble).summary).toContain('50 Gold');
+        expect(run.getAvailableRelicIds().sort()).toEqual(avoid);
+    });
+
+    it('draws elite offers without replacement and falls back to gold when exhausted', () => {
+        vi.spyOn(Math, 'random').mockReturnValue(0);
+        const ids = run.getAvailableRelicIds();
+        expect(run.generateEliteRewards().map(c => c.id)).toEqual(ids.slice(0, 3));
+        for (const id of ids.slice(1)) run.addRelic(id);
+        expect(run.generateEliteRewards()).toEqual([
+            { type: 'RELIC', id: ids[0] }, { type: 'GOLD', value: 75 }, { type: 'GOLD', value: 75 }
+        ]);
+    });
+
     it('keeps the map and shop available if event data is missing', () => {
         const [event, shop] = run.map[0];
         Object.assign(event, { type: 'EVENT', eventId: 'sunken_armory' });
@@ -163,9 +216,12 @@ describe('Merchant', () => {
         const item = { type: 'RELIC', id: stock[0], cost: 100 };
         expect(merchant.buy(item)).toBe(true);
         expect(merchant.buy(item)).toBe(false);
+        expect(run.relicStats.heavy_plating).toEqual({ offers: 1, picks: 1 });
+        expect(run.relicStats.mirror_armor).toBeUndefined();
         expect(merchant.replacements).toBe(2);
         expect(merchant.restock()).toBe(true);
         expect(merchant.relics).toEqual([stock[0], stock[3], stock[4]]);
+        expect(run.relicStats.mirror_armor).toEqual({ offers: 1, picks: 0 });
         expect(merchant.restock()).toBe(false);
         expect(stock).toHaveLength(6);
         expect(run.player.gold).toBe(85);

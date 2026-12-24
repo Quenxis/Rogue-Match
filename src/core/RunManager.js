@@ -2,7 +2,7 @@ import { placeVault } from '../logic/Vault.js';
 import { placeGemsmith } from '../logic/Gemsmith.js';
 import { RELICS } from '../data/relics.js';
 import { ACTS } from '../data/acts.js';
-import { HEROES, BERSERKER, heroLoadout } from '../data/heroes.js';
+import { HEROES, ALTERNATES, heroLoadout } from '../data/heroes.js';
 import { EventBus } from './EventBus.js';
 import { EVENTS } from './Constants.js';
 import { planOpportunities } from '../combat/Opportunities.js';
@@ -32,6 +32,7 @@ export class RunManager {
     resetRun() {
         this.lastCheckpoint = null;
         this.battles = [];
+        this.relicStats = {};
         this.opportunities = [];
         this.debugOpportunity = null;
         this.runOutcome = null;
@@ -106,8 +107,15 @@ export class RunManager {
     }
 
     // --- Inventory System ---
-    addRelic(relicId) {
+    recordRelic(id, field) {
+        if (!Object.hasOwn(RELICS, id)) return;
+        const stats = this.relicStats[id] ??= { offers: 0, picks: 0 };
+        stats[field]++;
+    }
+
+    addRelic(relicId, picked = false) {
         if (!this.player.relics.includes(relicId)) {
+            if (picked) this.recordRelic(relicId, 'picks');
             this.player.relics.push(relicId);
             console.log(`Relic added: ${relicId}`);
 
@@ -196,6 +204,8 @@ export class RunManager {
 
             // Filter 3: Hero Specific
             const relic = RELICS[id];
+            if (relic.retired) return false;
+            if (relic.requiresAny && !relic.requiresAny.some(type => this.enchanted[type] > 0)) return false;
             if (!includeHeroSpecific && relic.heroSpecific) return false;
 
             return true;
@@ -207,7 +217,7 @@ export class RunManager {
      */
     getAllStartingRelics() {
         const ids = new Set();
-        [...Object.values(HEROES), BERSERKER].forEach(hero => {
+        [...Object.values(HEROES), ...Object.values(ALTERNATES)].forEach(hero => {
             if (hero.startingRelics) {
                 hero.startingRelics.forEach(r => ids.add(r));
             }
@@ -221,17 +231,12 @@ export class RunManager {
      */
     generateEliteRewards() {
         const startingRelics = this.getAllStartingRelics();
-        let available = this.getAvailableRelicIds(false, startingRelics);
-
-        // Shuffle available
-        available.sort(() => Math.random() - 0.5);
-
+        const available = this.getAvailableRelicIds(false, startingRelics);
         const choices = [];
-
-        // Pick up to 3
-        for (let i = 0; i < 3; i++) {
+        while (choices.length < 3) {
             if (available.length > 0) {
-                const relicId = available.pop();
+                const index = Math.floor(Math.random() * available.length);
+                const [relicId] = available.splice(index, 1);
                 choices.push({ type: 'RELIC', id: relicId });
             } else {
                 choices.push({ type: 'GOLD', value: 75 });

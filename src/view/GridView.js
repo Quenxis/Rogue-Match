@@ -316,6 +316,12 @@ export class GridView {
         return this.offsetY + row * this.tileSize;
     }
 
+    clearSelection() {
+        this.matchPreview.clear();
+        if (this.selectedTile?.sprite.active) this.selectedTile.sprite.setAlpha(1);
+        this.selectedTile = null;
+    }
+
     handleInput(sprite) {
         this.matchPreview.clear();
         if (this.isInputLocked) {
@@ -324,6 +330,14 @@ export class GridView {
         }
         if (window.combat && !window.combat.canInteract()) {
             console.log('Input ignored: Grid Busy or Not Player Turn');
+            return;
+        }
+
+        const skills = this.scene.combatManager?.skillSystem;
+        if (skills?.targetSkill) {
+            skills.execute(skills.targetSkill, {
+                r: sprite.getData('row'), c: sprite.getData('col'), id: sprite.getData('id')
+            });
             return;
         }
 
@@ -577,8 +591,9 @@ export class GridView {
         }
     }
 
-    animateMatches({ matches, special }) {
+    animateMatches({ matches, removed, special }) {
         if (!this.scene || !this.scene.sys) return;
+        if (removed) matches = [removed];
         if (special) {
             matches = matches.concat(special.blasts);
             if (!this.skipMode) animateSpecials(this, special.triggers);

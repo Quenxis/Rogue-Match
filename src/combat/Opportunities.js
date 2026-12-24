@@ -101,6 +101,7 @@ export function tickOpportunity(state) {
 export function describeOpportunity(state, fullBelt) {
     const def = OPPORTUNITIES[state.kind];
     if (state.status === 'won') return state.reward;
+    if (state.status === 'expired' && state.strikeLoss && state.turns > 0) return 'Target lost to Talon Strike';
     if (state.status === 'expired' && state.blastLoss && state.turns > 0) return 'Target lost in the blast';
     if (state.status !== 'active') return 'Opportunity passed';
     if (state.kind === 'eclipse' && state.sun === null) return `Match the Moon for +${def.block} Block`;
@@ -115,18 +116,24 @@ export function describeOpportunity(state, fullBelt) {
 }
 
 // Runs once per player wave, after normal match effects. Nested targets are immutable for hover previews.
-export function resolveOpportunity(combat, matches, blasts = []) {
+export function resolveOpportunity(combat, matches, blasts = [], removed = null) {
     const state = combat.opportunity;
     if (state?.status !== 'active' || combat.player.isDead) return;
     const gems = matches.filter(m => !m.isTrash && m.type !== 'TRASH' && m.type !== GEM_TYPES.EMPTY);
     const def = OPPORTUNITIES[state.kind];
-    if (blasts.length && (state.kind === 'gem' || state.kind === 'eclipse')) {
+    if ((blasts.length || removed) && (state.kind === 'gem' || state.kind === 'eclipse')) {
         const targets = state.kind === 'gem' ? ['id'] : ['sun', 'moon'];
         for (const key of targets) {
             if (blasts.some(tile => tile.id === state[key])) {
+                state.strikeLoss = null;
                 state[key] = null;
                 state.blastLoss = key;
             }
+        }
+        const struck = removed && targets.find(key => state[key] === removed.id);
+        if (struck) {
+            state[struck] = null;
+            state.strikeLoss = struck;
         }
         if (targets.every(key => state[key] === null)) {
             state.status = 'expired';

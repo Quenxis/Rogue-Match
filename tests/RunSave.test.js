@@ -20,6 +20,44 @@ describe('Map checkpoints', () => {
         run.resetRun();
     });
 
+    it('loads legacy rewards and keeps retired relics active without offering them again', () => {
+        for (const id of ['golden_idol', 'cracked_shield', 'greed_pact', 'crimson_hourglass']) run.addRelic(id);
+        expect(saveRun(run)).toBe(true);
+        const legacy = readRun();
+        delete legacy.relicStats;
+        expect(restoreRun(run, legacy)).toBe(true);
+        expect(run.getRelics()).toEqual(legacy.player.relics);
+        run.removeRelic('golden_idol');
+        expect(run.getAvailableRelicIds()).not.toContain('golden_idol');
+    });
+
+    it('restores Falconer without changing the original Huntress or random loot', () => {
+        run.startNewRun('huntress', 'falconer');
+        expect(saveRun(run)).toBe(true);
+        const saved = readRun();
+        run.startNewRun('huntress');
+        expect(run.getAvailableRelicIds()).not.toContain('marked_prey');
+        expect(run.player.deck).toEqual(['AIMED_SHOT']);
+        expect(run.getRelics()).toEqual(['quiver_of_plenty']);
+        expect(restoreRun(run, saved)).toBe(true);
+        expect(run.specialization).toBe('falconer');
+        expect(run.getRelics()).toEqual(['marked_prey']);
+        expect(run.player.deck).toEqual(['HUNT', 'TALON_STRIKE']);
+    });
+
+    it('restores Alchemist skills and keeps Experimental Formula out of general loot', () => {
+        run.startNewRun('plague_doctor', 'alchemist');
+        expect(saveRun(run)).toBe(true);
+        const saved = readRun();
+        run.startNewRun('plague_doctor');
+        expect(run.getAvailableRelicIds()).not.toContain('experimental_formula');
+        expect(run.player.deck).toEqual(['EXTRACTION', 'OUTBREAK']);
+        expect(restoreRun(run, saved)).toBe(true);
+        expect(run.specialization).toBe('alchemist');
+        expect(run.getRelics()).toEqual(['experimental_formula']);
+        expect(run.player.deck).toEqual(['DISTILL', 'OVERCHARGE']);
+    });
+
     it('keeps the bag and camp choice, validates counts and loads pre-bag checkpoints', () => {
         run.gemBag.COIN++;
         run.gemBag.MANA--;

@@ -74,7 +74,7 @@ export class MasteryDeckOverlay extends Phaser.GameObjects.Container {
         const all = buildEntries('ALL');
         const relics = buildEntries('RELICS');
         Object.entries(labels).forEach(([key, title], index) => {
-            const y = index < 2 ? 249 + index * 84 : 487 + (index - 2) * 84;
+            const y = index < 2 ? 249 + index * 84 : 487 + (index - 2) * 78;
             const selected = this.filter === key;
             this.button(312, y, 352, 70, selected, () => {
                 this.filter = key;
@@ -100,6 +100,11 @@ export class MasteryDeckOverlay extends Phaser.GameObjects.Container {
         const hasSpecials = Object.values(runManager.enchanted).some(count => count > 0);
         const bagHint = hasSpecials ? 'Totals include enchanted copies.' : 'More copies draw more often.';
         this.text(153, 430, bagHint, '20px Arial', muted);
+        if (hasSpecials) {
+            this.text(153, 936, 'Matches draw from your bag.', '20px Arial', muted);
+            this.text(153, 964, 'Blasts refill with ordinary gems.', 'bold 20px Arial', gold);
+            this.text(153, 992, 'Your bag keeps its enchantments.', '20px Arial', muted);
+        }
         const byGem = !!gemNames[this.filter];
         const entries = byGem ? buildEntries(this.filter, this.sizeChoice) : this.filter === 'ALL' ? all : relics;
         this.text(570, 247, labels[this.filter] + (byGem ? ' matches' : ''), 'bold 35px Georgia', '#fff1d7');
@@ -118,7 +123,7 @@ export class MasteryDeckOverlay extends Phaser.GameObjects.Container {
         }
         const hint = byGem ? 'Eligible bonuses for this match size. Conditions and turn limits still apply.'
             : this.filter === 'ALL' ? 'Passives stack with the highest matching tier. Select a gem to compare sizes.'
-                : 'Equipped for this run. Select a gem to see which relics trigger on a match.';
+                : 'All collected relics are active. Major relics change the rules.';
         this.text(570, 302, hint, '22px Arial', muted);
         const pageSize = byGem ? 6 : 8;
         const pages = Math.max(1, Math.ceil(entries.length / pageSize));

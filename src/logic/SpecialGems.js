@@ -59,7 +59,7 @@ export function blastCells(type, r, c, rows, cols) {
 
 // Read the post-swap board before any tiles disappear. Reserve scoring tiles first so
 // crossing beams cannot pay them twice. Locked collateral absorbs the entire wave.
-export function planSpecials(board, matches) {
+export function planSpecials(board, matches, compassSwap = null) {
     const blasts = [];
     const unlocks = [];
     const triggers = [];
@@ -79,11 +79,20 @@ export function planSpecials(board, matches) {
         if (!direct) blasts.push(tile);
         if (item.isTrash) return;
         if (item.infected) toxin += 2;
-        if (item.special) triggers.push(tile);
+        if (!item.special) return;
+        if (direct && compassSwap && (tile.type === 'SWORD' || tile.type === 'MANA')) {
+            const { r1, c1, r2, c2 } = compassSwap;
+            if ((r === r1 && c === c1) || (r === r2 && c === c2)) {
+                const axis = r1 === r2 ? 'row' : 'column';
+                if ((tile.type === 'SWORD') !== (axis === 'row')) tile.axis = axis;
+            }
+        }
+        triggers.push(tile);
     };
     for (const { r, c } of matches) visit(r, c, true);
-    for (const { type, r, c } of triggers) {
-        for (const cell of blastCells(type, r, c, board.length, board[0].length)) visit(cell.r, cell.c, false);
+    for (const { type, r, c, axis } of triggers) {
+        const shape = axis === 'row' ? 'SWORD' : axis === 'column' ? 'MANA' : type;
+        for (const cell of blastCells(shape, r, c, board.length, board[0].length)) visit(cell.r, cell.c, false);
     }
     return { blasts, unlocks, triggers, toxin };
 }

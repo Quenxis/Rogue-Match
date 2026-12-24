@@ -14,6 +14,8 @@ import { settingsManager } from '../core/SettingsManager.js';
 
 
 import { SkillSystem } from './skills/SkillSystem.js';
+import { brewStep, resolveBrew } from './Alchemy.js';
+import { markPrey, catchPrey } from './Falconer.js';
 import { prepareTechnique, previewTechnique, recordTechniqueMatches } from './EnemyTechniques.js';
 import { OPPORTUNITIES, resolveOpportunity, startOpportunity, tickOpportunity } from './Opportunities.js';
 
@@ -51,6 +53,8 @@ export class CombatManager {
         this.player.gold = savedPlayer.gold;
         this.player.mana = 0; // Reset Mana per battle
         this.player.skills = savedPlayer.deck ? [...savedPlayer.deck] : [];
+        // Brew strength belongs to the battle, so ending a turn keeps it.
+        this.brew = 0;
         // console.log(`[CombatManager] Player Skills Loaded: ${this.player.skills.join(', ')}`);
 
         // Load Enemy Data
@@ -87,6 +91,10 @@ export class CombatManager {
     }
 
     init() {
+        if (this.scene?.gridLogic) {
+            this.scene.gridLogic.canSpendMove = () => this.turn === ENTITIES.PLAYER && this.currentMoves > 0
+                && !this.skillSystem.diving && !this.skillSystem.targetSkill;
+        }
         // Reset Turn State for first turn
         this.turnState = {
             goldCollected: false
@@ -95,8 +103,15 @@ export class CombatManager {
 
         this.generateEnemyIntent();
         this.checkOpportunity(1);
+        this.startHunt();
         EventBus.emit(EVENTS.TURN_START, { combat: this, firstTurn: true });
         this.emitState(); // Initial State (now includes Relic effects)
+    }
+
+    startHunt() {
+        if (runManager.hasRelic('marked_prey')) {
+            this.prey = markPrey(this.scene.gridLogic, this.enemy.currentIntent, this.opportunity);
+        }
     }
 
     checkOpportunity(round) {
@@ -139,6 +154,7 @@ export class CombatManager {
     }
 
     handlePotionUse(index) {
+        if (this.skillSystem.diving) return;
         if (this.turn !== ENTITIES.PLAYER) return;
 
         const potion = runManager.player.potions[index];
@@ -196,53 +212,43 @@ export class CombatManager {
         this.checkAutoEndTurn();
     }
 
-    checkAutoEndTurn(retryCount = 0) {
-        if (this.skillSystem.isTransmuting) return;
-        // 1. Check Setting
-        if (!settingsManager.get('autoEndTurn', false)) return;
+    cancelAutoEndTurn() {
+        this.autoturnTimer?.remove(false);
+        this.autoturnTimer = null;
+        this.autoTurnRetryTimer?.remove(false);
+        this.autoTurnRetryTimer = null;
+    }
 
-        // 2. Conditions
-        if (this.turn !== ENTITIES.PLAYER) return;
+    checkAutoEndTurn(delayElapsed = false) {
+        this.cancelAutoEndTurn();
+        if (this.isDestroyed || !this.scene?.time || !settingsManager.get('autoEndTurn', false)) return;
+        if (this.turn !== ENTITIES.PLAYER || this.endingAfterCascade || this.currentMoves > 0) return;
+        if (this.player.isDead || this.enemy.isDead) return;
 
-        // Wait for Grid to be idle (animations complete)
-        const visualBusy = (this.scene && this.scene.gridView && this.scene.gridView.isAnimating);
-        const logicBusy = (window.grid && window.grid.isAnimating);
-
-        if (visualBusy || logicBusy) {
-            // Retry in 500ms
-            if (retryCount < 20 && this.scene && this.scene.time) {
-                if (this.autoTurnRetryTimer) {
-                    this.autoTurnRetryTimer.remove(false);
-                }
-                this.autoTurnRetryTimer = this.scene.time.delayedCall(500, () => {
-                    this.autoTurnRetryTimer = null;
-                    this.checkAutoEndTurn(retryCount + 1);
-                });
-            }
+        // A cascade can refund moves or unlock a skill. Wait for both its result and its presentation.
+        const { gridView, combatView, falconView } = this.scene;
+        const grid = this.scene.gridLogic ?? window.grid;
+        if (grid?.pendingResolution || grid?.isAnimating || gridView?.isAnimating || combatView?.isAnimating
+            || falconView?.isResolvingAction || this.skillSystem.isTransmuting || this.skillSystem.diving) {
+            // Some actions (e.g. Hunt) finish outside the combat animation queue.
+            this.autoTurnRetryTimer = this.scene.time.delayedCall(100, () => {
+                this.autoTurnRetryTimer = null;
+                this.checkAutoEndTurn();
+            });
             return;
         }
 
-        if (this.currentMoves > 0) return; // Still has moves
-        if (this.canUseAnySkill()) return; // Still has playable skills
+        if (this.canUseAnySkill()) return;
+        if (delayElapsed) {
+            this.endTurn({ automatic: true });
+            return;
+        }
 
-        // Debounce: If timer exists, cancel it and restart
-        if (this.autoturnTimer) {
-            this.autoturnTimer.remove(false);
+        // Recheck every condition after the grace period, even if no state event was emitted.
+        this.autoturnTimer = this.scene.time.delayedCall(300, () => {
             this.autoturnTimer = null;
-        }
-
-        // console.log('CombatManager: Auto End Turn Scheduled (0.3s)...');
-
-        // 3. Trigger with Delay (Reduced to 300ms)
-        if (this.scene && this.scene.time) {
-            this.autoturnTimer = this.scene.time.delayedCall(300, () => {
-                this.autoturnTimer = null;
-                // Double check conditions
-                if (this.turn === ENTITIES.PLAYER && this.currentMoves <= 0 && !this.canUseAnySkill()) {
-                    this.endTurn();
-                }
-            });
-        }
+            this.checkAutoEndTurn(true);
+        });
     }
 
     canUseAnySkill() {
@@ -264,6 +270,7 @@ export class CombatManager {
 
     // Keep directly applied relic effects visible to previews and the HUD without risking board refill.
     notifyRelic(relicId, gem) {
+        this.battleStats?.recordRelic(relicId, relicId === 'phantom_gloves' ? 'swap' : this.waveSource);
         try {
             this.events.emit(EVENTS.RELIC_TRIGGERED, { relicId });
         } catch (error) {
@@ -272,16 +279,20 @@ export class CombatManager {
     }
 
     grantBonusMove(source) {
-        if (!this.canGainBonusMove()) return false;
+        if (!this.canGainBonusMove()) {
+            if (this.battleStats && this.turn === ENTITIES.PLAYER) this.battleStats.cappedMoves++;
+            return false;
+        }
         this.bonusMoves++;
         this.currentMoves++;
         this.logger.log(`${source}: +1 Move`, 'skill');
         return true;
     }
 
-    handleSwap() {
+    handleSwap(data) {
         if (this.turn === ENTITIES.PLAYER) {
-            this.currentMoves--;
+            if (data?.free) this.notifyRelic('phantom_gloves');
+            else this.currentMoves--;
             this.emitState();
         }
     }
@@ -295,7 +306,7 @@ export class CombatManager {
 
     canInteract() {
         if (this.endingAfterCascade) return false;
-        if (this.skillSystem.isTransmuting) return false;
+        if (this.skillSystem.isTransmuting || this.skillSystem.diving) return false;
         // Prevent interaction if Grid is animating (cascading/swapping/matching)
         let isGridBusy = false;
 
@@ -338,14 +349,21 @@ export class CombatManager {
             byType[type].push(m);
         });
 
-        this.resolvingSpecials = !!(data.special?.triggers.length || data.special?.toxin);
+        this.resolvingSpecials = !!(data.special?.triggers.length || data.special?.toxin || this.prey);
+        this.waveSource = data.directSwap ? 'swap' : data.swapWave > 1 ? 'cascade' : 'other';
         try {
             this.resolveGroups(byType, playerWave, data);
-            if (data.special) this.resolveSpecials(data.special);
+            if (playerWave && data.directSwap && runManager.hasRelic('experimental_formula')) {
+                this.brewResult = brewStep(this, matches, data.swap);
+                resolveBrew(this, this.brewResult);
+            }
+            if (data.special) this.resolveSpecials(data.special, playerWave && data.directSwap);
+            if (playerWave) catchPrey(this, data);
         } finally {
             this.resolvingSpecials = false;
+            this.waveSource = undefined;
         }
-        if (playerWave) resolveOpportunity(this, matches, data.special?.blasts);
+        if (playerWave) resolveOpportunity(this, matches, data.special?.blasts, data.removed);
         this.emitState();
         this.checkWinCondition();
     }
@@ -365,7 +383,7 @@ export class CombatManager {
 
     }
 
-    resolveSpecials({ blasts, triggers, toxin }) {
+    resolveSpecials({ blasts, triggers, toxin }, directSwap = false) {
         if (!triggers.length && !toxin) return;
         const p = this.player;
         const e = this.enemy;
@@ -377,9 +395,16 @@ export class CombatManager {
         if (counts.COIN) p.addGold(counts.COIN);
         if (counts.MANA) p.addMana(counts.MANA);
         if (counts.SHIELD) p.addBlock(counts.SHIELD);
+        if (directSwap && triggers.some(t => t.axis)) this.notifyRelic('twisted_compass');
+        if (directSwap && counts.SHIELD >= 2 && !this.turnState.bucklerUsed
+            && runManager.hasRelic('blast_buckler')) {
+            this.turnState.bucklerUsed = true;
+            p.addBlock(RELICS.blast_buckler.block);
+            this.notifyRelic('blast_buckler');
+        }
         if (counts.POTION) {
             if (runManager.hasRelic('corrupted_flask')) toxin += counts.POTION;
-            else p.heal(counts.POTION, 'Blast');
+            else if (!runManager.hasRelic('experimental_formula')) p.heal(counts.POTION, 'Blast');
         }
         if (toxin && !e.isDead) {
             e.statusManager.applyStack(STATUS_TYPES.TOXIN, toxin);
@@ -560,7 +585,8 @@ export class CombatManager {
                     this.checkToxinOverdose();
                 } else {
                     // STANDARD LOGIC
-                    let heal = size === 3 ? 2 : size;
+                    const baseHeal = size === 3 ? 2 : size;
+                    let heal = runManager.hasRelic('experimental_formula') ? 0 : baseHeal;
 
                     // Passives
                     const passivePotionTraits = masteryManager.triggerTraits(TRIGGERS.PASSIVE, type, traits, context);
@@ -575,7 +601,7 @@ export class CombatManager {
                     }
 
                     triggerMatch();
-                    p.heal(heal, 'Potion matches');
+                    if (heal > 0) p.heal(heal, 'Potion matches');
                 }
                 break;
 
@@ -649,11 +675,12 @@ export class CombatManager {
         this.emitState(); // Refresh UI after match resolution (traits/statuses)
     }
 
-    endTurn() {
-        if (this.skillSystem.isTransmuting) return;
+    endTurn({ automatic = false } = {}) {
+        if (this.skillSystem.isTransmuting || this.skillSystem.diving) return;
         if (this.turn !== ENTITIES.PLAYER) return;
         if (this.player.isDead || this.enemy.isDead) return;
         if (this.endingAfterCascade) return;
+        this.cancelAutoEndTurn();
         const grid = this.scene?.gridLogic ?? window.grid;
         if (grid?.pendingResolution) {
             // Count the last swap's cascades even if End Turn is pressed during the fall.
@@ -669,6 +696,8 @@ export class CombatManager {
             return;
         }
 
+        this.skillSystem.targetSkill = null;
+        this.prey = null;
         // --- PLAGUE DOCTOR: OVERDOSE MECHANIC ---
         this.checkToxinOverdose();
         if (this.turn === ENTITIES.ENDED || this.player.isDead || this.enemy.isDead) {
@@ -682,11 +711,9 @@ export class CombatManager {
             return;
         }
 
-        if (this.scene && this.scene.gridView) {
-            this.scene.gridView.skipAnimations();
-        }
-        if (window.grid) {
-            window.grid.setFastForward(true);
+        if (!automatic) {
+            this.scene?.gridView?.skipAnimations();
+            grid?.setFastForward(true);
         }
 
         tickOpportunity(this.opportunity);
@@ -1045,6 +1072,7 @@ export class CombatManager {
         this.generateEnemyIntent();
 
         this.checkOpportunity(2);
+        this.startHunt();
         EventBus.emit(EVENTS.TURN_START, { combat: this });
 
         // Emit State immediately to clear any potential 'disabled' UI from animation locks
@@ -1158,6 +1186,7 @@ export class CombatManager {
                 const reviveHP = Math.floor(this.player.maxHP * 0.5);
                 this.player.currentHP = reviveHP;
                 this.player.battleStats?.recordHealing('Phoenix Feather', reviveHP);
+                this.battleStats?.recordRelic('phoenix_feather');
                 this.player.isDead = false; // CRITICAL FIX: Clear death flag
 
                 // Update Global State immediately to prevent sync issues
@@ -1217,14 +1246,7 @@ export class CombatManager {
             this.turnTimer.remove(false);
             this.turnTimer = null;
         }
-        if (this.autoturnTimer) {
-            this.autoturnTimer.remove(false);
-            this.autoturnTimer = null;
-        }
-        if (this.autoTurnRetryTimer) {
-            this.autoTurnRetryTimer.remove(false);
-            this.autoTurnRetryTimer = null;
-        }
+        this.cancelAutoEndTurn();
         if (this.enemyTurnPollTimer) {
             this.enemyTurnPollTimer.remove(false);
             this.enemyTurnPollTimer = null;

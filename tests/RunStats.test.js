@@ -37,6 +37,25 @@ afterEach(() => {
 });
 
 describe('Local combat records', () => {
+    it('keeps draft data through a checkpoint and separates direct activations from cascades', () => {
+        run.recordRelic('spellstring', 'offers');
+        run.addRelic('spellstring', true);
+        expect(saveRun(run)).toBe(true);
+        expect(restoreRun(run, readRun())).toBe(true);
+        expect(run.relicStats.spellstring).toEqual({ offers: 1, picks: 1 });
+        const stats = start();
+        const matches = Array.from({ length: 4 }, (_, c) => ({ r: 0, c, type: 'BOW' }));
+        combat.handleMatches({ matches, directSwap: true, swapWave: 1 });
+        combat.handleMatches({ matches, swapWave: 2 });
+        combat.handleMatches({ matches, swapWave: 3 });
+        stats.finish(run, combat);
+        const report = battleReport(validBattles(run.battles));
+        expect(report).toContain('Quiver of Plenty 1/1/0');
+        expect(report).toContain('Move refunds capped: 1');
+        run.resetRun();
+        expect(run.relicStats).toEqual({});
+    });
+
     it('reports the entry bag and distinct manual chains without counting trash or skill conversions', () => {
         const stats = start();
         const matches = Array.from({ length: 3 }, () => ({ type: 'COIN' }));

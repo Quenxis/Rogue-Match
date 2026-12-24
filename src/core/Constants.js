@@ -78,12 +78,18 @@ export const ENTITIES = {
     ENDED: 'ENDED' // Turn State
 };
 
+export const PREY = { count: 3, direct: 5, blast: 2, bonus: 6 };
+
 export const SKILLS = {
     FIREBALL: 'FIREBALL',
     HEAL: 'HEAL',
     SHIELD_SLAM: 'SHIELD_SLAM',
     RECKONING: 'RECKONING',
     AIMED_SHOT: 'AIMED_SHOT',
+    HUNT: 'HUNT',
+    TALON_STRIKE: 'TALON_STRIKE',
+    DISTILL: 'DISTILL',
+    OVERCHARGE: 'OVERCHARGE',
     EXTRACTION: 'EXTRACTION',
     OUTBREAK: 'OUTBREAK'
 };
@@ -136,6 +142,32 @@ export const SKILL_DATA = {
         color: 0x22aa22,
         name: 'Aimed Shot',
         desc: 'Deal 12 piercing DMG and apply 1 Vulnerable.\nRequires 9 or fewer [icon:icon_sword] on the board.'
+    },
+    HUNT: {
+        cost: 4,
+        icon: 'falcon_strike',
+        frame: 0,
+        name: 'Hunt',
+        desc: 'Mark an unlocked gem as extra Prey.\nMarks expire when your turn ends.'
+    },
+    TALON_STRIKE: {
+        cost: 6,
+        icon: 'falcon_strike',
+        frame: 4,
+        name: 'Talon Strike',
+        desc: `Remove a marked gem for ${PREY.direct} piercing DMG.\nTrigger its enchantment without making a match.`
+    },
+    DISTILL: {
+        cost: 4,
+        icon: 'POTION',
+        name: 'Distill',
+        desc: 'Prepare a brew without matching Potions.\nRequires an empty flask.'
+    },
+    OVERCHARGE: {
+        cost: 6,
+        icon: 'enchanted_MANA',
+        name: 'Overcharge',
+        desc: 'Double your prepared brew.\nCan only be used once per brew.'
     },
     EXTRACTION: {
         cost: 3,

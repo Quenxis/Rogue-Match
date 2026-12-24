@@ -44,7 +44,7 @@ web demo, Steam Cloud, history and specific unlocks are still open.
 
 Each starting style has fixed skills for the run. The owner approved a Warrior pilot alongside
 the Treasure room refresh and a non-combat Match-3 Vault. Guardian keeps the original build.
-Berserker is available directly for testing. Both share Warrior Masteries. Unlock requirements,
+Berserker is available directly for testing. Both share Warrior Masteries. Unlock requirements remain open.
 The owner selected variant A for playtesting. Blood Rage scales only Reckoning with the percentage
 of HP missing at cast time. The skill costs 8 Mana before Focus and requires no charges or prior hit.
 Damage tuning, Vault frequency and rewards remain open. See [current rules](CURRENT_STATE.md).
@@ -57,6 +57,24 @@ Sprint 1 tests single-use Strength, 3/5/8 Toxin with overflow, Match-4 Parry,
 under the delegated experiment, separate from the permanent decisions in §1.
 
 ## 3. Balance and variability
+
+### Hero identity
+
+The owner approved an Alchemist playtest and the Marked Prey direction for Falconer.
+Alchemist prepares a brew through a manual Potion match or Distill. A subsequent manual match
+spends the brew on one recipe. Neither cascade matches nor blast hits choose a recipe.
+For Falconer, reuse the original Huntress and her existing animations. The owner rejected the
+environmental resting spots after seeing the Gaol stone and Grove branch in combat. Earlier standalone
+perch, shoulder and quiver placements also felt unnatural. The owner approved the in-flight attack.
+Use a scouting pass around the enemy, a passing idle shadow and a dive at the selected gem.
+The owner selected Hunt C for playtesting. The falcon brakes above the board and a glint travels
+from its eye to the target without delaying player input. The dev preview stays visual-only.
+The playtest counts Hunt marks toward the same three-catch goal. Talon Strike counts as a direct catch.
+All marks expire at turn end. With no moves left, Hunt requires enough Mana for both Hunt and a
+subsequent Talon Strike. Focus discounts only Hunt in this sequence. The tooltip shows the combined
+cost and auto end turn uses the same eligibility check. Hunt still spends only its own cost.
+Check whether marking enchanted gems creates a worthwhile choice versus matching the initial targets.
+Keep the Shadow Falconer concept for possible future artwork.
 
 ### Build identity and replayability
 
@@ -76,6 +94,17 @@ Each enchanted copy keeps its base match type. Blast hits pay base resources and
 other specials once. Only actual matches count for match bonuses. The workshop uses the same
 blast geometry to teach placement and order. The [playtest tuning](CURRENT_STATE.md#special-gems-and-gemsmith)
 is provisional, especially the reward pace, automatic Midas conversions and blast refills.
+
+### Relics rework
+
+The owner approved all owned relics being active together, with no slots or toggles.
+Major labels flag rule changes only. Players may skip a displayed relic reward, including a chest.
+Skipping after the first boss still leads to the Mastery choice.
+An eligible enchanted copy in the Gem Bag unlocks normal random offers immediately.
+No guaranteed appearance, special weighting, cooldown or one-time offer. Declined items may return.
+Use Sword or Mana for Twisted Compass and Sword, Mana or Bow for Blast Buckler.
+Blind event prizes exclude Major relics and Phantom Gloves to avoid forcing control changes or costs.
+See the [playtest rules and measurements](RELICS_REWORK.md#playtest-rules).
 
 ### Tactical difficulty B, v0.4.63
 

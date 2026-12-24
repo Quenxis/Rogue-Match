@@ -77,9 +77,11 @@ export class ShopScene extends Phaser.Scene {
         const center = this.scale.width / 2;
         const relics = this.merchant.relics;
         relics.forEach((id, i) => {
-            const { name, icon, description } = RELICS[id];
+            const { name, icon, description, major } = RELICS[id];
             const x = center + (i - (relics.length - 1) / 2) * 544;
-            this.createShopCard(x, 455, { id, name, icon, effect: description, type: 'RELIC', cost: RELIC_PRICE });
+            this.createShopCard(x, 455, {
+                id, name: major ? 'Major · ' + name : name, icon, effect: description, type: 'RELIC', cost: RELIC_PRICE
+            });
         });
         Object.values(POTION_DATA).forEach((item, i, potions) => {
             this.createShopCard(center + (i - (potions.length - 1) / 2) * 544, 774, item);

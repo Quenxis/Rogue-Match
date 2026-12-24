@@ -16,6 +16,8 @@ export class BattleStats {
         this.low = this.entry;
         this.blocked = 0;
         this.healing = {};
+        this.relicUses = {};
+        this.cappedMoves = 0;
         this.board = {
             swaps: 0, chains: 0, extraWaves: 0, longest: 0,
             specials: 0, blasted: 0,
@@ -45,6 +47,11 @@ export class BattleStats {
         for (const { type } of matches) {
             if (Object.hasOwn(board.matched, type)) board.matched[type]++;
         }
+    }
+
+    recordRelic(id, source = 'other') {
+        const uses = this.relicUses[id] ??= { swap: 0, cascade: 0, other: 0 };
+        uses[source]++;
     }
 
     recordSpecials(triggers, blasts) {
@@ -92,7 +99,7 @@ export class BattleStats {
             low: this.low, blocked: this.blocked, healing: { ...this.healing }, build: this.build,
             // Includes revives and excludes overhealing. HP outside combat is never counted.
             healed: player.currentHP + player.hpLost - this.entry,
-            skills: this.skills, event, board: this.board
+            skills: this.skills, event, board: this.board, relicUses: this.relicUses, cappedMoves: this.cappedMoves
         });
     }
 }
@@ -144,7 +151,10 @@ export function recentRuns() {
 export function archiveRun(run, outcome) {
     if (run.runOutcome || !outcomes.includes(outcome)) return;
     run.runOutcome = outcome;
-    const report = { hero: run.selectedHeroId, specialization: run.specialization, outcome, battles: run.battles };
+    const report = {
+        hero: run.selectedHeroId, specialization: run.specialization, outcome,
+        battles: run.battles, relicStats: run.relicStats
+    };
     const history = [report, ...recentRuns()].slice(0, limit);
     try {
         localStorage.setItem(HISTORY, JSON.stringify(history));

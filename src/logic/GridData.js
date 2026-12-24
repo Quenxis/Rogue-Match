@@ -21,6 +21,7 @@ export class GridData {
         this.matches = []; // array of matched groups
         this.isFastForward = false;
         this.isDestroyed = false;
+        this.freeSetupUsed = false;
 
         // Expose to global scope for CombatManager logic
         window.grid = this;
@@ -29,6 +30,7 @@ export class GridData {
 
     destroy() {
         this.isDestroyed = true;
+        this.canSpendMove = null;
         if (window.grid === this) {
             delete window.grid;
         }
@@ -240,78 +242,57 @@ export class GridData {
         return row >= 0 && row < this.rows && col >= 0 && col < this.cols;
     }
 
-    /**
-     * Attempt to swap two items.
-     */
-    async swapItems(r1, c1, r2, c2) {
-        // console.log(`GridData: Swap Requested [${r1},${c1}] <-> [${r2},${c2}]`);
-        if (!this.isValidCoord(r1, c1) || !this.isValidCoord(r2, c2)) {
-            console.warn('Invalid swap coordinates');
-            return false;
-        }
-
-        // 1. Check Locks
-        if (this.grid[r1][c1].isLocked || this.grid[r2][c2].isLocked) {
-            console.log('Swap Blocked: Item is Locked');
-            // Visual feedback could be triggered here?
-            return false;
-        }
-        if (this.grid[r1][c1].isTrash || this.grid[r2][c2].isTrash) {
-            // Trash IS NOT movable (Blocker)
-            console.log('Swap Blocked: Item is Trash');
-            return false;
-        }
-
-        // 2. Perform Swap
-        const item1 = this.grid[r1][c1];
-        const item2 = this.grid[r2][c2];
-
-        this.grid[r1][c1] = item2;
-        this.grid[r2][c2] = item1;
-
-        EventBus.emit(EVENTS.ITEM_SWAPPED, { r1, c1, r2, c2 });
-
-        // 2. Check for Matches
-        const matches = this.findMatches();
-
-        if (matches.length > 0) {
-            // EventBus.emit(EVENTS.MATCHES_FOUND, { matches }); // MOVED to handleMatchResolution
-
-            // Proceed to resolution
-            await this.handleMatchResolution(matches, true);
-
-            return true;
-        } else {
-
-            // PHANTOM GLOVES CHECK
-            if (runManager.hasRelic('phantom_gloves')) {
-                // console.log('Phantom Gloves Active: Allowing swap without match.');
-                // Do NOT revert.
-                // Treated as a valid move (consumes move elsewhere).
-                // Need to ensure deadlocks are checked if board state changes?
-                // Yes, after any move, check logic usually handled by turn end?
-                // Actually CombatManager handles turn end.
-                // Add Small Delay to match Swap Animation (300ms) so users don't click mid-animation
-                // or so GridView doesn't unlock too fast.
-                await new Promise(resolve => setTimeout(resolve, 300));
-                if (this.isDestroyed) return false;
-
-                return true;
-            }
-
-            // console.log('No match, swapping back...');
-            // Swap back
-            this.grid[r1][c1] = item1;
-            this.grid[r2][c2] = item2;
-
-            // Emit revert event
-            EventBus.emit(EVENTS.ITEM_SWAP_REVERTED, { r1, c1, r2, c2 });
-            return false;
-        }
+    canExchange(r1, c1, r2, c2) {
+        if (!this.isValidCoord(r1, c1) || !this.isValidCoord(r2, c2)
+            || Math.abs(r1 - r2) + Math.abs(c1 - c2) !== 1) return false;
+        const movable = tile => tile && !tile.isLocked && !tile.isTrash
+            && tile.type !== 'TRASH' && tile.type !== ITEM_TYPES.EMPTY;
+        return movable(this.grid[r1][c1]) && movable(this.grid[r2][c2]);
     }
 
-    async handleMatchResolution(matches, directSwap = false) {
-        const pending = this.resolveCascade(matches, directSwap);
+    // Only for valid, non-scoring swaps. Both the preview and live swap use this price.
+    setupCost(a, b) {
+        if (!runManager.hasRelic('phantom_gloves')) return null;
+        return !this.freeSetupUsed && !!a.special !== !!b.special ? 0 : 1;
+    }
+
+    async swapItems(r1, c1, r2, c2) {
+        if (this.isDestroyed || this.canSpendMove?.() === false) return false;
+        if (this.pendingResolution || !this.canExchange(r1, c1, r2, c2)) return false;
+        const a = this.grid[r1][c1];
+        const b = this.grid[r2][c2];
+        this.grid[r1][c1] = b;
+        this.grid[r2][c2] = a;
+        const matches = this.findMatches();
+        const cost = matches.length ? 1 : this.setupCost(a, b);
+        const swap = { r1, c1, r2, c2 };
+        if (cost === 0) this.freeSetupUsed = true;
+        EventBus.emit(EVENTS.ITEM_SWAPPED, { ...swap, free: cost === 0, accepted: cost !== null });
+
+        if (matches.length) {
+            await this.handleMatchResolution(matches, true, swap);
+            return true;
+        }
+        if (cost !== null) {
+            await this.waitForResolution(this.finishSetup());
+            return !this.isDestroyed;
+        }
+        this.grid[r1][c1] = a;
+        this.grid[r2][c2] = b;
+        EventBus.emit(EVENTS.ITEM_SWAP_REVERTED, swap);
+        return false;
+    }
+
+    async finishSetup() {
+        await new Promise(resolve => setTimeout(resolve, 300));
+        if (!this.isDestroyed && !this.hasPossibleMoves()) await this.reshuffle();
+    }
+
+    handleMatchResolution(matches, directSwap = false, swap = null) {
+        return this.waitForResolution(this.resolveCascade(matches, directSwap, directSwap ? 1 : 0, swap));
+    }
+
+    async waitForResolution(pending) {
         this.pendingResolution = pending;
         try {
             await pending;
@@ -320,9 +301,21 @@ export class GridData {
         }
     }
 
-    async resolveCascade(matches, directSwap = false, swapWave = directSwap ? 1 : 0) {
+    // A targeted removal can trigger enchantments and gravity, but is neither a swap nor a match.
+    async removeGem({ r, c, id }) {
+        const tile = this.getItemAt(r, c);
+        if (this.isDestroyed || this.pendingResolution || !tile || tile.id !== id || tile.isLocked
+            || tile.isTrash || tile.type === ITEM_TYPES.EMPTY) return false;
+        const removed = { r, c, id, type: tile.type };
+        await this.waitForResolution(this.resolveCascade([], false, 0, null, removed));
+        return true;
+    }
+
+    async resolveCascade(matches, directSwap = false, swapWave = directSwap ? 1 : 0, swap = null, removed = null) {
         matches = matches.concat(this.checkAdjacentTrash(matches));
-        const special = planSpecials(this.grid, matches);
+        const cleared = removed ? [removed] : matches;
+        const compass = directSwap && runManager.hasRelic('twisted_compass');
+        const special = planSpecials(this.grid, cleared, compass ? swap : null);
         for (const { r, c } of special.unlocks) {
             const item = this.grid[r][c];
             item.isLocked = false;
@@ -330,7 +323,7 @@ export class GridData {
         }
 
         // 1. Clear Matched Items
-        matches.concat(special.blasts).forEach(({ r, c }) => {
+        cleared.concat(special.blasts).forEach(({ r, c }) => {
             if (this.grid[r][c].type !== ITEM_TYPES.EMPTY) {
                 // Clear state
                 this.grid[r][c].special = false;
@@ -345,7 +338,7 @@ export class GridData {
         // CRITICAL: Tell View about ALL matches (core + adjacent trash)
         const conversions = [];
         EventBus.emit(EVENTS.MATCHES_FOUND, {
-            matches, special, directSwap, swapWave, beforeGravity: task => conversions.push(task)
+            matches, removed, special, directSwap, swapWave, swap, beforeGravity: task => conversions.push(task)
         });
 
         // Keep targets stationary until the sparks land. Separate groups pick from the updated board.
@@ -452,14 +445,11 @@ export class GridData {
     }
 
     matchesAfterSwap(r1, c1, r2, c2) {
-        if (!this.isValidCoord(r1, c1) || !this.isValidCoord(r2, c2)
-            || Math.abs(r1 - r2) + Math.abs(c1 - c2) !== 1) return [];
+        if (!this.canExchange(r1, c1, r2, c2)) return [];
         const item1 = this.grid[r1][c1];
         const item2 = this.grid[r2][c2];
 
-        if (item1.isLocked || item2.isLocked || item1.isTrash || item2.isTrash || item1.type === item2.type) {
-            return [];
-        }
+        if (item1.type === item2.type) return [];
 
         // Simulate
         this.grid[r1][c1] = item2;

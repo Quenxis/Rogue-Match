@@ -1,6 +1,6 @@
 # Rogue-Match — Current State
 
-Playtest working tree based on dev at `a11a5aa`. See [Sprint 1](SPRINT_1.md) for initial tuning
+Playtest working tree based on dev at `c5ec068`. See [Sprint 1](SPRINT_1.md) for initial tuning
 and [Sprint 2](SPRINT_2.md) for Masteries and draft sampling.
 
 ## Summary Snapshot
@@ -11,7 +11,7 @@ and [Sprint 2](SPRINT_2.md) for Masteries and draft sampling.
 
 ## Automated tests
 
-The suite contains 325 tests across 31 files, including checkpoints, gem transformations and match previews.
+The suite contains 376 tests across 36 files, including checkpoints, gem transformations, match previews and auto end turn.
 [Testing strategy](TESTING_STRATEGY.md) lists the covered cases and remaining gaps.
 
 ## What Works Today
@@ -19,7 +19,7 @@ The suite contains 325 tests across 31 files, including checkpoints, gem transfo
 ### Core Loop & Scenes (`src/scenes/`)
 All 11 scenes registered in `src/core/Game.js` are wired and navigable.
 - `BootScene` (`src/scenes/BootScene.js`) — preloads `src/data/events.json`, entity/item/icon/ability/background images, and `assets/audio/bgm_main.mp3`, initializes `audioManager`, starts `HeroSelectScene`.
-- `HeroSelectScene` offers Warrior, Huntress and Plague Doctor. Hover Guardian or Berserker to compare.
+- `HeroSelectScene` offers Warrior, Huntress and Plague Doctor. Hover either style on each card to compare.
   Clicking the Warrior portrait starts Guardian. Old Warrior checkpoints and reports default to Guardian.
   The selected style is recorded in the map checkpoint, build book and Run stats.
 - `MapScene` (`src/scenes/MapScene.js`) — renders the 12-tier procedural DAG (`RunManager`), enforces tier progression, handles map-context `potion_heal` use, and displays `'Victory'` when `runManager.currentTier >= tiers.length`.
@@ -67,8 +67,28 @@ All 11 scenes registered in `src/core/Game.js` are wired and navigable.
   Base damage is `8 + floor(16 × missing HP / max HP)`, evaluated before the hit. No charges are tracked.
   The HUD shows current base damage. Swap previews show a change if the first wave crosses a threshold.
   Healing lowers the bonus. Sword matches are unaffected.
-- **Skills (`src/core/Constants.js`, `src/combat/skills/SkillSystem.js`):** 7 implemented skills (`RECKONING`, `FIREBALL`, `HEAL`, `SHIELD_SLAM`, `AIMED_SHOT`, `EXTRACTION`, `OUTBREAK`).
-- **Relics (`src/data/relics.js`)** — 4 hero starters and 21 general relics. General relics share
+  Falconer replaces Quiver of Plenty and Aimed Shot with Marked Prey, Hunt and Talon Strike.
+  At player turn start, mark three unlocked gems by ID, favoring legal matches and distinct colors.
+  Matches (including cascades) and direct strikes grant 5 piercing damage per mark, blasts grant 2.
+  The third catch in a turn triggers one extra blockable hit for 6. Hunt adds a mark for 4 Mana.
+  Talon Strike costs 6 Mana and removes a marked gem at contact, including enchantment and gravity.
+  The initial removal is neither a match nor a swap. Hover for first-wave effects. Escape cancels targeting.
+  At zero moves, Hunt requires enough Mana for both skills (10, 8 or 6 with 0, 1 or 2 Focus).
+  It spends only its own cost and consumes all Focus. Talon Strike alone still works at zero moves.
+  Targets reset each turn and never enter a checkpoint.
+  The first turn banner sits above the board during the falcon's scouting pass around the enemy.
+  Hunt marks immediately. The falcon brakes at the top of the board and a glint travels from its eye
+  to the marked sprite. The effect ends early if the mark disappears or another action takes priority.
+  The bonus hit triggers a swoop at the enemy. On a direct Talon Strike, the bird continues from
+  the target gem. The follow-up is visual only, so combat never waits for a second impact.
+  Alchemist replaces Corrupted Flask with Experimental Formula. Manual Potion matches prepare a brew
+  instead of base healing. Distill costs 4 Mana with an empty flask. Overcharge costs 6 to double it once.
+  The next scoring swap spends the brew. If both moved gems match, the one selected first picks the recipe.
+  Sword adds 8 damage, Bow 4 Toxin, Shield 8 Block, Mana 3 Mana, Coin 10 Gold and Potion 10 HP.
+  The brew lasts until used or battle end. Blasts and cascades bypass brewing and base Potion healing.
+  Bonus healing and Doctor Masteries still work. The brew panel highlights the previewed recipe.
+- **Skills (`src/core/Constants.js`, `src/combat/skills/SkillSystem.js`):** 9 skills including Distill and Overcharge.
+- **Relics (`src/data/relics.js`)** — 5 hero starters and 21 general relics. General relics share
   the standard shop, treasure, event and elite/boss pools. Triggered relic hooks pulse the top bar icon.
   The top bar pages every 15 relics. Spent effects dim and conditional tooltips update in combat.
   Only the live Gambler's Die target appears under the board, until earned or capped.
@@ -80,6 +100,18 @@ All 11 scenes registered in `src/core/Game.js` are wired and navigable.
   Heavy Plating and Mana Battery only apply at battle start. Golden Armor and Serrated Fang
   apply once per player turn. Mirror Armor checks Block after end-of-turn gains and penalties.
   Arcane Overflow only counts excess Mana from Mana gem matches, including Essence Flow.
+  The [Relics rework](RELICS_REWORK.md) retires Golden Idol and Cracked Shield from new offers.
+  Their IDs and effects still work in saved runs. All owned relics are active together.
+  Elite drafts sample without replacement. Enchantments expand the eligible pool from 19 to at most 21
+  before ownership exclusions. There are no guaranteed offers. Relic rewards can be declined.
+  The first boss still grants a Mastery choice after a skip.
+  Tortoise Shell grants Block before Greed Pact costs 5 damage. Mirror Armor checks what remains.
+  Phantom Gloves still permit paid non-matches. The first non-match swapping one special and
+  one ordinary gem costs zero per battle. A move must be available. The free setup cannot trigger Bleed.
+  Blast Buckler needs an enchanted Sword, Bow or Mana in the bag. Blasting two or more Shields in
+  a manual swap's initial wave adds 4 Block once per turn. Actual matches and locked collateral do not count.
+  Twisted Compass needs an enchanted Sword or Mana. A moved beam gem in a direct match fires along
+  the swap axis. Unmoved, chained and cascade beams keep the original direction. Gemsmith is unchanged.
 - **Match Masteries** include 30 shared traits and 2 per hero. The 36 definitions cover 11 Sword,
   6 Shield, 5 Potion, 3 Mana, 5 Coin and 6 Bow traits. Each hero can access 32.
 - **Acts & Enemies (`src/data/acts.js`, `src/data/enemies.js`):** 2 acts (`act_1_dungeon`, `act_2_forest`) and 11 enemies (4 Act 1 regular, 1 Act 1 elite `dragon`, 1 Act 1 boss `crystal_burrower`, 3 Act 2 regular `spider`/`wolf`/`ent`, 1 Act 2 elite `thorn_guardian`, 1 Act 2 boss `corrupted_treant`).
@@ -200,6 +232,8 @@ or all crystals enchants 1, 2 or 3 copies. Each act has four solvable layouts.
 
 Each enchantment upgrades an existing copy for the run, preserving the base gem weights.
 Trades can only remove ordinary copies. The book shows the number enchanted within each total.
+Once a gem is enchanted, the Gem Bag sidebar explains match and blast refills and confirms
+that blasts leave enchantments in the bag intact.
 Shift+D → Cheats → Enchant gems gives two free upgrades without advancing. Play GEMSMITH
 uses the first layout of the current act and consumes an available map node.
 
@@ -240,6 +274,10 @@ Specials and blasts count activations and extra non-trash tiles cleared in comba
 scoring manual swaps triggered a further wave, total extra waves, the longest chain including its first
 wave and matched tiles by type. Counts include only resolved player waves from swaps, excluding trash,
 standalone skill conversions and enemy turns.
+The local report also tracks relic offers, picks and trigger counts by first wave, cascade or other timing.
+The first category includes free Phantom Gloves setups. Trigger counts measure activations, not damage
+attribution or player intent. Opening passives, penalties and healing are distinct from match rewards.
+The report counts rejected move bonuses separately. Old runs may lack these measurements.
 
 Dealt and Taken count HP lost on each side, including recoil and status damage, excluding Block and overkill.
 Healing includes revivals and excludes gains outside combat. A round starts when the player gets a turn.

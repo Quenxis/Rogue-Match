@@ -8,6 +8,7 @@ import { logManager } from '../../core/LogManager.js';
 import { EventBus } from '../../core/EventBus.js';
 import { runManager } from '../../core/RunManager.js';
 import { RELICS } from '../../data/relics.js';
+import { canTarget } from '../Falconer.js';
 
 export function reckoningDamage(player) {
     const bonus = runManager.hasRelic('blood_oath') ? RELICS.blood_oath.bonusDamage(player) : 0;
@@ -19,6 +20,8 @@ export class SkillSystem {
         this.combatManager = combatManager;
         this.isDestroyed = false;
         this.isTransmuting = false;
+        this.targetSkill = null;
+        this.diving = false;
     }
 
     destroy() {
@@ -30,7 +33,7 @@ export class SkillSystem {
      * @param {string} skillId 
      * @returns {boolean} True if skill was executed
      */
-    execute(skillId) {
+    execute(skillId, target = null) {
         if (!this.combatManager.canInteract()) {
             logManager.log('Cannot use skill while busy!', 'warning');
             return false;
@@ -50,6 +53,18 @@ export class SkillSystem {
             return false;
         }
 
+        const combat = this.combatManager;
+        if (skillId === 'HUNT' || skillId === 'TALON_STRIKE') {
+            if (!target) {
+                this.targetSkill = this.targetSkill === skillId ? null : skillId;
+                combat.emitState();
+                return true;
+            }
+            const tile = combat.scene.gridLogic.getItemAt(target.r, target.c);
+            if (skillId !== this.targetSkill || !tile || tile.id !== target.id
+                || !canTarget(combat.prey, skillId, tile)) return false;
+        }
+        this.targetSkill = null;
         const cost = this.calculateCost(skillId);
 
         // 2. Pay Logic (Mana + Focus)
@@ -61,7 +76,15 @@ export class SkillSystem {
 
         // 3. Specific Skill Logic
         if (this.combatManager.turnState) this.combatManager.turnState.castSkill = true;
-        this._runSkillEffect(skillId, data, context);
+        if (skillId === 'HUNT') {
+            combat.prey.ids.add(target.id);
+            logManager.log('Hunt · extra prey marked', 'skill');
+            this.onHunt?.(target);
+        } else if (skillId === 'TALON_STRIKE') {
+            this.pendingStrike = this.strike(target);
+        } else {
+            this._runSkillEffect(skillId, data, context);
+        }
 
         // 4. Post-Execution Updates
         this.combatManager.emitState();
@@ -70,10 +93,35 @@ export class SkillSystem {
         return true;
     }
 
+    async strike(target) {
+        const combat = this.combatManager;
+        const grid = combat.scene.gridLogic;
+        this.diving = true;
+        try {
+            try {
+                await this.onDive?.(target);
+            } catch (error) {
+                console.warn('Skipping unavailable falcon animation', error);
+            }
+            if (!this.isDestroyed && !combat.enemy.isDead && !combat.player.isDead) {
+                await grid.removeGem(target);
+            }
+        } finally {
+            this.diving = false;
+            this.pendingStrike = null;
+            if (!this.isDestroyed) combat.emitState();
+        }
+    }
+
     _runSkillEffect(skillId, data, context) {
         const { player, enemy } = context;
 
         switch (skillId) {
+            case 'DISTILL':
+            case 'OVERCHARGE':
+                this.combatManager.brew = skillId === 'DISTILL' ? 1 : 2;
+                logManager.log(skillId === 'DISTILL' ? 'Brew ready' : 'Brew doubled', 'skill');
+                break;
             case 'FIREBALL':
                 enemy.takeDamage(data.damage, player, { type: 'SKILL', skill: 'FIREBALL' });
                 break;
@@ -194,6 +242,23 @@ export class SkillSystem {
 
         // 2. Specific Conditions
         switch (skillId) {
+            case 'HUNT':
+            case 'TALON_STRIKE': {
+                const { scene, prey } = this.combatManager;
+                const grid = scene?.gridLogic;
+                const followUp = skillId === 'HUNT' && this.huntFollowUp();
+                if (followUp && !followUp.affordable) {
+                    if (verbose) logManager.log(`Hunt and Talon Strike need ${followUp.total} Mana.`, 'warning');
+                    return false;
+                }
+                return !!prey && !this.diving && context.player.skills.includes(skillId)
+                    && !!grid && !grid.pendingResolution
+                    && grid.grid.some(row => row.some(tile => canTarget(prey, skillId, tile)));
+            }
+            case 'DISTILL':
+            case 'OVERCHARGE':
+                return context.player.skills.includes(skillId) && runManager.hasRelic('experimental_formula')
+                    && this.combatManager.brew === (skillId === 'DISTILL' ? 0 : 1);
             case 'RECKONING':
                 return context.player.skills.includes(skillId);
 
@@ -237,6 +302,14 @@ export class SkillSystem {
             if (this.canUseSkill(skillId, false)) return true;
         }
         return false;
+    }
+
+    huntFollowUp() {
+        const { player, currentMoves } = this.combatManager;
+        if (currentMoves > 0) return null;
+        // Hunt consumes all Focus. The newly marked gem is a valid target even if none exist yet.
+        const total = this.calculateCost('HUNT') + SKILL_DATA.TALON_STRIKE.cost;
+        return { total, affordable: player.mana >= total };
     }
 
     calculateCost(skillId) {

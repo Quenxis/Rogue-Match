@@ -26,7 +26,7 @@ export class MasteryCard extends Phaser.GameObjects.Container {
         const large = !!trait.note;
         const rarity = (trait.rarity || 'COMMON').toUpperCase();
         const color = {
-            RELIC: 0xf0c574, UNCOMMON: 0x7fdbb5, RARE: 0x78c6f5, EPIC: 0xcf98ff,
+            RELIC: 0xf0c574, 'MAJOR RELIC': 0x79e6d0, UNCOMMON: 0x7fdbb5, RARE: 0x78c6f5, EPIC: 0xcf98ff,
             LEGENDARY: 0xffc448
         }[rarity] ?? 0xb2c1cd;
         const accent = '#' + color.toString(16);
@@ -54,7 +54,7 @@ export class MasteryCard extends Phaser.GameObjects.Container {
         text(label, large ? 42 : 28, large ? 'bold 18px Arial' : 'bold 14px Arial', accent);
 
         const y = top + (large ? 124 : 80);
-        if (trait.icon && (rarity === 'RELIC' || rarity === 'SUPPLY')) {
+        if (trait.icon && (rarity.endsWith('RELIC') || rarity === 'SUPPLY')) {
             this.add(scene.add.text(0, y, trait.icon, { font: '66px "Segoe UI Emoji"' }).setOrigin(0.5));
         } else {
             const type = (trait.type || trait.gemType || '').toUpperCase();

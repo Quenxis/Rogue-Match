@@ -1,5 +1,6 @@
-import { previewSwap } from '../combat/MatchPreview.js';
+import { previewSwap, previewStrike } from '../combat/MatchPreview.js';
 import { SPECIALS } from '../logic/SpecialGems.js';
+import { runManager } from '../core/RunManager.js';
 
 const label = key => key === 'currentHP' ? 'HP' : key[0].toUpperCase() + key.slice(1).toLowerCase().replace('_', ' ');
 const amounts = changes => Object.entries(changes).map(([key, n]) => `${n > 0 ? '+' : '−'}${Math.abs(n)} ${label(key)}`);
@@ -11,6 +12,7 @@ export class MatchPreviewView {
     }
 
     clear() {
+        this.scene.combatView?.brewPanel?.highlight();
         this.root?.destroy();
         this.root = null;
     }
@@ -20,6 +22,11 @@ export class MatchPreviewView {
         const { selectedTile, scene, isInputLocked } = this.view;
         const { combatManager: combat, gridLogic: grid } = scene;
         if (isInputLocked || grid.pendingResolution || !combat?.canInteract()) return;
+        const target = { r: sprite.getData('row'), c: sprite.getData('col') };
+        if (combat.skillSystem.targetSkill === 'TALON_STRIKE') {
+            this.drawPreview(previewStrike(combat, grid, target.r, target.c));
+            return;
+        }
         if (!selectedTile) {
             const item = grid.getItemAt(sprite.getData('row'), sprite.getData('col'));
             if (!item?.special && !item?.infected) return;
@@ -28,7 +35,10 @@ export class MatchPreviewView {
             const top = scene.opportunityView?.visible ? 272 : 101;
             this.root = scene.add.container(0, 0).setDepth(180);
             const title = scene.add.text(58, top + 16, spec.name, { font: 'bold 28px Georgia', color: '#ffe6ad' });
-            const desc = scene.add.text(58, top + 62, spec.description, {
+            const compass = item.special && ['SWORD', 'MANA'].includes(item.type)
+                && runManager.hasRelic('twisted_compass');
+            const hint = compass ? ' Move it into a match to aim along your swap.' : '';
+            const desc = scene.add.text(58, top + 62, spec.description + hint, {
                 font: '23px Arial', color: '#f1f5ff', wordWrap: { width: 440 }
             });
             const box = scene.add.rectangle(34, top, 488, desc.height + 86, 0x101b2a, 0.97)
@@ -37,10 +47,14 @@ export class MatchPreviewView {
             return;
         }
         if (combat.currentMoves <= 0 || !selectedTile.sprite.scene) return;
-        const target = { r: sprite.getData('row'), c: sprite.getData('col') };
         if (Math.abs(selectedTile.r - target.r) + Math.abs(selectedTile.c - target.c) !== 1) return;
-        const result = previewSwap(combat, grid, selectedTile, target);
+        this.drawPreview(previewSwap(combat, grid, selectedTile, target));
+    }
+
+    drawPreview(result) {
         if (!result) return;
+        const scene = this.scene;
+        scene.combatView?.brewPanel?.highlight(result.recipe);
 
         this.root = scene.add.container(0, 0).setDepth(180);
         const frame = scene.add.graphics();
@@ -57,7 +71,16 @@ export class MatchPreviewView {
             return line.height;
         };
 
-        text(x, y, 'FIRST WAVE', 20, '#eac281', 150);
+        if (result.setup) {
+            frame.fillStyle(0x0b141f, 0.96).fillRoundedRect(x - 24, top - 24, width, 105, 16);
+            frame.lineStyle(2, 0xb8915a).strokeRoundedRect(x - 24, top - 24, width, 105, 16);
+            text(x, y, 'PHANTOM GLOVES  ·  SETUP', 20, '#eac281', 442);
+            const price = result.cost ? '1 move' : 'Free · once per battle';
+            const warning = result.bleedGain ? `  ·  +${result.bleedGain} Bleed` : '';
+            text(x, y + 34, price + '  ·  No match' + warning, 24, result.bleedGain ? '#ffa68f' : '#9ee5d5', 442);
+            return;
+        }
+        text(x, y, result.removed ? 'TALON STRIKE  ·  FIRST WAVE' : 'FIRST WAVE', 20, '#eac281', 420);
         let cursor = x + 170;
         for (const { type, count } of result.groups) {
             if (cursor > x + width - 95) {
@@ -83,14 +106,16 @@ export class MatchPreviewView {
         };
         row('YOU', player, '#7ce5cf');
         row('ENEMY', enemy, '#ff978b');
-        if (!player.length && !enemy.length) y += text(x, y, 'No stat change', 23, '#dadbd9', 440) + 10;
-        const notes = [];
+        if (!player.length && !enemy.length && !result.notes.length) {
+            y += text(x, y, 'No stat change', 23, '#dadbd9', 440) + 10;
+        }
+        const notes = [...result.notes];
         if (result.reckoning) {
             const { from, to } = result.reckoning;
             notes.push(`Reckoning   ${from} → ${to} base DMG`);
         }
         if (result.possibleCrit) notes.push('50% crit chance · shown without crit');
-        if (result.randomConversion) notes.push('Random board effect after match');
+        if (result.randomConversion) notes.push('Random board effect after clearing');
         const { blasts, unlocks } = result.special;
         if (blasts.length) notes.push(`Blast · ${blasts.length} extra ${blasts.length === 1 ? 'tile' : 'tiles'}`);
         if (unlocks.length) notes.push(`Unlock · ${unlocks.length} ${unlocks.length === 1 ? 'tile' : 'tiles'}`);

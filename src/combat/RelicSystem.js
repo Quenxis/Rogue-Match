@@ -64,8 +64,6 @@ export class RelicSystem {
             set maxMoves(v) { cm.maxMoves = v; },
             get currentMoves() { return cm.currentMoves; },
             set currentMoves(v) { cm.currentMoves = v; },
-            get currentMoves() { return cm.currentMoves; },
-            set currentMoves(v) { cm.currentMoves = v; },
             get manager() { return cm; },
             emitEvent: (event, data) => this.events.emit(event, data)
         };
@@ -83,6 +81,9 @@ export class RelicSystem {
                     const triggered = relic.hooks[hookName](context, ...args);
                     if (triggered) {
                         anyTriggered = true;
+                        if (!['onTurnStart', 'onSwap', 'onSwapReverted', 'onMatch'].includes(hookName)) {
+                            this.combatManager.battleStats?.recordRelic(id, this.combatManager.waveSource);
+                        }
                         this.events.emit(EVENTS.RELIC_TRIGGERED, { relicId: id });
                     }
                 } catch (e) {
@@ -109,7 +110,8 @@ export class RelicSystem {
 
         // Loop counts and trigger
         Object.entries(matchCounts).forEach(([type, count]) => {
-            this.triggerHook('onMatch', count, type);
+            const source = data.directSwap ? 'swap' : data.swapWave > 1 ? 'cascade' : 'other';
+            this.triggerHook('onMatch', count, type, source);
         });
     }
 
@@ -143,8 +145,8 @@ export class RelicSystem {
         this.triggerHook('onTurnStart');
     }
 
-    onSwap() {
-        this.triggerHook('onSwap');
+    onSwap(data) {
+        if (!data?.free) this.triggerHook('onSwap', data);
     }
 
     onSwapReverted() {
@@ -155,6 +157,7 @@ export class RelicSystem {
         this.triggerHook('onTurnEnd');
         // Resolve Block payoffs after gains and penalties, regardless of inventory order.
         const { player, enemy } = this.combatManager;
+        if (!player.isDead && !enemy.isDead) this.triggerHook('onTurnPenalty');
         if (!player.isDead && !enemy.isDead) this.triggerHook('afterTurnEnd');
     }
 }

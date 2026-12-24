@@ -4,6 +4,7 @@
  */
 
 import { reckoningDamage } from '../combat/skills/SkillSystem.js';
+import { BrewPanel } from './BrewPanel.js';
 import { EventBus } from '../core/EventBus.js';
 import { EVENTS, ASSETS, SKILLS, SKILL_DATA, ENTITIES, STATUS_TYPES, GAME_SETTINGS } from '../core/Constants.js';
 import { runManager } from '../core/RunManager.js';
@@ -127,7 +128,7 @@ export class CombatView {
             this.queueAnimation(done => this.animations.animateHeal(this.enemySprite, done));
         };
 
-        this.onTurnStart = () => this.animations.showTurnBanner();
+        this.onTurnStart = data => this.animations.showTurnBanner(!!(data?.firstTurn && data.combat?.prey));
         EventBus.on(EVENTS.UI_UPDATE, this.updateUIBind);
         EventBus.on(EVENTS.SHOW_NOTIFICATION, this.showNotificationBind);
         EventBus.on(EVENTS.TURN_START, this.onTurnStart); // Visual turn start notification
@@ -220,6 +221,11 @@ export class CombatView {
             const dmg = data.amount;
             const tint = dmg > 0 ? 0xff0000 : 0x888888; // Red or Gray (Block)
 
+            if (data.type === 'PREY_CONTACT' && this.scene.falconView) {
+                this.animations.animateHit(targetSprite, tint, false);
+                return;
+            }
+            if (data.type === 'PREY_BONUS' && this.scene.falconView?.attack(tint)) return;
             if (attackerSprite) {
                 // Full Attack Animation (Lunge + Hit)
                 const offset = (attackerSprite === this.heroSprite) ? 50 : -50;
@@ -257,6 +263,7 @@ export class CombatView {
     }
 
     destroy() {
+        this.brewPanel?.root.destroy();
         // 1. Unbind Events
         EventBus.off(EVENTS.UI_UPDATE, this.updateUIBind);
         EventBus.off(EVENTS.SHOW_NOTIFICATION, this.showNotificationBind);
@@ -352,6 +359,7 @@ export class CombatView {
 
         // 2. Action Bar (Mana + Skills) - Bottom Center
         this.createActionBar(centerX, h * 0.85);
+        if (this.combatManager.player.skills.includes(SKILLS.DISTILL)) this.brewPanel = new BrewPanel(this.scene);
 
         // 3. Turn Controls (Moves + End Turn) - Bottom Right
         this.createTurnControls(w * 0.9, h * 0.85);
@@ -376,6 +384,7 @@ export class CombatView {
     }
 
     showTooltip(x, y, text, aboveIntent = false) {
+        this.tooltipSkill = null;
         // Clear previous content (except BG)
         this.tooltipContainer.each(child => {
             if (child !== this.tooltipBg) child.destroy();
@@ -425,6 +434,7 @@ export class CombatView {
     }
 
     hideTooltip() {
+        this.tooltipSkill = null;
         if (this.tooltipContainer) {
             this.tooltipContainer.setVisible(false);
         }
@@ -989,6 +999,11 @@ export class CombatView {
         }
 
         // --- ACTION BAR ---
+        if (this.brewPanel && this.brewPanel.strength !== this.combatManager.brew) {
+            this.brewPanel.update(this.combatManager.brew);
+            this.doctorMotion.brew = this.combatManager.brew;
+            if (this.combatManager.brew) this.doctorMotion.cast();
+        }
         if (this.actionBar) {
             const focus = player.statusManager.getStack(STATUS_TYPES.FOCUS);
             this.manaText.setText(`${player.mana}/${GAME_SETTINGS.MAX_MANA}`);
@@ -1009,6 +1024,7 @@ export class CombatView {
                     this.combatManager.canGainBonusMove();
                 this.updateSkillButton(skillId, isEnabled, focus, { swordConditionMet, bonusConditionMet });
             });
+            if (this.tooltipSkill === SKILLS.HUNT) this.showSkillTooltip(SKILLS.HUNT);
         }
 
         // --- TURN CONTROLS ---
@@ -1254,6 +1270,23 @@ export class CombatView {
         sprite.setScale(finalScale);
     }
 
+    showSkillTooltip(skillId) {
+        const skills = this.combatManager.skillSystem;
+        const data = SKILL_DATA[skillId];
+        const cost = skills.calculateCost(skillId);
+        let text = RichTextHelper.getSkillTooltipText({ ...data, cost });
+        if (skillId === SKILLS.HUNT && this.combatManager.prey) {
+            const followUp = skills.huntFollowUp();
+            if (followUp) {
+                const color = followUp.affordable ? '#99e7ff' : '#ffae87';
+                text += `\n[c:${color}]No moves left. Hunt + Talon Strike need ${followUp.total} Mana in total.[/c]`;
+            }
+        }
+        const { tx, ty } = this.skillButtons[skillId].container.getWorldTransformMatrix();
+        this.showTooltip(tx, ty - 80, text, skillId === SKILLS.RECKONING || skillId === SKILLS.HUNT);
+        this.tooltipSkill = skillId;
+    }
+
     createSpellIcon(skillId, x, y) {
         const data = SKILL_DATA[skillId];
         if (!data) return;
@@ -1268,9 +1301,17 @@ export class CombatView {
         // Icon
         let icon;
         if (this.scene.textures.exists(data.icon)) {
-            const inset = skillId === SKILLS.RECKONING ? 10 : 0;
-            const iconSize = 120 - 2 * inset;
-            icon = this.scene.add.image(-inset, inset, data.icon).setDisplaySize(iconSize, iconSize);
+            const falcon = skillId === SKILLS.HUNT || skillId === SKILLS.TALON_STRIKE;
+            const labeled = falcon || skillId === SKILLS.DISTILL || skillId === SKILLS.OVERCHARGE;
+            const inset = labeled ? 15 : skillId === SKILLS.RECKONING ? 10 : 0;
+            const iconSize = falcon ? 112 : 120 - 2 * inset;
+            icon = this.scene.add.image(-inset, labeled ? 0 : inset, data.icon, data.frame)
+                .setDisplaySize(iconSize, iconSize);
+            if (labeled) {
+                container.add(this.scene.add.text(-inset, 60, data.name, {
+                    font: 'bold 19px Arial', color: '#ffe6ad', stroke: '#09151e', strokeThickness: 3
+                }).setOrigin(0.5));
+            }
         } else {
             icon = this.scene.add.text(0, 0, data.icon || '?', { fontSize: '72px' }).setOrigin(0.5);
         }
@@ -1333,10 +1374,7 @@ export class CombatView {
         // Tooltip
         bg.on('pointerover', () => {
             this.scene.tweens.add({ targets: container, scale: 1.1, duration: 100 });
-            const worldMatrix = container.getWorldTransformMatrix();
-            const cost = this.combatManager.skillSystem.calculateCost(skillId);
-            const tooltip = RichTextHelper.getSkillTooltipText({ ...data, cost });
-            this.showTooltip(worldMatrix.tx, worldMatrix.ty - 80, tooltip, skillId === SKILLS.RECKONING);
+            this.showSkillTooltip(skillId);
         });
 
         // FIX: Hover Out Animation
@@ -1352,6 +1390,7 @@ export class CombatView {
             if (!container.getData('enabled')) return; // Ignore clicks if disabled
 
             this.scene.tweens.add({ targets: container, scale: 0.9, duration: 50, yoyo: true });
+            if (skillId === SKILLS.HUNT || skillId === SKILLS.TALON_STRIKE) this.scene.gridView.clearSelection();
             this.combatManager.tryUseSkill(skillId);
             this.hideTooltip();
         });

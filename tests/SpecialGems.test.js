@@ -39,6 +39,21 @@ describe('Enchanted gems', () => {
         expect(enchantOffers(run, 2, true)).toContain('SHIELD');
     });
 
+    it('turns only a moved, directly matched beam and stops on locked collateral', () => {
+        const tiles = board(5);
+        for (const [r, c] of [[2, 1], [2, 2], [1, 1]]) Object.assign(tiles[r][c], { type: 'MANA', special: true });
+        tiles[2][4].isLocked = true;
+        const match = [{ r: 2, c: 1 }, { r: 1, c: 1 }];
+        const swap = { r1: 2, c1: 1, r2: 2, c2: 2 };
+        const wave = planSpecials(tiles, match, swap);
+        expect(wave.triggers.map(t => [t.id, t.axis])).toEqual([
+            ['2-1', 'row'], ['1-1', undefined], ['2-2', undefined]
+        ]);
+        expect(wave.unlocks.map(t => t.id)).toEqual(['2-4']);
+        expect(wave.blasts.map(t => t.id)).toContain('4-2');
+        expect(planSpecials(tiles, match).unlocks).toEqual([]);
+    });
+
     it('chains a row, area and column once each, absorbing locked hits even at intersections', () => {
         const tiles = board(5);
         const set = (r, c, type) => Object.assign(tiles[r][c], { type, special: true });

@@ -458,10 +458,13 @@ export class TopBar {
         // TILES
         page.add(this.createGuideHeader(startX, y, 'TILES'));
         y += 50;
+        const potionHint = runManager.hasRelic('experimental_formula')
+            ? 'Brew with a manual Potion match. Follow with Potions to heal.'
+            : 'Heal 2 HP for 3 tiles, 1 per tile for 4+. Corrupted Flask applies Toxin.';
         const tiles = [
             ['SWORD', 'Sword', 'Deal 2 damage plus Strength per tile.', 0xff8664],
             ['SHIELD', 'Shield', 'Gain 2 Block per tile.', 0x74bfff],
-            ['POTION', 'Potion', 'Heal 2 HP for 3 tiles, 1 per tile for 4+. Corrupted Flask applies Toxin.', 0x44ff44],
+            ['POTION', 'Potion', potionHint, 0x44ff44],
             ['MANA', 'Mana', `Gain 1 Mana per tile, up to ${GAME_SETTINGS.MAX_MANA}.`, 0x44ffff],
             ['COIN', 'Coin', 'Gain 1 Gold per tile.', 0xffd700],
             ['BOW', 'Bow', 'Pierce Block for 3, 4 or 5 damage on matches of 3, 4 or 5+ tiles.', 0xcccccc]
@@ -520,7 +523,9 @@ export class TopBar {
             'The book shows your Gem Bag, Masteries and relics. More copies make a gem more likely.',
             'Passive effects always apply. Only the highest eligible tier you own triggers for that gem.',
             'Blasts chain through enchanted gems. A lock absorbs a blast and opens instead.',
-            'Blast hits give base rewards, not matches. Their replacements are ordinary gems.'
+            runManager.hasRelic('experimental_formula')
+                ? 'Blasts and cascades skip brewing. Blasted Potions give no healing.'
+                : 'Blast hits give base rewards, not matches. Their replacements are ordinary gems.'
         ];
         rules.forEach(line => {
             page.add(this.createGuideLine(startX, y, line));

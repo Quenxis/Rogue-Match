@@ -77,9 +77,10 @@ export class CombatAnimations {
     /**
      * Visual feedback for being hit.
      * @param {Phaser.GameObjects.Sprite} target 
-     * @param {number} tint 
+     * @param {number} tint
+     * @param {boolean} shake Set false for a flash that can overlap another hit.
      */
-    animateHit(target, tint = 0xff0000) {
+    animateHit(target, tint = 0xff0000, shake = true) {
         if (!target || !this.scene) return;
 
         // Flash Tint
@@ -88,7 +89,8 @@ export class CombatAnimations {
             if (target.clearTint) target.clearTint();
         });
 
-        // Shake Effect
+        // Simultaneous hits must not stack relative movement on a moving fighter.
+        if (!shake) return;
         this.scene.tweens.add({
             targets: target,
             x: '+=5', // Relative shake
@@ -211,17 +213,17 @@ export class CombatAnimations {
         });
     }
 
-    showTurnBanner() {
+    showTurnBanner(aboveBoard = false) {
         if (!this.scene) return;
         const cx = this.scene.scale.width / 2;
-        const cy = this.scene.scale.height / 2;
+        const cy = aboveBoard ? 82 : this.scene.scale.height / 2;
 
         const container = this.scene.add.container(cx, cy);
         container.setDepth(100); // Top layer
 
-        const bg = this.scene.add.rectangle(0, 0, 800, 100, 0x000000, 0.7);
+        const bg = this.scene.add.rectangle(0, 0, aboveBoard ? 340 : 800, aboveBoard ? 48 : 100, 0x000000, 0.7);
         const text = this.scene.add.text(0, 0, "-- YOUR TURN --", {
-            font: 'bold 48px Arial',
+            font: aboveBoard ? 'bold 28px Arial' : 'bold 48px Arial',
             fill: '#ffd700',
             stroke: '#000000',
             strokeThickness: 6
