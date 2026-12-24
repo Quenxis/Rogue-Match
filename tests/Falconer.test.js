@@ -1,4 +1,5 @@
 import { CombatManager } from '../src/combat/CombatManager.js';
+import { markPrey } from '../src/combat/Falconer.js';
 import { previewStrike, previewSwap } from '../src/combat/MatchPreview.js';
 import { runManager as run } from '../src/core/RunManager.js';
 import { GridData } from '../src/logic/GridData.js';
@@ -7,6 +8,7 @@ import { GridItem } from '../src/logic/GridDetails.js';
 describe('Falconer', () => {
     let combat, grid, skills;
     const target = (r, c) => ({ r, c, id: grid.getItemAt(r, c).id });
+    const unmarked = () => target(2, grid.grid[2].findIndex(tile => !combat.prey.ids.has(tile.id)));
 
     beforeEach(() => {
         run.startNewRun('huntress', 'falconer');
@@ -29,22 +31,81 @@ describe('Falconer', () => {
         run.resetRun();
     });
 
-    it('marks distinct reachable gems and renews the hunt each player turn', () => {
+    it('starts each hunt with one immediately matchable gem and two setup targets', () => {
         const ids = grid.getMatchableIds();
-        expect(combat.prey.ids.size).toBe(3);
-        for (const id of combat.prey.ids) expect(ids).toContain(id);
+        const checkMix = () => {
+            expect(combat.prey.ids.size).toBe(3);
+            expect([...combat.prey.ids].filter(id => ids.includes(id))).toHaveLength(1);
+        };
+        checkMix();
         combat.prey.caught = 3;
         combat.prey.ids.clear();
         combat.startPlayerTurn();
         expect(combat.prey.caught).toBe(0);
+        checkMix();
+    });
+
+    it('uses the available gems when either pool runs short, skipping locks and trash', () => {
+        grid.grid[2][0].isLocked = true;
+        grid.grid[2][1].isTrash = true;
+        const prey = markPrey(grid);
+        expect(prey.ids.size).toBe(3);
+        expect(prey.ids.has('2-2')).toBe(true);
+        expect(prey.ids.has('2-0')).toBe(false);
+        expect(prey.ids.has('2-1')).toBe(false);
+        vi.spyOn(grid, 'getMatchableIds').mockReturnValue([]);
+        expect(markPrey(grid).ids.size).toBe(3);
+    });
+
+    it('keeps moved marks and Hunt extras through End Turn, then awards the third catch once', () => {
+        const extra = unmarked();
+        skills.execute('HUNT');
+        expect(skills.execute('HUNT', extra)).toBe(true);
+        combat.handleMatches({ matches: grid.matchesAfterSwap(0, 1, 1, 1), directSwap: true });
+        expect(combat.prey.caught).toBe(1);
+        const remaining = new Set(combat.prey.ids);
+        expect(remaining).toContain(extra.id);
+        combat.endTurn();
+        grid.grid[2].reverse();
+        combat.startPlayerTurn();
+        expect(combat.prey.ids).toEqual(remaining);
+        expect(combat.prey.caught).toBe(1);
+        const blast = id => combat.handleMatches({
+            matches: [], special: { triggers: [], blasts: [{ id }], toxin: 0 }
+        });
+        const [first, second] = [...remaining].filter(id => id !== extra.id);
+        blast(first);
+        combat.endTurn({ automatic: true });
+        combat.startPlayerTurn();
+        expect(combat.prey.caught).toBe(2);
+        const col = grid.grid[2].findIndex(tile => tile.id === second);
+        expect(previewStrike(combat, grid, 2, col).notes.join()).toContain('Bonus hit');
+        expect(combat.prey.caught).toBe(2);
+        combat.enemy.block = 20;
+        blast(second);
+        expect(combat.enemy.block).toBe(14);
+        combat.startPlayerTurn();
+        expect(combat.prey.caught).toBe(0);
+        expect(combat.prey.ids).toContain(extra.id);
         expect(combat.prey.ids.size).toBe(3);
+    });
+
+    it('replaces lost or trashed targets without credit or rerolling surviving marks', () => {
+        combat.prey = { ids: new Set(['lost', '2-1', '2-2']), caught: 1 };
+        grid.grid[2][1].isTrash = true;
+        combat.startPlayerTurn();
+        expect(combat.prey.caught).toBe(1);
+        expect(combat.prey.ids.size).toBe(2);
+        expect(combat.prey.ids).toContain('2-2');
+        expect(combat.prey.ids.has('lost')).toBe(false);
+        expect(combat.prey.ids.has('2-1')).toBe(false);
     });
 
     it('allows Hunt on the last move without reserving Mana for a strike', () => {
         combat.currentMoves = 1;
         combat.player.mana = 4;
         expect(skills.execute('HUNT')).toBe(true);
-        expect(skills.execute('HUNT', target(2, 0))).toBe(true);
+        expect(skills.execute('HUNT', unmarked())).toBe(true);
         expect(combat.player.mana).toBe(0);
     });
 
@@ -73,11 +134,11 @@ describe('Falconer', () => {
     it('charges only a valid new target and respects Focus even at zero moves', () => {
         combat.currentMoves = 0;
         combat.player.statusManager.applyStack('FOCUS', 1);
-        const t = target(2, 0);
+        const t = unmarked();
         expect(skills.execute('HUNT')).toBe(true);
-        grid.grid[2][0].isLocked = true;
+        grid.grid[t.r][t.c].isLocked = true;
         expect(skills.execute('HUNT', t)).toBe(false);
-        grid.grid[2][0].isLocked = false;
+        grid.grid[t.r][t.c].isLocked = false;
         expect(skills.execute('HUNT', { ...t, id: 'stale' })).toBe(false);
         skills.execute('HUNT');
         expect(skills.targetSkill).toBeNull();
@@ -96,7 +157,7 @@ describe('Falconer', () => {
         expect(combat.currentMoves).toBe(0);
     });
 
-    it('previews swap and cascade catches by ID, with only one blockable bonus hit per turn', () => {
+    it('previews swap and cascade catches by ID, with only one blockable bonus hit per hunt', () => {
         const a = target(0, 1);
         const b = target(1, 1);
         const c = target(2, 2);

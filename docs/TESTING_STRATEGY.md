@@ -87,7 +87,7 @@ The three cases in `tests/PlaytestVersion.test.js` cover stamping, minor series 
 | :--- | :---: | :--- |
 | `tests/ActTransition.test.js` | 2 | Act 1 Boss -> Act 2 12-tier map transition; non-boss safety check |
 | `tests/AutoEndTurn.test.js` | 7 | Cascades, combat queue, falcon actions, Hunt eligibility, refunds, toggle and manual skip |
-| `tests/Falconer.test.js` | 10 | Prey, Hunt targets, zero-move Focus thresholds, strike preview and cleanup |
+| `tests/Falconer.test.js` | 13 | Mixed prey, persistent hunts, target loss, Focus costs, strike preview and cleanup |
 | `tests/Balance.test.js` | 11 | Caps, turn refunds, Outbreak, Mastery tiers, Toxin, scaling and drafts |
 | `tests/Guide.test.js` | 4 | Guide, skill cost, attack preview and potion offers |
 | `tests/CombatAnimations.test.js` | 25 | Callbacks, fighter poses, atlas layout, effect and projectile anchors |

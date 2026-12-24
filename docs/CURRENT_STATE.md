@@ -11,7 +11,7 @@ and [Sprint 2](SPRINT_2.md) for Masteries and draft sampling.
 
 ## Automated tests
 
-The suite contains 376 tests across 36 files, including checkpoints, gem transformations, match previews and auto end turn.
+The suite contains 379 tests across 36 files, including checkpoints, gem transformations, match previews and auto end turn.
 [Testing strategy](TESTING_STRATEGY.md) lists the covered cases and remaining gaps.
 
 ## What Works Today
@@ -68,14 +68,17 @@ All 11 scenes registered in `src/core/Game.js` are wired and navigable.
   The HUD shows current base damage. Swap previews show a change if the first wave crosses a threshold.
   Healing lowers the bonus. Sword matches are unaffected.
   Falconer replaces Quiver of Plenty and Aimed Shot with Marked Prey, Hunt and Talon Strike.
-  At player turn start, mark three unlocked gems by ID, favoring legal matches and distinct colors.
+  A fresh hunt marks three unlocked gems by ID, ideally one matchable in a single swap and two that need setup.
+  If either pool runs short, use other eligible gems. Prefer distinct colors and avoid other objectives within a pool.
+  Marks and progress persist across turns. Missing or trashed targets are replaced at player turn start without credit.
   Matches (including cascades) and direct strikes grant 5 piercing damage per mark, blasts grant 2.
-  The third catch in a turn triggers one extra blockable hit for 6. Hunt adds a mark for 4 Mana.
+  The third catch in a hunt triggers one extra blockable hit for 6. Hunt adds a mark for 4 Mana.
   Talon Strike costs 6 Mana and removes a marked gem at contact, including enchantment and gravity.
   The initial removal is neither a match nor a swap. Hover for first-wave effects. Escape cancels targeting.
   At zero moves, Hunt requires enough Mana for both skills (10, 8 or 6 with 0, 1 or 2 Focus).
   It spends only its own cost and consumes all Focus. Talon Strike alone still works at zero moves.
-  Targets reset each turn and never enter a checkpoint.
+  After the bonus, start a new hunt next player turn, keeping any uncollected marks and filling up to three.
+  Hunts never enter a checkpoint.
   The first turn banner sits above the board during the falcon's scouting pass around the enemy.
   Hunt marks immediately. The falcon brakes at the top of the board and a glint travels from its eye
   to the marked sprite. The effect ends early if the mark disappears or another action takes priority.

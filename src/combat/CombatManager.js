@@ -110,7 +110,7 @@ export class CombatManager {
 
     startHunt() {
         if (runManager.hasRelic('marked_prey')) {
-            this.prey = markPrey(this.scene.gridLogic, this.enemy.currentIntent, this.opportunity);
+            this.prey = markPrey(this.scene.gridLogic, this.enemy.currentIntent, this.opportunity, this.prey);
         }
     }
 
@@ -697,7 +697,6 @@ export class CombatManager {
         }
 
         this.skillSystem.targetSkill = null;
-        this.prey = null;
         // --- PLAGUE DOCTOR: OVERDOSE MECHANIC ---
         this.checkToxinOverdose();
         if (this.turn === ENTITIES.ENDED || this.player.isDead || this.enemy.isDead) {

@@ -6,10 +6,10 @@
 
 ## Current State
 
-- Next discussion: if all six hero styles were equally strong, why pick each one? Compare the
-  decisions each changes on the board. Balance tuning is deferred. The v0.4.114 playtest is in
-  the working tree on `codex/hero-identity`, including untracked files. Check `git status` before
-  continuing. The branch tip alone does not include that playtest.
+- Falconer playtest v0.4.115 on `codex/falconer-mixed-prey` builds on v0.4.114 on `dev`.
+  A fresh hunt aims for one immediate match and two targets requiring setup. End a turn at 1/3 and
+  check the same targets and count next turn. Does it feel worthwhile to postpone a catch for a better swap?
+  Damage tuning, combo points and Berserker changes are outside this playtest.
 
 - Auto end turn waits for cascades, board animations, queued combat actions and Falconer attacks
   before the 300 ms grace period. Manual End Turn still fast-forwards the board.
@@ -87,7 +87,7 @@
   shield rim during guard and the Crystal Burrower's two claws during its attack.
 - The Spider alternates its two hind legs. Check the Huntress's bow against her cloak and the
   Young Dragon's cheek against the near wing at full extension.
-- **Automated tests** — `npm.cmd test` runs 376 tests in 36 files.
+- **Automated tests** — `npm.cmd test` runs 379 tests in 36 files.
 
 ## How to Run the Game
 

@@ -258,8 +258,8 @@ export const RELICS = {
     },
     'marked_prey': {
         name: 'Marked Prey',
-        description: `${PREY.count} gems marked each turn. Match or strike for ${PREY.direct} piercing DMG, `
-            + `blast for ${PREY.blast}. Catch any ${PREY.count} in one turn for a bonus hit of ${PREY.bonus} DMG.`,
+        description: `Marks and catches carry over. Match or strike for ${PREY.direct} piercing DMG, `
+            + `blast for ${PREY.blast}. Catch ${PREY.count} for ${PREY.bonus} bonus DMG. New hunt next turn.`,
         icon: '🦅',
         color: 0xffc463,
         type: 'PASSIVE',

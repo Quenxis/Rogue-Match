@@ -148,7 +148,7 @@ export const SKILL_DATA = {
         icon: 'falcon_strike',
         frame: 0,
         name: 'Hunt',
-        desc: 'Mark an unlocked gem as extra Prey.\nMarks expire when your turn ends.'
+        desc: 'Mark an unlocked gem as extra Prey.\nThe mark stays until caught.'
     },
     TALON_STRIKE: {
         cost: 6,

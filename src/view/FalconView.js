@@ -166,8 +166,8 @@ export class FalconView {
             this.detail.setText('Esc or click the skill again to cancel.');
         } else {
             this.hint.setText(`Match / strike ${PREY.direct}  ·  Blast ${PREY.blast}  ·  Piercing`);
-            this.detail.setText(done ? 'Bonus attack triggered this turn.'
-                : `Catch ${PREY.count} this turn for a bonus hit of ${PREY.bonus} DMG.`);
+            this.detail.setText(done ? 'Bonus hit! New hunt next turn.'
+                : `Marks persist. Catch ${PREY.count} for ${PREY.bonus} bonus DMG.`);
         }
         if (mode) {
             for (const row of gridLogic.grid) {

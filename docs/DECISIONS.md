@@ -70,7 +70,10 @@ Use a scouting pass around the enemy, a passing idle shadow and a dive at the se
 The owner selected Hunt C for playtesting. The falcon brakes above the board and a glint travels
 from its eye to the target without delaying player input. The dev preview stays visual-only.
 The playtest counts Hunt marks toward the same three-catch goal. Talon Strike counts as a direct catch.
-All marks expire at turn end. With no moves left, Hunt requires enough Mana for both Hunt and a
+The owner selected mixed prey (B) for a playtest. Prefer one immediately matchable gem and two
+requiring setup. Carry marks and catch progress across turns. A completed hunt renews next player turn.
+Compare how often players choose to delay a catch. Keep damage and skills unchanged and defer combo points.
+With no moves left, Hunt requires enough Mana for both Hunt and a
 subsequent Talon Strike. Focus discounts only Hunt in this sequence. The tooltip shows the combined
 cost and auto end turn uses the same eligibility check. Hunt still spends only its own cost.
 Check whether marking enchanted gems creates a worthwhile choice versus matching the initial targets.

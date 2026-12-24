@@ -45,7 +45,7 @@ export const ALTERNATES = {
     huntress: {
         ...HEROES.huntress,
         specialization: 'falconer',
-        style: 'Hunt marked gems with your falcon. Catch three in one turn for a bonus attack.',
+        style: 'Hunt marked gems across turns. Catch three for a bonus attack.',
         skills: ['HUNT', 'TALON_STRIKE'],
         startingRelics: ['marked_prey']
     },
