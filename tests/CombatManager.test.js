@@ -46,21 +46,21 @@ describe('CombatManager - Logic & AI', () => {
         expect(cm.turn).toBe('PLAYER');
     });
 
-    it('consumes both Focus stacks on a free Aimed Shot and charges full cost for the next shot', () => {
-        runManager.startNewRun('huntress');
+    it('consumes both Focus stacks on a free Shield Slam and charges full cost for the next slam', () => {
+        runManager.startNewRun('warrior');
         runManager.unlockMastery('mana_rare_focus');
         cm = new CombatManager(mockScene, { enemyId: 'slime' });
-        window.grid.grid = [Array.from({ length: 9 }, () => ({ type: 'SWORD' }))];
+        cm.player.addBlock(18);
         cm.resolveMatchGroup('MANA', 4);
         cm.resolveMatchGroup('MANA', 4);
         expect(cm.player.statusManager.getStack(STATUS_TYPES.FOCUS)).toBe(2);
         const mana = cm.player.mana;
-        expect(cm.skillSystem.execute('AIMED_SHOT')).toBe(true);
+        expect(cm.skillSystem.execute('SHIELD_SLAM')).toBe(true);
         expect(cm.player.mana).toBe(mana);
         expect(cm.player.statusManager.getStack(STATUS_TYPES.FOCUS)).toBe(0);
-        expect(cm.skillSystem.execute('AIMED_SHOT')).toBe(true);
-        expect(cm.player.mana).toBe(mana - 5);
-        expect(cm.skillSystem.execute('AIMED_SHOT')).toBe(false);
+        expect(cm.skillSystem.execute('SHIELD_SLAM')).toBe(true);
+        expect(cm.player.mana).toBe(mana - 8);
+        expect(cm.skillSystem.execute('SHIELD_SLAM')).toBe(false);
     });
 
     it.each([

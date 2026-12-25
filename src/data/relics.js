@@ -1,4 +1,4 @@
-import { SKILL_DATA, ENTITIES, GAME_SETTINGS, GEM_TYPES, STATUS_TYPES, PREY } from '../core/Constants.js';
+import { SKILL_DATA, ENTITIES, GAME_SETTINGS, GEM_TYPES, STATUS_TYPES, PREY, QUIVER } from '../core/Constants.js';
 
 const bladeCap = 8;
 const spellstringDamage = 5;
@@ -31,7 +31,7 @@ export function relicStatus(id, combat) {
     if (relic.hooks?.onCombatStart || (id === 'cracked_shield' && combat.hasDefended)) {
         return { spent: true, label: 'Used this battle' };
     }
-    if (['quiver_of_plenty', 'gamblers_die'].includes(id)
+    if (id === 'gamblers_die'
         && combat.bonusMoves >= GAME_SETTINGS.MAX_BONUS_MOVES) {
         return { spent: true, label: 'Bonus move cap reached' };
     }
@@ -249,9 +249,12 @@ export const RELICS = {
             }
         }
     },
+    // Keep the save ID for Huntress checkpoints.
     'quiver_of_plenty': {
-        name: 'Quiver of Plenty',
-        description: 'Match-4+ [icon:icon_bow] refunds 1 Move (turn limit applies).',
+        name: "Hunter's Patience",
+        description: `End with a base move left to bank 1 arrow (max ${QUIVER.capacity}). `
+            + `Save ${QUIVER.discount} Mana or extend Longshot. `
+            + `A shot making two matches or a ${QUIVER.perfectSize}+ adds ${QUIVER.perfectDamage} piercing damage.`,
         icon: '🏹',
         color: 0x228B22,
         type: 'PASSIVE',

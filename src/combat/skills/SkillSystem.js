@@ -8,6 +8,7 @@ import { logManager } from '../../core/LogManager.js';
 import { EventBus } from '../../core/EventBus.js';
 import { runManager } from '../../core/RunManager.js';
 import { triggerHourglass } from '../../data/relics.js';
+import { confirmShot, isShot, payShot, shotOptions, shotPrice } from '../Sharpshooter.js';
 import { canTarget } from '../Falconer.js';
 import { canChain, destinations, leapMana, planPath, sameCell, spendHP } from '../Berserker.js';
 
@@ -50,6 +51,22 @@ export class SkillSystem {
         }
 
         const combat = this.combatManager;
+        if (isShot(skillId)) {
+            if (!target) {
+                this.targetSkill = this.targetSkill === skillId ? null : skillId;
+            } else {
+                const shot = confirmShot(combat, skillId, target);
+                if (!shot) return false;
+                this.cancelTarget();
+                payShot(combat, shot);
+                const price = shot.mana + ' Mana' + (shot.arrow ? ' + 1 arrow' : '');
+                combat.logger.log(data.name + ' · ' + price, 'skill');
+                if (shot.arrow) combat.notifyRelic('quiver_of_plenty');
+                combat.scene.gridLogic.shoot(shot);
+            }
+            combat.emitState();
+            return true;
+        }
         if (skillId === 'ENRAGE') {
             if (target) {
                 if (this.targetSkill !== skillId) return false;
@@ -221,16 +238,6 @@ export class SkillSystem {
                 logManager.log(`Shield Slam! -${shieldCost} Block`, 'info');
                 break;
 
-            case 'AIMED_SHOT':
-                // Damage
-                enemy.takeDamage(data.damage, player, { isPiercing: true, type: 'SKILL', skill: 'AIMED_SHOT' });
-                // Vulnerable Status
-                if (data.vulnerable > 0) {
-                    enemy.statusManager.applyStack(STATUS_TYPES.VULNERABLE, data.vulnerable);
-                }
-                logManager.log(`Aimed Shot! ${data.damage} Piercing DMG.`, 'info');
-                break;
-
             case 'EXTRACTION':
                 const currentStacks = enemy.statusManager.getStack(STATUS_TYPES.TOXIN);
                 // Consume
@@ -354,14 +361,9 @@ export class SkillSystem {
                 }
                 break;
 
-            case 'AIMED_SHOT':
-                const maxSwords = data.maxSwords || 9;
-                const swordCount = this.getSwordCount();
-                if (swordCount > maxSwords) {
-                    if (verbose) logManager.log(`Too many swords for Aimed Shot! (${swordCount}/${maxSwords})`, 'warning');
-                    return false;
-                }
-                break;
+            case 'LONGSHOT':
+            case 'DOUBLE_DRAW':
+                return !shotOptions(this.combatManager, skillId).next().done;
 
             case 'EXTRACTION':
                 const toxin = context.enemy.statusManager.getStack(STATUS_TYPES.TOXIN);
@@ -401,6 +403,7 @@ export class SkillSystem {
     calculateCost(skillId) {
         const data = SKILL_DATA[skillId];
         if (!data) return 999;
+        if (isShot(skillId)) return shotPrice(this.combatManager, skillId).mana;
 
         const player = this.combatManager.player;
         const focus = player.statusManager.getStack(STATUS_TYPES.FOCUS);

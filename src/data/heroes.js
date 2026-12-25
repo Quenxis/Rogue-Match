@@ -12,13 +12,13 @@ export const HEROES = {
     },
     'huntress': {
         name: 'Huntress',
-        style: 'Match 4 or more Bows to regain a move. Aim for piercing hits.',
+        style: 'Line up distant swaps or plan two at once. Make two matches or a 5+ for a Perfect Shot.',
         texture: 'huntress',
         maxHP: 70,
         gold: 10,
         scale: 0.8,
-        skills: ['AIMED_SHOT'], // New Starting Skill
-        startingRelics: ['quiver_of_plenty'] // Fits the theme
+        skills: ['LONGSHOT', 'DOUBLE_DRAW'],
+        startingRelics: ['quiver_of_plenty']
     },
     'plague_doctor': {
         name: 'Plague Doctor',

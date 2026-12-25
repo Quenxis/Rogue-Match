@@ -47,7 +47,7 @@ describe('RunManager - Map Generation & Logic', () => {
 
         runManager.startNewRun('huntress');
         expect(runManager.player).toEqual({
-            currentHP: 70, maxHP: 70, gold: 10, deck: ['AIMED_SHOT'], relics: ['quiver_of_plenty'], potions: []
+            currentHP: 70, maxHP: 70, gold: 10, deck: ['LONGSHOT', 'DOUBLE_DRAW'], relics: ['quiver_of_plenty'], potions: []
         });
         expect(runManager.matchMasteries.size).toBe(0);
         expect(runManager.currentActIndex).toBe(0);

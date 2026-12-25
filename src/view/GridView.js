@@ -215,9 +215,15 @@ export class GridView {
         sprite.setData('col', col);
         sprite.setData('id', id);
         sprite.on('pointerdown', pointer => this.handleInput(sprite, pointer));
-        sprite.on('pointerover', () => this.matchPreview.show(sprite));
+        sprite.on('pointerover', () => {
+            const panel = this.scene.combatView?.shotPanel;
+            if (panel?.active) panel.hover(sprite);
+            else this.matchPreview.show(sprite);
+        });
         sprite.on('pointerout', () => {
-            if (!this.scene.combatView?.ragePanel?.targeting) this.matchPreview.clear();
+            const panel = this.scene.combatView?.shotPanel;
+            if (panel?.active) panel.hover(null);
+            else if (!this.scene.combatView?.ragePanel?.targeting) this.matchPreview.clear();
         });
     }
 
@@ -327,7 +333,7 @@ export class GridView {
     }
 
     handleInput(sprite, pointer) {
-        if (pointer?.button === 2) return;
+        if (pointer?.button === 2 || this.scene.combatView?.shotPanel?.ready) return;
         this.matchPreview.clear();
         if (this.isInputLocked) {
             console.log('Input ignored: Locked');
@@ -338,6 +344,11 @@ export class GridView {
             return;
         }
 
+        const panel = this.scene.combatView?.shotPanel;
+        if (panel?.active) {
+            panel.press(sprite);
+            return;
+        }
         if (this.scene.combatView?.ragePanel?.press(sprite, pointer)) return;
         const skills = this.scene.combatManager?.skillSystem;
         if (skills?.targetSkill) {
@@ -488,7 +499,9 @@ export class GridView {
         }
     }
 
-    async animateSwap({ r1, c1, r2, c2 }) {
+    animateSwap({ r1, c1, r2, c2, second, shot }) {
+        if (second) this.animateSwap({ ...second, shot });
+        const duration = shot ? 155 : 300;
         const item1 = window.grid.getItemAt(r2, c2); // Note: Logic already swapped, so check NEW positions
         const item2 = window.grid.getItemAt(r1, c1);
 
@@ -515,7 +528,7 @@ export class GridView {
             targets: sprite1,
             x: this.getX(c1),
             y: this.getY(r1),
-            duration: 300,
+            duration,
             ease: 'Power2'
         });
 
@@ -550,7 +563,7 @@ export class GridView {
             targets: sprite2,
             x: this.getX(c2),
             y: this.getY(r2),
-            duration: 300,
+            duration,
             ease: 'Power2'
         });
     }
@@ -597,7 +610,7 @@ export class GridView {
         }
     }
 
-    animateMatches({ matches, removed, special, path }) {
+    animateMatches({ matches, removed, special, path, swap }) {
         if (!this.scene || !this.scene.sys) return;
         if (path) {
             const sprite = this.sprites[path.start.id];
@@ -656,7 +669,8 @@ export class GridView {
                     scaleX: 0,
                     scaleY: 0,
                     alpha: 0,
-                    duration: 200,
+                    delay: swap?.shot ? 155 : 0,
+                    duration: swap?.shot ? 120 : 200,
                     onComplete: () => {
                         this.animatingIds.delete(id);
                         if (this.sprites[id]) {

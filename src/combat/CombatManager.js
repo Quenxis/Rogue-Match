@@ -3,7 +3,7 @@ import { Player } from './entities/Player.js';
 import { Enemy } from './entities/Enemy.js';
 import { ITEM_TYPES } from '../logic/GridDetails.js';
 import {
-    EVENTS, ENTITIES, GAME_SETTINGS, MOVESET_TYPES, STATUS_TYPES, POTION_DATA
+    EVENTS, ENTITIES, GAME_SETTINGS, MOVESET_TYPES, STATUS_TYPES, POTION_DATA, QUIVER
 } from '../core/Constants.js';
 import { runManager } from '../core/RunManager.js';
 import { getEncounter } from '../data/enemies.js';
@@ -13,6 +13,7 @@ import { masteryManager, TRIGGERS } from '../logic/MasteryManager.js';
 import { settingsManager } from '../core/SettingsManager.js';
 
 
+import { canBank } from './Sharpshooter.js';
 import { SkillSystem } from './skills/SkillSystem.js';
 import { brewStep, resolveBrew } from './Alchemy.js';
 import { markPrey, catchPrey } from './Falconer.js';
@@ -85,6 +86,10 @@ export class CombatManager {
         this.onUIAnimComplete = this.emitState.bind(this);
         this.onEntityDied = this.handleEntityDied.bind(this);
 
+        if (this.player.skills.includes('LONGSHOT')) {
+            this.arrows = QUIVER.initial;
+            this.useDiscount = true;
+        }
         this.skillSystem = new SkillSystem(this);
         this.isDestroyed = false;
         this.bindEvents();
@@ -94,7 +99,7 @@ export class CombatManager {
         if (this.scene?.gridLogic) {
             this.scene.gridLogic.canSpendMove = () => this.turn === ENTITIES.PLAYER && this.currentMoves > 0
                 && !this.skillSystem.diving && !this.skillSystem.targetSkill && !this.player.enraged;
-            if (this.player.skills.includes('ENRAGE')) {
+            if (this.player.skills.includes('ENRAGE') || this.arrows !== undefined) {
                 this.scene.gridLogic.onSettled = () => {
                     if (this.turn !== ENTITIES.PLAYER) return;
                     this.skillSystem.finishPath();
@@ -317,7 +322,8 @@ export class CombatManager {
 
     canInteract() {
         if (this.endingAfterCascade) return false;
-        if (this.player.skills.includes('ENRAGE') && this.scene?.gridLogic?.pendingResolution) return false;
+        if ((this.player.skills.includes('ENRAGE') || this.arrows !== undefined)
+            && this.scene?.gridLogic?.pendingResolution) return false;
         if (this.skillSystem.isTransmuting || this.skillSystem.diving) return false;
         // Prevent interaction if Grid is animating (cascading/swapping/matching)
         let isGridBusy = false;
@@ -365,6 +371,11 @@ export class CombatManager {
         this.waveSource = data.directSwap ? 'swap' : data.swapWave > 1 ? 'cascade' : 'other';
         try {
             this.resolveGroups(byType, playerWave, data);
+            if (playerWave && data.directSwap && data.swap?.shot?.perfect && !this.player.isDead && !this.enemy.isDead) {
+                this.turnState.perfectShot = true;
+                this.logger.log(`Perfect Shot · ${QUIVER.perfectDamage} piercing damage`, 'skill');
+                this.enemy.takeDamage(QUIVER.perfectDamage, this.player, { isPiercing: true, type: 'PERFECT_SHOT' });
+            }
             if (playerWave && data.directSwap && runManager.hasRelic('experimental_formula')) {
                 this.brewResult = brewStep(this, matches, data.swap);
                 resolveBrew(this, this.brewResult);
@@ -668,9 +679,6 @@ export class CombatManager {
                     this.notifyRelic('spellstring', type);
                     this.logger.log(`Spellstring adds ${RELICS.spellstring.damage} piercing DMG.`, 'relic');
                 }
-                if (size >= 4 && runManager.hasRelic('quiver_of_plenty') && this.grantBonusMove('Quiver of Plenty')) {
-                    this.notifyRelic('quiver_of_plenty', type);
-                }
                 this.logger.log('Piercing Shot!', 'damage');
                 if (path) pierceDmg = Math.floor(pierceDmg * path.percent / 100);
                 e.takeDamage(pierceDmg, p, { isPiercing: true });
@@ -712,6 +720,10 @@ export class CombatManager {
             return;
         }
 
+        if (!automatic && canBank(this)) {
+            this.arrows++;
+            this.logger.log("Hunter's Patience · +1 arrow", 'skill');
+        }
         this.skillSystem.exitEnrage();
         // --- PLAGUE DOCTOR: OVERDOSE MECHANIC ---
         this.checkToxinOverdose();
@@ -1248,7 +1260,9 @@ export class CombatManager {
     destroy() {
         this.isDestroyed = true;
         this.turn = ENTITIES.ENDED;
-        if (this.scene?.gridLogic && this.player.skills.includes('ENRAGE')) this.scene.gridLogic.onSettled = null;
+        if (this.scene?.gridLogic && (this.player.skills.includes('ENRAGE') || this.arrows !== undefined)) {
+            this.scene.gridLogic.onSettled = null;
+        }
 
         EventBus.off(EVENTS.MATCHES_FOUND, this.onMatchesFound);
         EventBus.off(EVENTS.ITEM_SWAPPED, this.onSwap);

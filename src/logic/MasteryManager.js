@@ -4,7 +4,7 @@
  * @description Manages Gem Mastery Traits, their definitions, and execution logic.
  */
 
-import { GEM_TYPES, STATUS_TYPES, EVENTS, MOVESET_TYPES, SKILL_DATA } from '../core/Constants.js';
+import { GEM_TYPES, STATUS_TYPES, EVENTS, MOVESET_TYPES } from '../core/Constants.js';
 import { EventBus } from '../core/EventBus.js';
 import { logManager } from '../core/LogManager.js';
 import { runManager } from '../core/RunManager.js';
@@ -474,7 +474,7 @@ export class MasteryManager {
             condition: ({ player }) => player.block >= 6,
             execute: (_, amount) => ({ damageMod: amount })
         });
-        const maxSwords = SKILL_DATA.AIMED_SHOT.maxSwords;
+        const maxSwords = 9;
         passive({
             id: 'huntress_clear_sight',
             name: 'Clear Sight',

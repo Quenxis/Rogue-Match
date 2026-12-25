@@ -8,6 +8,7 @@ import { EventBus } from '../core/EventBus.js';
 import { BLOODSTONE, EVENTS, GAME_SETTINGS, GRID_SETTLE_MS } from '../core/Constants.js';
 import { ITEM_TYPES, GridItem } from './GridDetails.js';
 import { runManager } from '../core/RunManager.js';
+import { shotSwap } from '../combat/Sharpshooter.js';
 import { gemPool } from './GemBag.js';
 import { planSpecials, transformSurvivors } from './SpecialGems.js';
 
@@ -320,6 +321,18 @@ export class GridData {
         EventBus.emit(EVENTS.BLOODSTONE_MOVED, { r1, c1, r2, c2 });
         const hits = this.findMatches();
         return hits.length ? this.handleMatchResolution(hits) : this.waitForResolution(this.finishSetup());
+    }
+
+    // A confirmed Double Draw is one paid swap event and one wave, with no intermediate resolution.
+    shoot(shot) {
+        for (const [a, b] of shot.pairs) {
+            const item = this.grid[a.r][a.c];
+            this.grid[a.r][a.c] = this.grid[b.r][b.c];
+            this.grid[b.r][b.c] = item;
+        }
+        const swap = shotSwap(shot);
+        EventBus.emit(EVENTS.ITEM_SWAPPED, swap);
+        return this.handleMatchResolution(shot.matches, true, swap);
     }
 
     bloodPath(path) {

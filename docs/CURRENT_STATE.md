@@ -1,6 +1,6 @@
 # Rogue-Match — Current State
 
-Playtest working tree based on dev at `c5ec068`. See [Sprint 1](SPRINT_1.md) for initial tuning
+Playtest working tree based on dev at `055868f`. See [Sprint 1](SPRINT_1.md) for initial tuning
 and [Sprint 2](SPRINT_2.md) for Masteries and draft sampling.
 
 ## Summary Snapshot
@@ -11,7 +11,7 @@ and [Sprint 2](SPRINT_2.md) for Masteries and draft sampling.
 
 ## Automated tests
 
-The suite contains 396 tests across 37 files, including checkpoints, gem transformations, match previews and auto end turn.
+The suite contains 414 tests across 38 files, including checkpoints, gem transformations, match previews and auto end turn.
 [Testing strategy](TESTING_STRATEGY.md) lists the covered cases and remaining gaps.
 
 ## What Works Today
@@ -61,7 +61,7 @@ All 11 scenes registered in `src/core/Game.js` are wired and navigable.
 ### Gameplay Systems & Content (`src/data/`, `src/logic/`, `src/combat/`)
 - **Match-3 Grid (`src/logic/GridData.js`):** 8x8 board, 6 gem types (`SWORD`, `SHIELD`, `POTION`, `MANA`, `COIN`, `BOW`), cascade gravity/refill, `LOCKED` and `TRASH` hazards, deadlock detection, bounded `reshuffle` / `deadlockPurge`, and `transmuteRandomGems`.
 - **Combat & Statuses (`src/combat/`):** Turn-based Player/Enemy loop, 12 distinct status constants in `STATUS_TYPES` (`BLEED`, `REGEN`, `THORNS`, `FOCUS`, `CRITICAL`, `WEAKNESS`, `INVULNERABLE`, `BARRICADE`, `VULNERABLE`, `STRENGTH`, `GREED_CURSE`, `TOXIN`), forced AI intents after Buff, and Crystal Burrower 4-turn pattern loop (`Earthquake`, `Crystal Spores`, `Prismatic Resonance`, `Mana Devour`).
-- **Heroes (`src/data/heroes.js`):** 3 playable heroes (`warrior` 80 HP / `SHIELD_SLAM` / `enduring_guard`; `huntress` 70 HP / `AIMED_SHOT` / `quiver_of_plenty`; `plague_doctor` 65 HP / `EXTRACTION`, `OUTBREAK` / `corrupted_flask`).
+- **Heroes (`src/data/heroes.js`):** 3 playable heroes (`warrior` 80 HP / `SHIELD_SLAM` / `enduring_guard`; `huntress` 70 HP / `LONGSHOT`, `DOUBLE_DRAW` / `quiver_of_plenty`; `plague_doctor` 65 HP / `EXTRACTION`, `OUTBREAK` / `corrupted_flask`).
   Berserker keeps Warrior HP, Gold and Masteries. One Bloodstone starts at D4 in combat only.
   It stays put during gravity and reshuffles. Falling gems skip it. Enemies and blasts cannot target it.
   Outside Enrage, click the stone and an orthogonal neighbor to swap them for 2 HP, twice per turn.
@@ -77,7 +77,16 @@ All 11 scenes registered in `src/core/Game.js` are wired and navigable.
   HP costs bypass Block and must leave at least 1 HP. No healing or new Block during Enrage. Existing Block stays.
   Exit for free via the skill or Esc between paths. End automatically on turn end or when the settled board
   has no affordable continuation.
-  Falconer replaces Quiver of Plenty and Aimed Shot with Marked Prey, Hunt and Talon Strike.
+  Huntress has Hunter's Patience (`quiver_of_plenty` for saves). Start each battle with 1 of 2 arrows.
+  End a turn with at least one base move left to bank one arrow. Bonus moves alone do not count.
+  One shot per turn costs one move. Longshot exchanges two gems in a row or column at distance 2–3
+  for 5 Mana. Orange targets at distance 4–5 cost one arrow instead of the Mana discount.
+  Double Draw costs 7 Mana. Plan two orthogonal neighbor swaps on four distinct cells in either order.
+  Both must contribute to the same connected group of at least four. Confirm both together.
+  The optional arrow discount subtracts 3 Mana before Focus. Two Focus stacks save the discount arrow.
+  Perfect Shot deals an extra 9 base piercing damage once for two groups or one group of 5+ on the
+  shot's first wave, including support gems. Ordinary swaps and cascades cannot trigger this hit.
+  Falconer replaces the Huntress quiver and both shots with Marked Prey, Hunt and Talon Strike.
   A fresh hunt marks three unlocked gems by ID, ideally one matchable in a single swap and two that need setup.
   If either pool runs short, use other eligible gems. Prefer distinct colors and avoid other objectives within a pool.
   Marks and progress persist across turns. Missing or trashed targets are replaced at player turn start without credit.

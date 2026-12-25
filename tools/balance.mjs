@@ -40,6 +40,7 @@ const { ACTS } = await import('../src/data/acts.js');
 const { ENEMIES } = await import('../src/data/enemies.js');
 const { masteryManager, TRIGGERS } = await import('../src/logic/MasteryManager.js');
 
+const shooting = ['baseline', 'v0.4.61'].includes(variant) ? null : await import('../src/combat/Sharpshooter.js');
 const records = pressure ? await import('../src/core/RunStats.js') : null;
 
 // Alternative tuning only in this process. No changes to the playable configuration.
@@ -203,13 +204,32 @@ async function fight(hero, scenario, index, stats) {
     let extra = 0;
     while (cm.turn !== 'ENDED' && rounds <= 40 && casts < 100) {
         const toxin = cm.enemy.statusManager.getStack('TOXIN');
+        let plan;
+        let fallback;
+        // Prefer a Perfect Shot across both skills, then the first affordable shot.
         const skill = cm.player.skills.find(id => {
+            if (shooting?.isShot(id)) {
+                for (const option of shooting.shotOptions(cm, id)) {
+                    fallback ??= { id, option };
+                    if (!option.perfect) continue;
+                    plan = option;
+                    return true;
+                }
+                return false;
+            }
             if (id === 'EXTRACTION' && (toxin < 5 || cm.player.currentHP > cm.player.maxHP - 8)) return false;
             return cm.skillSystem.canUseSkill(id);
-        });
+        }) ?? fallback?.id;
         const before = cm.currentMoves;
+        const aimed = shooting?.isShot(skill);
         if (skill) {
             if (!cm.skillSystem.execute(skill)) throw new Error('Rejected skill');
+            if (aimed) {
+                plan ??= fallback.option;
+                if (!cm.skillSystem.execute(skill, plan)) throw new Error('Rejected shot');
+                await grid.pendingResolution;
+                swaps++;
+            }
             casts++;
         } else if (before > 0 && !(tactical && before === 1 && cm.enemy.currentIntent.technique === 'BLOOD_HUNT')) {
             grid.checkDeadlock();
@@ -223,7 +243,7 @@ async function fight(hero, scenario, index, stats) {
             continue;
         }
         await flush();
-        extra += cm.currentMoves - before + (skill ? 0 : 1);
+        extra += cm.currentMoves - before + (skill && !aimed ? 0 : 1);
     }
     const timeout = cm.turn !== 'ENDED';
     if (pressure) {

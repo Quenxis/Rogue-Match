@@ -30,12 +30,12 @@ describe('Build book and reward comparisons', () => {
         run.addRelic('vampire_ring');
         expect(ids('BOW', 3)).toEqual([passive, 'bow_recover_arrows']);
         expect(ids('BOW', 5)).toEqual([passive, 'bow_rupture', 'bow_pinning_shot',
-            'quiver_of_plenty', 'vampire_ring']);
+            'vampire_ring']);
         expect(buildEntries('ALL')[0].rank).toBe(2);
         expect(buildEntries('ALL')[1].label).toContain('Match 3 ');
         expect(buildEntries('ALL')[2].label).toContain('Match 4+');
         run.unlockMastery('bow_broadhead');
-        expect(ids('BOW', 5)).toEqual([passive, 'bow_broadhead', 'quiver_of_plenty', 'vampire_ring']);
+        expect(ids('BOW', 5)).toEqual([passive, 'bow_broadhead', 'vampire_ring']);
         expect(ids('BOW', 4)).toContain('bow_rupture');
     });
 
@@ -51,7 +51,7 @@ describe('Build book and reward comparisons', () => {
     it('offers the three playstyles in the general pool and explains their gem links', () => {
         const relics = ['merchants_blade', 'spellstring', 'gamblers_die'];
         expect(run.getAvailableRelicIds()).toEqual(expect.arrayContaining(relics));
-        expect(getRewardNote({ type: 'RELIC', id: 'spellstring' }).label).toBe('With Quiver of Plenty');
+        expect(getRewardNote({ type: 'RELIC', id: 'spellstring' }).label).toBe("With Hunter's Patience");
         for (const id of relics) {
             run.addRelic(id);
             expect(run.getAvailableRelicIds()).not.toContain(id);

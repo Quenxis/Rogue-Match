@@ -82,10 +82,13 @@ export function planSpecials(board, matches, compassSwap = null) {
         if (item.infected) toxin += 2;
         if (!item.special) return;
         if (direct && compassSwap && (tile.type === 'SWORD' || tile.type === 'MANA')) {
-            const { r1, c1, r2, c2 } = compassSwap;
-            if ((r === r1 && c === c1) || (r === r2 && c === c2)) {
-                const axis = r1 === r2 ? 'row' : 'column';
-                if ((tile.type === 'SWORD') !== (axis === 'row')) tile.axis = axis;
+            for (const swap of [compassSwap, compassSwap.second]) {
+                if (!swap) continue;
+                const { r1, c1, r2, c2 } = swap;
+                if ((r === r1 && c === c1) || (r === r2 && c === c2)) {
+                    const axis = r1 === r2 ? 'row' : 'column';
+                    if ((tile.type === 'SWORD') !== (axis === 'row')) tile.axis = axis;
+                }
             }
         }
         triggers.push(tile);

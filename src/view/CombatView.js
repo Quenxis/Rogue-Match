@@ -3,10 +3,13 @@
  * @description Manages all UI/Visuals for combat (Observer Pattern). Decoupled from logic.
  */
 
+import { isShot } from '../combat/Sharpshooter.js';
+import { ShotPanel } from './ShotPanel.js';
+import { animatePerfectShot } from './ShotArt.js';
 import { RagePanel } from './RagePanel.js';
 import { BrewPanel } from './BrewPanel.js';
 import { EventBus } from '../core/EventBus.js';
-import { EVENTS, ASSETS, SKILLS, SKILL_DATA, ENTITIES, STATUS_TYPES, GAME_SETTINGS } from '../core/Constants.js';
+import { EVENTS, ASSETS, SKILLS, SKILL_DATA, ENTITIES, STATUS_TYPES, GAME_SETTINGS, QUIVER } from '../core/Constants.js';
 import { runManager } from '../core/RunManager.js';
 import { ENEMIES } from '../data/enemies.js';
 import { HEROES } from '../data/heroes.js';
@@ -221,6 +224,10 @@ export class CombatView {
             const dmg = data.amount;
             const tint = dmg > 0 ? 0xff0000 : 0x888888; // Red or Gray (Block)
 
+            if (data.type === 'PERFECT_SHOT') {
+                this.queueAnimation(done => animatePerfectShot(this, tint, done));
+                return;
+            }
             if (data.type === 'PREY_CONTACT' && this.scene.falconView) {
                 this.animations.animateHit(targetSprite, tint, false);
                 return;
@@ -265,6 +272,7 @@ export class CombatView {
     destroy() {
         this.brewPanel?.root.destroy();
         this.ragePanel?.destroy();
+        this.shotPanel?.destroy();
         // 1. Unbind Events
         EventBus.off(EVENTS.UI_UPDATE, this.updateUIBind);
         EventBus.off(EVENTS.SHOW_NOTIFICATION, this.showNotificationBind);
@@ -360,6 +368,7 @@ export class CombatView {
 
         // 2. Action Bar (Mana + Skills) - Bottom Center
         this.createActionBar(centerX, h * 0.85);
+        if (this.combatManager.arrows !== undefined) this.shotPanel = new ShotPanel(this);
         if (this.combatManager.player.skills.includes(SKILLS.ENRAGE)) this.ragePanel = new RagePanel(this.scene);
         if (this.combatManager.player.skills.includes(SKILLS.DISTILL)) this.brewPanel = new BrewPanel(this.scene);
 
@@ -664,6 +673,7 @@ export class CombatView {
         const show = turn === ENTITIES.PLAYER && gem && !turnState.dieUsed
             && this.combatManager.canGainBonusMove() && runManager.hasRelic('gamblers_die');
         this.luckyGem?.setVisible(!!show);
+        this.luckyGem?.setY(this.shotPanel?.active ? 1038 : 918);
         if (!show) return;
 
         if (!this.luckyGem) {
@@ -701,7 +711,7 @@ export class CombatView {
             .setResolution(2)
             .setInteractive({ useHandCursor: true })
             .on('pointerdown', pointer => {
-                if (pointer?.button === 2 && this.ragePanel?.targeting) return;
+                if (pointer?.button === 2 && (this.ragePanel?.targeting || this.shotPanel?.active)) return;
                 this.combatManager.endTurn();
             })
             .setDepth(100);
@@ -1005,6 +1015,7 @@ export class CombatView {
 
         // --- ACTION BAR ---
         this.ragePanel?.update();
+        this.shotPanel?.update();
         if (this.brewPanel && this.brewPanel.strength !== this.combatManager.brew) {
             this.brewPanel.update(this.combatManager.brew);
             this.doctorMotion.brew = this.combatManager.brew;
@@ -1024,11 +1035,10 @@ export class CombatView {
                 const data = SKILL_DATA[skillId];
                 if (!data) return;
                 const isEnabled = canAct && skills.canUseSkill(skillId);
-                const swordConditionMet = data.maxSwords === undefined || skills.getSwordCount() <= data.maxSwords;
                 const bonusConditionMet = skillId === SKILLS.OUTBREAK &&
                     enemy.statusManager.getStack(STATUS_TYPES.TOXIN) >= data.threshold &&
                     this.combatManager.canGainBonusMove();
-                this.updateSkillButton(skillId, isEnabled, focus, { swordConditionMet, bonusConditionMet });
+                this.updateSkillButton(skillId, isEnabled, focus, { bonusConditionMet });
             });
             if (this.tooltipSkill === SKILLS.HUNT) this.showSkillTooltip(SKILLS.HUNT);
         }
@@ -1100,7 +1110,7 @@ export class CombatView {
      * @param {string} id - Skill ID
      * @param {boolean} isEnabled - Whether player can cast this spell
      * @param {number} focusStacks - Current Focus buff stacks (for glow effect)
-     * @param {object} metadata - Extra validation data (e.g. swordConditionMet)
+     * @param {object} metadata - Extra validation data
      */
     updateSkillButton(id, isEnabled, focusStacks = 0, metadata = {}) {
         const btn = this.skillButtons[id];
@@ -1114,17 +1124,13 @@ export class CombatView {
             btn.badgeText.setVisible(id === SKILLS.BLOOD_LEAP);
         }
 
-        // NEW: Check Sword Requirement Text Color
-        if (btn.swordReqText) {
-            if (metadata.swordConditionMet === false) {
-                btn.swordReqText.setColor('#ff0000'); // Red if condition failed
-            } else {
-                btn.swordReqText.setColor('#ffffff'); // White if condition met
-            }
+        if (isShot(id)) {
+            const active = this.combatManager.skillSystem.targetSkill === id;
+            const used = this.combatManager.turnState?.fired;
+            btn.label?.setText(used ? 'Used' : active ? 'Cancel' : SKILL_DATA[id].name);
         }
-
         const finalCost = this.combatManager.skillSystem.calculateCost(id);
-        const isDiscounted = !exit && (focusStacks > 0 || id === SKILLS.BLOOD_LEAP) && finalCost < SKILL_DATA[id].cost;
+        const isDiscounted = !exit && finalCost < SKILL_DATA[id].cost;
         if (btn.pulseTween && !(isEnabled && isDiscounted)) {
             btn.pulseTween.stop();
             btn.pulseTween = null;
@@ -1284,6 +1290,13 @@ export class CombatView {
         const data = SKILL_DATA[skillId];
         const cost = skills.calculateCost(skillId);
         let text = RichTextHelper.getSkillTooltipText({ ...data, cost });
+        if (isShot(skillId)) {
+            text += `\nPerfect Shot · Two groups or a ${QUIVER.perfectSize}+ add ${QUIVER.perfectDamage} piercing damage.`;
+            if (!this.combatManager.turnState?.fired && this.combatManager.player.mana >= cost
+                && this.combatManager.currentMoves && this.combatManager.canInteract() && !skills.canUseSkill(skillId)) {
+                text += '\nNo valid shot on this board.';
+            }
+        }
         if (skillId === SKILLS.ENRAGE && this.combatManager.player.enraged) {
             text = 'Exit Enrage · Free\nEnd your chain. You can Enrage again next turn.';
         }
@@ -1295,7 +1308,7 @@ export class CombatView {
             }
         }
         const { tx, ty } = this.skillButtons[skillId].container.getWorldTransformMatrix();
-        this.showTooltip(tx, ty - 80, text, skillId === SKILLS.ENRAGE || skillId === SKILLS.HUNT);
+        this.showTooltip(tx, ty - 80, text, isShot(skillId) || skillId === SKILLS.ENRAGE || skillId === SKILLS.HUNT);
         this.tooltipSkill = skillId;
     }
 
@@ -1316,7 +1329,8 @@ export class CombatView {
         const berserker = skillId === SKILLS.BLOOD_LEAP || skillId === SKILLS.ENRAGE;
         if (this.scene.textures.exists(data.icon)) {
             const falcon = skillId === SKILLS.HUNT || skillId === SKILLS.TALON_STRIKE;
-            const labeled = berserker || falcon || skillId === SKILLS.DISTILL || skillId === SKILLS.OVERCHARGE;
+            const labeled = berserker || falcon || isShot(skillId)
+                || skillId === SKILLS.DISTILL || skillId === SKILLS.OVERCHARGE;
             const inset = labeled ? 15 : 0;
             const iconSize = falcon ? 112 : 120 - 2 * inset;
             icon = this.scene.add.image(-inset, labeled ? 0 : inset, data.icon, data.frame)
@@ -1355,22 +1369,6 @@ export class CombatView {
             nextBadgeX -= 45; // Shift further left for next item
         }
 
-        // --- SWORD LIMIT REQUIREMENT (Bottom Right) ---
-        let swordReqText = null;
-        if (data.maxSwords !== undefined) {
-            const bottomY = size / 2 - 20;
-            const rightX = size / 2 - 20;
-
-            const swordBadge = this.scene.add.image(rightX, bottomY, ASSETS.ICON_SWORD)
-                .setDisplaySize(30, 30).setOrigin(0.5); // Slightly smaller
-
-            swordReqText = this.scene.add.text(rightX - 40, bottomY, `≤ ${data.maxSwords}`, {
-                font: 'bold 20px Arial', fill: '#ffffff', stroke: '#000000', strokeThickness: 4
-            }).setOrigin(0.5); // Center origin relative to position
-
-            container.add([swordBadge, swordReqText]);
-        }
-
         // Crystal Icon
         const badge = this.scene.add.image(badgeX, badgeY, ASSETS.ICON_MANA)
             .setDisplaySize(40, 40).setOrigin(0.5); // Larger badge
@@ -1402,12 +1400,12 @@ export class CombatView {
 
         // Click
         bg.on('pointerdown', pointer => {
-            if (berserker && pointer?.button === 2) return;
+            if ((berserker || isShot(skillId)) && pointer?.button === 2) return;
             if (!container.getData('enabled')) return; // Ignore clicks if disabled
 
             this.scene.tweens.add({ targets: container, scale: 0.9, duration: 50, yoyo: true });
             if (berserker) this.ragePanel?.preview(null);
-            if (berserker || skillId === SKILLS.HUNT || skillId === SKILLS.TALON_STRIKE) {
+            if (berserker || isShot(skillId) || skillId === SKILLS.HUNT || skillId === SKILLS.TALON_STRIKE) {
                 this.scene.gridView.clearSelection();
             }
             this.combatManager.tryUseSkill(skillId);
@@ -1416,7 +1414,7 @@ export class CombatView {
 
         container.setData('skillId', skillId);
         container.setData('originalColor', data.color);
-        const button = { container, bg, disabledOverlay, icon, badge, badgeText, swordReqText, label };
+        const button = { container, bg, disabledOverlay, icon, badge, badgeText, label };
         this.skillButtons[skillId] = button;
     }
 

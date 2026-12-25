@@ -81,13 +81,16 @@ export const ENTITIES = {
 
 export const PREY = { count: 3, direct: 5, blast: 2, bonus: 6 };
 
+export const QUIVER = { capacity: 2, initial: 1, discount: 3, perfectDamage: 9, perfectSize: 5 };
+
 export const SKILLS = {
     FIREBALL: 'FIREBALL',
     HEAL: 'HEAL',
     SHIELD_SLAM: 'SHIELD_SLAM',
     BLOOD_LEAP: 'BLOOD_LEAP',
     ENRAGE: 'ENRAGE',
-    AIMED_SHOT: 'AIMED_SHOT',
+    LONGSHOT: 'LONGSHOT',
+    DOUBLE_DRAW: 'DOUBLE_DRAW',
     HUNT: 'HUNT',
     TALON_STRIKE: 'TALON_STRIKE',
     DISTILL: 'DISTILL',
@@ -151,15 +154,22 @@ export const SKILL_DATA = {
         name: 'Shield Slam',
         desc: 'Spend 6 Block to deal 14 DMG.'
     },
-    AIMED_SHOT: {
+    LONGSHOT: {
         cost: 5,
-        damage: 12,
-        vulnerable: 1,
-        maxSwords: 9,
-        icon: 'ability_4', // User provided icon
-        color: 0x22aa22,
-        name: 'Aimed Shot',
-        desc: 'Deal 12 piercing DMG and apply 1 Vulnerable.\nRequires 9 or fewer [icon:icon_sword] on the board.'
+        range: 3,
+        extended: 5,
+        icon: 'ability_4',
+        name: 'Longshot',
+        desc: 'Swap gems 2–3 spaces apart in a line. Spend an arrow to reach 4–5 instead of saving Mana. '
+            + 'Costs 1 move. Choose one shot per turn.'
+    },
+    DOUBLE_DRAW: {
+        cost: 7,
+        minSize: 4,
+        icon: 'double_draw',
+        name: 'Double Draw',
+        desc: 'Plan two adjacent swaps on four different cells. Both must build the same match of 4+. '
+            + 'Confirm for 1 move. Choose one shot per turn.'
     },
     HUNT: {
         cost: 4,

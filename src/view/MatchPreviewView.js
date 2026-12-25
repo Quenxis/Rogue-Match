@@ -1,3 +1,4 @@
+import { QUIVER } from '../core/Constants.js';
 import { previewSwap, previewStrike } from '../combat/MatchPreview.js';
 import { SPECIALS } from '../logic/SpecialGems.js';
 import { runManager } from '../core/RunManager.js';
@@ -96,6 +97,16 @@ export class MatchPreviewView {
         }
         y += 47;
 
+        if (result.shot) {
+            const { mana, arrow, extended } = result.shot;
+            const mode = extended ? 'EXTENDED' : 'COST';
+            const cost = [mana + ' Mana', ...(arrow ? ['1 arrow'] : []), '1 move'].join('  ·  ');
+            y += text(x, y, mode + '    ' + cost, 21, extended ? '#ffc182' : '#aedbff', 450) + 10;
+            if (result.perfectShot) {
+                const note = `PERFECT SHOT   ·   ${QUIVER.perfectDamage} base piercing`;
+                y += text(x, y, note, 22, '#ffdc73', 450) + 10;
+            }
+        }
         const player = amounts(result.player);
         if (result.moves) player.push(`+${result.moves} move${result.moves === 1 ? '' : 's'}`);
         if (result.interest) player.push(`+${result.interest}% interest`);
@@ -131,10 +142,13 @@ export class MatchPreviewView {
         frame.fillStyle(0x0b141f, 0.96).fillRoundedRect(x - 24, top - 24, width, y - top + 42, 16);
         frame.lineStyle(2, 0xb8915a, 0.85).strokeRoundedRect(x - 24, top - 24, width, y - top + 42, 16);
 
-        // Mark the actual gems before the swap, even when both endpoints score.
+        // A planned shot shows the gems at their destinations, including collateral.
+        const position = tile => result.shot
+            ? { x: this.view.getX(tile.c), y: this.view.getY(tile.r) }
+            : this.view.sprites[tile.id];
         const side = this.view.tileSize - 7;
         for (const tile of blasts.concat(unlocks)) {
-            const gem = this.view.sprites[tile.id];
+            const gem = position(tile);
             if (!gem) continue;
             const left = gem.x - side / 2;
             const top = gem.y - side / 2;
@@ -143,7 +157,7 @@ export class MatchPreviewView {
             frame.lineStyle(3, tone, 0.92).strokeRoundedRect(left, top, side, side, 12);
         }
         for (const match of result.matches) {
-            const gem = this.view.sprites[match.id];
+            const gem = position(match);
             if (!gem) continue;
             const left = gem.x - side / 2;
             const top = gem.y - side / 2;

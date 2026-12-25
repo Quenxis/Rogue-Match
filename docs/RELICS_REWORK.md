@@ -102,7 +102,7 @@ These are availability checks, not observed use, win rates or predictions about 
 |---|---|
 | Enduring Guard | Retains half of leftover Block. Magnetic Shield, Mirror Armor and Countercut support sustained defense. Barricade takes priority and retains all. |
 | Blood Rage | HP lost or paid discounts Blood Leap. Healing preserves Rage. Casting Leap spends all Rage. |
-| Quiver of Plenty | Real Bow 4+ refunds one move. A lucky Bow can refund two with the Die. Bow collateral alone gives none. Blade Waltz competes for the same two bonus moves. |
+| Hunter's Patience | Bank one unused base move as an arrow. Spend it to save 3 Mana or extend Longshot. Bow matches no longer refund moves on their own. |
 | Corrupted Flask | Potion matches and collateral both supply Toxin at different rates. Plague Flask infection also works for other heroes. Keep overdose and healing rules distinct. |
 
 **General pool.** Keep means retain the mechanic for this pilot. Clarifications do not change power.

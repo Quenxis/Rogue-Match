@@ -1,4 +1,5 @@
 import { CombatManager } from './CombatManager.js';
+import { payShot, projectedBoard, shotSwap } from './Sharpshooter.js';
 import { rage, planPath } from './Berserker.js';
 import { RelicSystem } from './RelicSystem.js';
 import { EventBusImpl } from '../core/EventBus.js';
@@ -40,6 +41,7 @@ class PreviewCombat extends CombatManager {
         this.interest = combat.interest ?? 0;
         copyStats(combat.player, this.player, this);
         copyStats(combat.enemy, this.enemy, this);
+        this.arrows = combat.arrows;
         this.player.hpLost = combat.player.hpLost;
         this.player.rageSpentAt = combat.player.rageSpentAt;
         this.player.enrageDepth = combat.player.enrageDepth;
@@ -70,6 +72,7 @@ class PreviewCombat extends CombatManager {
             this.player.statusManager.consumeStacks(STATUS_TYPES.FOCUS);
             this.turnState.castSkill = true;
         } else {
+            if (swap?.shot) payShot(this, swap.shot);
             this.events.emit(EVENTS.ITEM_SWAPPED);
         }
         this.events.emit(EVENTS.MATCHES_FOUND, {
@@ -126,6 +129,14 @@ export function previewSwap(combat, grid, first, second) {
     tiles[second.r][second.c] = grid.grid[first.r][first.c];
     const swap = { r1: first.r, c1: first.c, r2: second.r, c2: second.c };
     return previewWave(combat, tiles, matches, cleared, swap);
+}
+
+export function previewShot(combat, grid, shot) {
+    const tiles = projectedBoard(grid, shot.pairs);
+    const cleared = shot.matches.concat(grid.checkAdjacentTrash(shot.matches));
+    const result = previewWave(combat, tiles, shot.matches, cleared, shotSwap(shot));
+    result.shot = shot;
+    return result;
 }
 
 export function previewStrike(combat, grid, r, c) {
@@ -203,6 +214,7 @@ function previewWave(combat, tiles, matches, cleared, swap, removed = null, path
         && preview.turnState.damageDealt) notes.push('Sword match · lose Shell bonus');
     return {
         groups, matches, removed, rageChange, special, notes,
+        perfectShot: !!swap?.shot && !!preview.turnState.perfectShot,
         recipe: preview.brewResult?.type,
         player: changes(combat.player, preview.player),
         enemy: changes(combat.enemy, preview.enemy),

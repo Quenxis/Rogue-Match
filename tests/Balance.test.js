@@ -37,11 +37,13 @@ describe('Sprint 1 combat rules', () => {
         expect(cm.player.mana).toBe(15);
     });
 
-    it('shares two bonus moves across Quiver, Blade Waltz and Outbreak, excluding invalid swaps', () => {
+    it('shares two bonus moves across Blade Waltz and Outbreak, excluding invalid swaps', () => {
         run.unlockMastery('sword_rare_blade_waltz');
         cm.handleSwap();
         cm.handleSwapRevert();
         cm.resolveMatchGroup('BOW', 4);
+        expect(cm.currentMoves).toBe(3);
+        cm.resolveMatchGroup('SWORD', 4);
         cm.resolveMatchGroup('SWORD', 4);
         expect(cm.currentMoves).toBe(5);
         cm.enemy.statusManager.applyStack('TOXIN', 6);

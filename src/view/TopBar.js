@@ -192,7 +192,8 @@ export class TopBar {
             const btn = this.scene.add.circle(x, cy, radius, 0x000000, 0)
                 .setInteractive({ useHandCursor: true })
                 .on('pointerdown', pointer => {
-                    if (pointer?.button === 2 && this.scene.combatView?.ragePanel?.targeting) return;
+                    const view = this.scene.combatView;
+                    if (pointer?.button === 2 && (view?.ragePanel?.targeting || view?.shotPanel?.active)) return;
                     this.usePotion(i);
                 });
 
@@ -562,8 +563,9 @@ export class TopBar {
         y += 16;
         page.add(this.createGuideHeader(startX, y, 'HERO SKILLS'));
         y += 40;
-        Object.keys(HEROES).forEach(heroId => {
-            const hero = heroLoadout(heroId, runManager.specialization);
+        const loadouts = Object.keys(HEROES).map(id => heroLoadout(id, runManager.specialization));
+        const compact = loadouts.reduce((n, hero) => n + hero.skills.length, 0) > 5;
+        loadouts.forEach(hero => {
             hero.skills.forEach(id => {
                 const skill = SKILL_DATA[id];
                 const icon = this.scene.add.image(startX + 30, y + 32, skill.icon).setDisplaySize(60, 60);
@@ -572,14 +574,14 @@ export class TopBar {
                 });
                 const details = this.scene.add.container(startX + 220, y - 10);
                 RichTextHelper.renderRichText(this.scene, details, RichTextHelper.getSkillTooltipText(skill), {
-                    font: '18px Arial',
-                    fontSize: '18px',
-                    iconSize: 22,
-                    lineHeight: 23,
+                    font: compact ? '17px Arial' : '18px Arial',
+                    fontSize: compact ? '17px' : '18px',
+                    iconSize: compact ? 20 : 22,
+                    lineHeight: compact ? 21 : 23,
                     maxWidth: 800
                 });
                 page.add([icon, label, details]);
-                y += 103;
+                y += compact ? 73 : 88;
             });
         });
 

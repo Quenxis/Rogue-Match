@@ -349,7 +349,7 @@ describe('First wave preview', () => {
         expect(combat.turnState.bladeUsed).toBeUndefined();
     });
 
-    it('uses the real lucky type without rerolling and shares the move cap with Quiver', () => {
+    it('uses the real lucky type without rerolling and respects the move cap without a Bow refund', () => {
         start('BOW', 'gamblers_die', 4);
         run.addRelic('spellstring');
         combat.turnState.castSkill = true;
@@ -357,7 +357,7 @@ describe('First wave preview', () => {
         const random = vi.spyOn(Math, 'random');
         const result = preview();
         expect(result).toMatchObject({
-            moves: 2, enemy: { currentHP: -9 }, sources: ['Spellstring', 'Quiver of Plenty', "Gambler's Die"]
+            moves: 1, enemy: { currentHP: -9 }, sources: ['Spellstring', "Gambler's Die"]
         });
         expect(preview()).toEqual(result);
         expect(random).not.toHaveBeenCalled();
@@ -406,7 +406,8 @@ describe('First wave preview', () => {
     });
 
     it('includes the second group, the correct seed and the bonus move cap', () => {
-        const { enemy } = start('BOW', null, 4);
+        const { enemy } = start('BOW', 'gamblers_die', 4);
+        combat.turnState.luckyGem = 'MANA';
         grid.grid[1][0].type = grid.grid[1][2].type = 'MANA';
         enemy.currentIntent = { technique: 'CURSED_SEED', seedId: '1-1', recoil: 8, value: 12, thorns: 2 };
         const result = preview();

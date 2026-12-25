@@ -1,3 +1,5 @@
+import { shotGrid } from './shotGrid.js';
+import { shotOptions } from '../src/combat/Sharpshooter.js';
 import { CombatManager } from '../src/combat/CombatManager.js';
 import { RelicSystem } from '../src/combat/RelicSystem.js';
 import { runManager } from '../src/core/RunManager.js';
@@ -19,6 +21,16 @@ describe('Build relics', () => {
         relics = new RelicSystem(combat);
         combat.init();
         return combat;
+    }
+
+    async function fireAtCoins() {
+        const grid = combat.scene.gridLogic = shotGrid();
+        vi.spyOn(grid, 'settleGrid').mockResolvedValue();
+        expect(combat.skillSystem.execute('LONGSHOT')).toBe(true);
+        const plan = shotOptions(combat, 'LONGSHOT').next().value;
+        expect(combat.skillSystem.execute('LONGSHOT', plan)).toBe(true);
+        await grid.pendingResolution;
+        grid.destroy();
     }
 
     function match(type, count = 3) {
@@ -145,10 +157,10 @@ describe('Build relics', () => {
         expect(enemy.currentHP).toBe(enemy.maxHP - 16);
     });
 
-    it('clears an unused Spellstring charge on turn end and leaves other relics unmarked', () => {
-        const { player, skillSystem } = start('spellstring', 'golden_armor');
+    it('clears an unused Spellstring charge on turn end and leaves other relics unmarked', async () => {
+        const { player } = start('spellstring', 'golden_armor');
         player.addMana(10);
-        expect(skillSystem.execute('AIMED_SHOT')).toBe(true);
+        await fireAtCoins();
         expect(relicStatus('spellstring', combat).charged).toBe(true);
         expect(relicStatus('golden_armor', combat).charged).toBeFalsy();
         combat.endTurn();
@@ -157,14 +169,14 @@ describe('Build relics', () => {
         expect(relicStatus('spellstring', combat).charged).toBe(false);
     });
 
-    it('arms Spellstring only on a successful cast and boosts a single piercing hit this turn', () => {
+    it('arms Spellstring only on a successful cast and boosts a single piercing hit this turn', async () => {
         const { player, enemy, skillSystem } = start('spellstring');
-        expect(skillSystem.execute('AIMED_SHOT')).toBe(false);
+        expect(skillSystem.execute('LONGSHOT')).toBe(false);
         expect(relicStatus('spellstring', combat).charged).toBe(false);
         match('BOW');
         expect(enemy.currentHP).toBe(enemy.maxHP - 3);
         player.addMana(10);
-        expect(skillSystem.execute('AIMED_SHOT')).toBe(true);
+        await fireAtCoins();
         expect(relicStatus('spellstring', combat)).toMatchObject({
             charged: true, label: 'Next Bow match · +5 piercing DMG'
         });

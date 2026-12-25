@@ -10,7 +10,7 @@ export const gemNames = {
 // Only relics directly triggered by matching these gems. Turn-end effects stay in All relics.
 const matchRelics = {
     SWORD: ['serrated_fang'],
-    BOW: ['quiver_of_plenty', 'spellstring'],
+    BOW: ['spellstring'],
     SHIELD: ['cracked_shield'],
     POTION: ['corrupted_flask', 'healing_herb'],
     MANA: ['arcane_overflow'],
@@ -18,7 +18,7 @@ const matchRelics = {
 };
 
 function relatedRelics(type, size) {
-    const ids = matchRelics[type].filter(id => id !== 'quiver_of_plenty' || size >= 4);
+    const ids = [...matchRelics[type]];
     if (size >= 4) ids.push('vampire_ring');
     ids.push('gamblers_die', 'experimental_formula');
     return ids.filter(id => runManager.hasRelic(id));
@@ -68,8 +68,7 @@ const pairings = [
     ['merchants_blade', 'coin_uncommon_pockets', 'Extra Gold from Deep Pockets adds damage up to the cap.'],
     ['merchants_blade', 'golden_armor', 'Your first Coin match both attacks and adds Block.'],
     ['spellstring', 'mana_battery', 'Opening Mana helps you cast before your first Bow match.'],
-    ['spellstring', 'quiver_of_plenty', 'After casting, a Bow match of 4+ can deal extra damage and refund a move.'],
-    ['gamblers_die', 'quiver_of_plenty', 'A lucky Bow match of 4+ can refund two moves within the shared cap.'],
+    ['spellstring', 'quiver_of_plenty', 'Line up Bows with a shot to trigger Spellstring on the same move.'],
     ['serrated_fang', 'sword_rare_serrated_edge', 'Serrated Edge applies Bleed before the Fang checks for it.'],
     ['mirror_armor', 'tortoise_shell', 'The Shell adds Block before Mirror Armor deals damage.'],
     ['mirror_armor', 'heavy_plating', 'Opening Block can fuel Mirror Armor on turn one.'],

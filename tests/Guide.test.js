@@ -1,3 +1,4 @@
+import { shotGrid } from './shotGrid.js';
 import { vi } from 'vitest';
 import { GAME_SETTINGS, POTION_DATA, SKILL_DATA, STATUS_TYPES } from '../src/core/Constants.js';
 import { HEROES } from '../src/data/heroes.js';
@@ -55,7 +56,8 @@ describe('Guide and combat HUD', () => {
         guide.createGuidePage2();
 
         const skills = Object.values(HEROES).flatMap(hero => hero.skills).map(id => SKILL_DATA[id]);
-        const icons = scene.add.image.mock.calls.map(call => call[2]).filter(key => key.startsWith('ability_'));
+        const icons = scene.add.image.mock.calls.map(call => call[2]).filter(key =>
+            key.startsWith('ability_') || key === 'double_draw');
         expect(icons).toEqual(skills.map(skill => skill.icon));
         expect(render.mock.calls.map(call => call[2])).toEqual(skills.map(RichTextHelper.getSkillTooltipText));
         expect(STATUS_GUIDE.map(row => row.type).sort()).toEqual(Object.values(STATUS_TYPES).sort());
@@ -99,7 +101,7 @@ describe('Guide and combat HUD', () => {
         expect(view.showTooltip.mock.calls[0][2]).toContain('Blood Leap');
     });
 
-    it('keeps the Aimed Shot badge, enablement and tooltip in sync with Focus and the sword limit', () => {
+    it('keeps the Longshot badge, enablement and tooltip in sync with Focus, arrows and the shot limit', () => {
         runManager.startNewRun('huntress');
         const scene = sceneStub();
         const cm = new CombatManager(scene, { enemyId: 'slime' });
@@ -107,24 +109,29 @@ describe('Guide and combat HUD', () => {
             scene, combatManager: cm, skillButtons: {}, actionBar: display(),
             manaIcon: display(), manaText: display(), showTooltip: vi.fn()
         });
-        view.createSpellIcon('AIMED_SHOT', 0, 0);
-        const button = view.skillButtons.AIMED_SHOT;
-        const limit = SKILL_DATA.AIMED_SHOT.maxSwords;
-        window.grid = { grid: [Array.from({ length: limit }, () => ({ type: 'SWORD' }))] };
+        scene.gridLogic = shotGrid();
+        view.createSpellIcon('LONGSHOT', 0, 0);
+        const button = view.skillButtons.LONGSHOT;
         cm.player.statusManager.applyStack(STATUS_TYPES.FOCUS, 2);
         view.updateUI(cm);
-        expect(button.swordReqText.text).toBe(`≤ ${limit}`);
+        expect(button.label.text).toBe('Longshot');
         expect(button.container.data.enabled).toBe(true);
         expect(button.badgeText.text).toBe('0');
         button.bg.handlers.pointerover();
         expect(view.showTooltip.mock.calls[0][2]).toContain('0[icon:icon_mana]');
         const pulse = button.pulseTween;
-        cm.tryUseSkill('AIMED_SHOT');
-        cm.player.addMana(SKILL_DATA.AIMED_SHOT.cost);
-        window.grid.grid[0].push({ type: 'SWORD' });
+        cm.player.statusManager.consumeStacks(STATUS_TYPES.FOCUS);
+        cm.player.addMana(SKILL_DATA.LONGSHOT.cost);
+        view.updateUI(cm);
+        expect(button.badgeText.text).toBe('2');
+        cm.useDiscount = false;
         view.updateUI(cm);
         expect(pulse.stop).toHaveBeenCalledOnce();
-        expect(button.badgeText.text).toBe(String(SKILL_DATA.AIMED_SHOT.cost));
+        expect(button.badgeText.text).toBe(String(SKILL_DATA.LONGSHOT.cost));
+        cm.turnState = { fired: true };
+        view.updateUI(cm);
+        expect(button.label.text).toBe('Used');
+        scene.gridLogic.destroy();
         expect(button.container.data.enabled).toBe(false);
     });
 

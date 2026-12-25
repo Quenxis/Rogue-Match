@@ -88,6 +88,7 @@ The three cases in `tests/PlaytestVersion.test.js` cover stamping, minor series 
 | `tests/ActTransition.test.js` | 2 | Act 1 Boss -> Act 2 12-tier map transition; non-boss safety check |
 | `tests/AutoEndTurn.test.js` | 7 | Cascades, combat queue, falcon actions, Hunt eligibility, refunds, toggle and manual skip |
 | `tests/Berserker.test.js` | 17 | Bloodstone, Leap, HP costs, mixed paths, zero-move chains, Focus and relics |
+| `tests/Sharpshooter.test.js` | 18 | Shot ranges, Focus, arrows, combined swaps, previews, overlays and Perfect Shot |
 | `tests/Falconer.test.js` | 13 | Mixed prey, persistent hunts, target loss, Focus costs, strike preview and cleanup |
 | `tests/Balance.test.js` | 11 | Caps, turn refunds, Outbreak, Mastery tiers, Toxin, scaling and drafts |
 | `tests/Guide.test.js` | 5 | Guide, skill cost, attack preview and potion offers |
@@ -128,7 +129,7 @@ The team checks mechanics and console errors. Give the owner a short scenario fo
 1. Run `node tools/serve.mjs` and open `http://127.0.0.1:8766/`. Check the playtest number and DevTools Console.
 2. **Console check:** Confirm zero uncaught errors on boot (`BootScene` -> `HeroSelectScene`). Note any missing texture warnings (e.g. `ability_1` in Guide if opened).
 3. **Hero & Map:** Select each hero (`warrior`, `huntress`, `plague_doctor`), verify starting HP/Relic/Skill in TopBar and BattleScene, and verify the 12-tier map renders with glowing `AVAILABLE` nodes at Tier 0.
-4. **Match-3 & Combat:** Perform valid and invalid swaps, trigger cascades, cast a Skill (`SHIELD_SLAM`, `AIMED_SHOT`, `EXTRACTION` / `OUTBREAK`), end turn, and confirm enemy intents execute and animations do not stall.
+4. **Match-3 & Combat:** Perform valid and invalid swaps, trigger cascades, cast a Skill (`SHIELD_SLAM`, `LONGSHOT` / `DOUBLE_DRAW`, `EXTRACTION` / `OUTBREAK`), end turn, and confirm enemy intents execute and animations do not stall.
 5. **Overlays:** Open the book (`📖`) during combat and from a draft. Compare Match 3, 4 and 5+,
    page through relics, then close and verify the same choices remain. Check Guide (`?`), Settings (`⚙️`)
    and Debug Console (`Shift+D`).
@@ -140,6 +141,15 @@ The team checks mechanics and console errors. Give the owner a short scenario fo
 7. **Act transition & end states:** Use normal play or `DebugView` (`Jump to Next Act`, `Win Combat`) to verify Act 1 Boss -> Act 2 (`The Cursed Forest` enemies `spider`/`wolf`/`ent`/`thorn_guardian`/`corrupted_treant`), Act 2 Victory screen, and 0 HP Defeat -> `HeroSelectScene` clean reset (no stale listeners or duplicate turn banners on next run).
 
 ---
+
+### Huntress A+ Extended
+
+- Compare a green Longshot target with an orange target. Check cost and final first-wave groups before clicking.
+- In Double Draw, check that only possible starts have dots and the first pair stays projected.
+  Undo with Backspace, cancel with Esc or right-click and check that all resources remain.
+- Plan a Sword combination. Drink Strength and check that the damage preview updates. Open the guide
+  and confirm Enter cannot fire through it. Close it and fire once. Compare the preview with the first wave.
+- End with a base move left. Check the arrow count on the next turn and the two-arrow limit.
 
 ## 6. What Cannot Be Verified Automatically (in Current Setup)
 

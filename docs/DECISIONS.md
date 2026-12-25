@@ -81,6 +81,66 @@ cost and auto end turn uses the same eligibility check. Hunt still spends only i
 Check whether marking enchanted gems creates a worthwhile choice versus matching the initial targets.
 Keep the Shadow Falconer concept for possible future artwork.
 
+#### Berserker playtest v0.4.121
+
+The owner enjoyed planning each move, setting up a route and trading real HP for high damage.
+The landing cell matters because it starts the next attack. Preserve the choice to stop even when
+another path is available. The earlier board conversion produced damage without enough preparation.
+Tactical play may feel unusual for a Berserker. Revisit the fantasy later if it bothers players.
+These observations come from a few fights. Run balance and external feedback remain open.
+
+Keep the [current rules](CURRENT_STATE.md) for the next playtest. Ask players what made them stop a
+chain and whether Rage changed a move before explaining potential changes. Rage currently only discounts
+Blood Leap, which consumes the full meter.
+
+**Future options, unapproved.** The owner is interested in combining A and B. Explore the choice
+between spending Rage now and keeping a useful threshold. The examples below are alternatives.
+
+- A. Spend 5 Rage for a free step, 10 for one extra tile on the next path, or 20 for another Leap use.
+- B. Holding Rage could unlock a third step at 10, paths of up to six gems at 15 or Leap range five at 20.
+  Check whether players hoard Rage or avoid Leap to keep these benefits.
+- C. Let the stone visibly change as it charges. Try a diagonal opening or skipping one non-attack gem.
+- D. Trade Rage for Block on voluntary exit. This could undermine the HP risk that makes stopping meaningful.
+
+Before adding another decision, check whether it changes how players read the board and whether the
+extra planning is worth it. Keep damage and HP costs stable when comparing these ideas.
+
+#### Huntress exploration and reusable board ideas
+
+The owner wants to keep **Windrunner (C)** available for Huntress or another part of the game.
+Before a swap, choose left, right or up for the first fall and refill only. Later cascades fall down.
+Preview where existing gems will land. Check whether players can plan a specific follow-up without
+relying on random refills. No hero assignment, resource cost or implementation has been approved.
+
+The owner approved **Sharpshooter A+ Extended** for the playable Huntress.
+Once per turn, spend one move on either Longshot (5 Mana, range 2–3 in a straight line) or
+Double Draw (7 Mana, two adjacent swaps contributing to the same group of 4+ before resolution).
+Perfect Shot adds 9 piercing damage for two separate groups or a group of 5+ on the skill's first wave.
+Start with one arrow, carry two and bank at most one unused base move per turn. An arrow discounts
+one skill by 3 Mana before Focus. Replace Aimed Shot and Quiver of Plenty.
+
+**Extended Shot experiment, v0.4.121.** Allow spending one arrow on range 4–5 instead of the discount.
+In 5,000 paired simulations (500 starts per encounter and build), Perfect Shot went from 56.9% to 56.7%
+of early turns and from 82.4% to 83.2% with eight Masteries in Act 2. Damage per turn went from 12.22
+to 12.22 and 18.24 to 18.36 respectively. The two Dragon controls are separate from those act averages.
+Of 818 extended shots, 787 triggered Perfect Shot. Only 185 had no affordable short-range or Double Draw
+alternative for that bonus on the same board. In 500 pairs starting at 35 HP against Corrupted Treant,
+wins went from 70.2% to 70.8%. The existing boss advantage and frequent late Perfect Shots remain open.
+These are heuristic combat results, not estimates of player win rates. Check if the range choice feels
+worthwhile without extra prompts.
+
+**Playtest decision.** Use the extended range automatically on orange targets at the undiscounted Mana
+price before Focus. The quiver toggle controls the short-range discount. Double Draw uses four distinct
+cells, previews the final board and commits both swaps together. Both placements must contribute to
+one connected group of 4+. Retain the old relic ID for existing saves. Audio is deferred.
+
+Elemental arrow combinations (F) could overlap with future Alchemist recipes.
+
+**Trapper (E) is parked for a possible future specialization.** Prepare a limited number of
+persistent traps that react during the enemy turn, for example to an attack or board disruption.
+Check whether a visible enemy intent makes the choice automatic. Another option is to place traps
+on fixed cells and trigger them through planned matches or cascades. Avoid mandatory targets.
+
 ### Build identity and replayability
 
 The owner chose strong synergies with occasional extreme combinations (B with some C).

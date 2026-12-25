@@ -67,7 +67,7 @@ describe('Bow and hero Masteries', () => {
         expect(player.mana).toBe(0);
     });
 
-    it('links Huntress bow damage to the Aimed Shot threshold and Swords to Mana', () => {
+    it('links Huntress bow damage to the Clear Sight threshold and Swords to Mana', () => {
         const { player, enemy } = start('huntress', 'huntress_clear_sight', 'huntress_draw');
         vi.spyOn(combat.skillSystem, 'getSwordCount').mockReturnValueOnce(10).mockReturnValueOnce(9);
         combat.resolveMatchGroup('BOW', 3);

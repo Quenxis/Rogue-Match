@@ -201,10 +201,11 @@ describe('Cursed Forest', () => {
         expect(enemy.currentIntent.type).toBe('ATTACK');
     });
 
-    it('previews Vulnerable from Aimed Shot and applies the multiplier exactly once', () => {
+    it('previews Vulnerable from Rupture and applies the multiplier exactly once', () => {
         const enemy = start('thorn_guardian');
-        combat.player.addMana(5);
-        expect(combat.skillSystem.execute('AIMED_SHOT')).toBe(true);
+        runManager.unlockMastery('bow_rupture');
+        combat.resolveMatchGroup('BOW', 4);
+        expect(enemy.statusManager.getStack('VULNERABLE')).toBe(1);
         expect(combat.getTechnique().hint).toContain('10 DMG');
         combat.handleMatches({ matches: [{ type: 'MANA', id: enemy.currentIntent.seedId, r: 0, c: 0 }] });
         const before = enemy.currentHP;

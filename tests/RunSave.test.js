@@ -37,7 +37,7 @@ describe('Map checkpoints', () => {
         const saved = readRun();
         run.startNewRun('huntress');
         expect(run.getAvailableRelicIds()).not.toContain('marked_prey');
-        expect(run.player.deck).toEqual(['AIMED_SHOT']);
+        expect(run.player.deck).toEqual(['LONGSHOT', 'DOUBLE_DRAW']);
         expect(run.getRelics()).toEqual(['quiver_of_plenty']);
         expect(restoreRun(run, saved)).toBe(true);
         expect(run.specialization).toBe('falconer');
@@ -109,7 +109,7 @@ describe('Map checkpoints', () => {
         expect(run.regularWins).toBe(1);
         expect(run.previousDraft).toEqual([trait]);
         expect(run.player).toMatchObject({
-            maxHP: 95, currentHP: 47, gold: 63, deck: ['AIMED_SHOT'], potions: [POTION_DATA.HEAL]
+            maxHP: 95, currentHP: 47, gold: 63, deck: ['LONGSHOT', 'DOUBLE_DRAW'], potions: [POTION_DATA.HEAL]
         });
         expect(run.hasRelic('travelers_backpack')).toBe(true);
         expect(run.hasMastery(trait)).toBe(true);
