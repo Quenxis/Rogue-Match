@@ -191,7 +191,10 @@ export class TopBar {
             // Click Area (Circle)
             const btn = this.scene.add.circle(x, cy, radius, 0x000000, 0)
                 .setInteractive({ useHandCursor: true })
-                .on('pointerdown', () => this.usePotion(i));
+                .on('pointerdown', pointer => {
+                    if (pointer?.button === 2 && this.scene.combatView?.ragePanel?.targeting) return;
+                    this.usePotion(i);
+                });
 
             this.container.add([bg, icon, btn]);
             btn.on('pointerover', () => {
@@ -548,7 +551,7 @@ export class TopBar {
         const rules = [
             `Start with ${GAME_SETTINGS.MAX_MOVES} moves per turn. Swap neighboring tiles to make a match.`,
             `Refunds and extra moves share a limit of ${GAME_SETTINGS.MAX_BONUS_MOVES} per turn.`,
-            'Skills cost no moves. You can cast them even after your last swap. Mana resets each battle.',
+            'Only the first Enrage path costs a move. Mana resets each battle.',
             'End Turn lets the enemy act. Block absorbs damage and normally clears at your next turn.'
         ];
         rules.forEach(line => {

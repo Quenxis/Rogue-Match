@@ -3,7 +3,7 @@
  * @description Manages all UI/Visuals for combat (Observer Pattern). Decoupled from logic.
  */
 
-import { reckoningDamage } from '../combat/skills/SkillSystem.js';
+import { RagePanel } from './RagePanel.js';
 import { BrewPanel } from './BrewPanel.js';
 import { EventBus } from '../core/EventBus.js';
 import { EVENTS, ASSETS, SKILLS, SKILL_DATA, ENTITIES, STATUS_TYPES, GAME_SETTINGS } from '../core/Constants.js';
@@ -264,6 +264,7 @@ export class CombatView {
 
     destroy() {
         this.brewPanel?.root.destroy();
+        this.ragePanel?.destroy();
         // 1. Unbind Events
         EventBus.off(EVENTS.UI_UPDATE, this.updateUIBind);
         EventBus.off(EVENTS.SHOW_NOTIFICATION, this.showNotificationBind);
@@ -359,6 +360,7 @@ export class CombatView {
 
         // 2. Action Bar (Mana + Skills) - Bottom Center
         this.createActionBar(centerX, h * 0.85);
+        if (this.combatManager.player.skills.includes(SKILLS.ENRAGE)) this.ragePanel = new RagePanel(this.scene);
         if (this.combatManager.player.skills.includes(SKILLS.DISTILL)) this.brewPanel = new BrewPanel(this.scene);
 
         // 3. Turn Controls (Moves + End Turn) - Bottom Right
@@ -698,7 +700,10 @@ export class CombatView {
             .setOrigin(0.5)
             .setResolution(2)
             .setInteractive({ useHandCursor: true })
-            .on('pointerdown', () => this.combatManager.endTurn())
+            .on('pointerdown', pointer => {
+                if (pointer?.button === 2 && this.ragePanel?.targeting) return;
+                this.combatManager.endTurn();
+            })
             .setDepth(100);
 
         this.endTurnBtn.on('pointerover', () => this.endTurnBtn.setTint(0xffcccc));
@@ -999,6 +1004,7 @@ export class CombatView {
         }
 
         // --- ACTION BAR ---
+        this.ragePanel?.update();
         if (this.brewPanel && this.brewPanel.strength !== this.combatManager.brew) {
             this.brewPanel.update(this.combatManager.brew);
             this.doctorMotion.brew = this.combatManager.brew;
@@ -1100,9 +1106,12 @@ export class CombatView {
         const btn = this.skillButtons[id];
         if (!btn) return;
 
-        if (btn.baseDamage) {
-            const hit = reckoningDamage(this.combatManager.player);
-            btn.baseDamage.setText(`${hit} base DMG`).setColor(hit > SKILL_DATA[id].damage ? '#ffac87' : '#f9dfbb');
+        const exit = id === SKILLS.ENRAGE && this.combatManager.player.enraged;
+        if (id === SKILLS.ENRAGE || id === SKILLS.BLOOD_LEAP) {
+            const cancel = this.combatManager.skillSystem.targetSkill === id;
+            btn.label?.setText(exit ? 'Exit Enrage' : cancel ? 'Cancel' : SKILL_DATA[id].name);
+            btn.badge.setVisible(id === SKILLS.BLOOD_LEAP);
+            btn.badgeText.setVisible(id === SKILLS.BLOOD_LEAP);
         }
 
         // NEW: Check Sword Requirement Text Color
@@ -1115,7 +1124,7 @@ export class CombatView {
         }
 
         const finalCost = this.combatManager.skillSystem.calculateCost(id);
-        const isDiscounted = focusStacks > 0 && finalCost < SKILL_DATA[id].cost;
+        const isDiscounted = !exit && (focusStacks > 0 || id === SKILLS.BLOOD_LEAP) && finalCost < SKILL_DATA[id].cost;
         if (btn.pulseTween && !(isEnabled && isDiscounted)) {
             btn.pulseTween.stop();
             btn.pulseTween = null;
@@ -1275,6 +1284,9 @@ export class CombatView {
         const data = SKILL_DATA[skillId];
         const cost = skills.calculateCost(skillId);
         let text = RichTextHelper.getSkillTooltipText({ ...data, cost });
+        if (skillId === SKILLS.ENRAGE && this.combatManager.player.enraged) {
+            text = 'Exit Enrage · Free\nEnd your chain. You can Enrage again next turn.';
+        }
         if (skillId === SKILLS.HUNT && this.combatManager.prey) {
             const followUp = skills.huntFollowUp();
             if (followUp) {
@@ -1283,7 +1295,7 @@ export class CombatView {
             }
         }
         const { tx, ty } = this.skillButtons[skillId].container.getWorldTransformMatrix();
-        this.showTooltip(tx, ty - 80, text, skillId === SKILLS.RECKONING || skillId === SKILLS.HUNT);
+        this.showTooltip(tx, ty - 80, text, skillId === SKILLS.ENRAGE || skillId === SKILLS.HUNT);
         this.tooltipSkill = skillId;
     }
 
@@ -1300,17 +1312,20 @@ export class CombatView {
 
         // Icon
         let icon;
+        let label;
+        const berserker = skillId === SKILLS.BLOOD_LEAP || skillId === SKILLS.ENRAGE;
         if (this.scene.textures.exists(data.icon)) {
             const falcon = skillId === SKILLS.HUNT || skillId === SKILLS.TALON_STRIKE;
-            const labeled = falcon || skillId === SKILLS.DISTILL || skillId === SKILLS.OVERCHARGE;
-            const inset = labeled ? 15 : skillId === SKILLS.RECKONING ? 10 : 0;
+            const labeled = berserker || falcon || skillId === SKILLS.DISTILL || skillId === SKILLS.OVERCHARGE;
+            const inset = labeled ? 15 : 0;
             const iconSize = falcon ? 112 : 120 - 2 * inset;
             icon = this.scene.add.image(-inset, labeled ? 0 : inset, data.icon, data.frame)
                 .setDisplaySize(iconSize, iconSize);
             if (labeled) {
-                container.add(this.scene.add.text(-inset, 60, data.name, {
+                label = this.scene.add.text(-inset, 60, data.name, {
                     font: 'bold 19px Arial', color: '#ffe6ad', stroke: '#09151e', strokeThickness: 3
-                }).setOrigin(0.5));
+                }).setOrigin(0.5);
+                container.add(label);
             }
         } else {
             icon = this.scene.add.text(0, 0, data.icon || '?', { fontSize: '72px' }).setOrigin(0.5);
@@ -1374,39 +1389,34 @@ export class CombatView {
         // Tooltip
         bg.on('pointerover', () => {
             this.scene.tweens.add({ targets: container, scale: 1.1, duration: 100 });
+            if (berserker) this.ragePanel?.preview(skillId);
             this.showSkillTooltip(skillId);
         });
 
         // FIX: Hover Out Animation
         bg.on('pointerout', () => {
             this.scene.tweens.add({ targets: container, scale: 1, duration: 100 });
+            if (berserker) this.ragePanel?.preview(null);
             this.hideTooltip();
         });
 
-
-
         // Click
-        bg.on('pointerdown', () => {
+        bg.on('pointerdown', pointer => {
+            if (berserker && pointer?.button === 2) return;
             if (!container.getData('enabled')) return; // Ignore clicks if disabled
 
             this.scene.tweens.add({ targets: container, scale: 0.9, duration: 50, yoyo: true });
-            if (skillId === SKILLS.HUNT || skillId === SKILLS.TALON_STRIKE) this.scene.gridView.clearSelection();
+            if (berserker) this.ragePanel?.preview(null);
+            if (berserker || skillId === SKILLS.HUNT || skillId === SKILLS.TALON_STRIKE) {
+                this.scene.gridView.clearSelection();
+            }
             this.combatManager.tryUseSkill(skillId);
             this.hideTooltip();
         });
 
         container.setData('skillId', skillId);
         container.setData('originalColor', data.color);
-        const button = { container, bg, disabledOverlay, icon, badge, badgeText, swordReqText };
-        if (skillId === SKILLS.RECKONING) {
-            const name = this.scene.add.text(x + 78, y - 25, data.name, {
-                font: '20px Arial', color: '#f9dfbb', stroke: '#09111a', strokeThickness: 3
-            });
-            button.baseDamage = this.scene.add.text(x + 78, y + 2, '', {
-                font: 'bold 24px Arial', stroke: '#09111a', strokeThickness: 4
-            });
-            this.actionBar.add([name, button.baseDamage]);
-        }
+        const button = { container, bg, disabledOverlay, icon, badge, badgeText, swordReqText, label };
         this.skillButtons[skillId] = button;
     }
 

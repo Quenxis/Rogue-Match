@@ -1,5 +1,5 @@
 import { CombatManager } from './CombatManager.js';
-import { reckoningDamage } from './skills/SkillSystem.js';
+import { rage, planPath } from './Berserker.js';
 import { RelicSystem } from './RelicSystem.js';
 import { EventBusImpl } from '../core/EventBus.js';
 import { EVENTS, GEM_TYPES, STATUS_TYPES } from '../core/Constants.js';
@@ -28,7 +28,7 @@ class PreviewCombat extends CombatManager {
         this.events.on(EVENTS.ENTITY_DIED, this.onEntityDied);
     }
 
-    constructor(combat, board, matches, special, swap, removed) {
+    constructor(combat, board, matches, special, swap, removed, path) {
         super({ gridLogic: board }, { enemyId: combat.enemyId });
         this.logger = { log() {} };
         this.turnState = { ...combat.turnState };
@@ -40,6 +40,9 @@ class PreviewCombat extends CombatManager {
         this.interest = combat.interest ?? 0;
         copyStats(combat.player, this.player, this);
         copyStats(combat.enemy, this.enemy, this);
+        this.player.hpLost = combat.player.hpLost;
+        this.player.rageSpentAt = combat.player.rageSpentAt;
+        this.player.enrageDepth = combat.player.enrageDepth;
         this.player.mana = combat.player.mana;
         this.player.gold = combat.player.gold;
         this.player.strength = combat.player.strength;
@@ -60,7 +63,9 @@ class PreviewCombat extends CombatManager {
         this.onPreviewTrait = trait => this.sources.add(trait.name);
         this.events.on(EVENTS.RELIC_TRIGGERED, ({ relicId }) => this.sources.add(RELICS[relicId].name));
         const relics = new RelicSystem(this);
-        if (removed) {
+        if (path) {
+            this.skillSystem.payPath(path);
+        } else if (removed) {
             this.player.mana -= combat.skillSystem.calculateCost('TALON_STRIKE');
             this.player.statusManager.consumeStacks(STATUS_TYPES.FOCUS);
             this.turnState.castSkill = true;
@@ -68,7 +73,7 @@ class PreviewCombat extends CombatManager {
             this.events.emit(EVENTS.ITEM_SWAPPED);
         }
         this.events.emit(EVENTS.MATCHES_FOUND, {
-            matches, removed, special, directSwap: !!swap, swap, beforeGravity: () => { this.randomConversion = true; }
+            matches, removed, special, path, directSwap: !!swap, swap, beforeGravity: () => { this.randomConversion = true; }
         });
         relics.destroy();
     }
@@ -104,6 +109,7 @@ function changes(from, to) {
 }
 
 export function previewSwap(combat, grid, first, second) {
+    if (combat.player.enraged) return null;
     if (!grid.canExchange(first.r, first.c, second.r, second.c)) return null;
     const matches = grid.matchesAfterSwap(first.r, first.c, second.r, second.c);
     if (!matches.length) {
@@ -129,13 +135,34 @@ export function previewStrike(combat, grid, r, c) {
     return previewWave(combat, grid.grid.map(row => row.slice()), [], [removed], null, removed);
 }
 
-function previewWave(combat, tiles, matches, cleared, swap, removed = null) {
+export function stepMatches(grid, start, end) {
+    const tiles = grid.grid.map(row => row.slice());
+    tiles[start.r][start.c] = grid.grid[end.r][end.c];
+    tiles[end.r][end.c] = grid.grid[start.r][start.c];
+    return grid.getAllMatches(tiles);
+}
+
+export function previewPath(combat, grid, target) {
+    const path = planPath(combat, target);
+    if (!path) return null;
+    const matches = path.tiles;
+    const cleared = matches.concat(grid.checkAdjacentTrash(matches));
+    return previewWave(combat, grid.grid.map(row => row.slice()), matches, cleared, null, null, path);
+}
+
+function previewWave(combat, tiles, matches, cleared, swap, removed = null, path = null) {
     const special = planSpecials(tiles, cleared, runManager.hasRelic('twisted_compass') ? swap : null);
     for (const { r, c } of special.unlocks) tiles[r][c] = { ...tiles[r][c], isLocked: false };
     for (const { r, c } of cleared.concat(special.blasts)) {
         tiles[r][c] = { type: GEM_TYPES.EMPTY };
     }
-    const preview = new PreviewCombat(combat, { grid: tiles }, removed ? [] : cleared, special, swap, removed);
+    if (path) {
+        const { start } = path;
+        const end = path.tiles.at(-1);
+        tiles[end.r][end.c] = tiles[start.r][start.c];
+        tiles[start.r][start.c] = { type: GEM_TYPES.EMPTY };
+    }
+    const preview = new PreviewCombat(combat, { grid: tiles }, removed ? [] : cleared, special, swap, removed, path);
     const before = combat.getTechnique();
     const after = preview.getTechnique();
     const event = preview.opportunity;
@@ -151,13 +178,14 @@ function previewWave(combat, tiles, matches, cleared, swap, removed = null) {
     const groups = [];
     for (const type of new Set(matches.map(match => match.type))) {
         const same = matches.filter(match => match.type === type);
-        for (const group of combat.findConnectedGroups(same)) groups.push({ type, count: group.length });
+        const connected = path ? [same] : combat.findConnectedGroups(same);
+        for (const group of connected) groups.push({ type, count: group.length });
     }
-    let reckoning;
-    if (combat.player.skills.includes('RECKONING') && !preview.player.isDead) {
-        const from = reckoningDamage(combat.player);
-        const to = reckoningDamage(preview.player);
-        if (from !== to) reckoning = { from, to };
+    let rageChange;
+    if (combat.player.skills.includes('ENRAGE') && !preview.player.isDead) {
+        const from = rage(combat.player);
+        const to = rage(preview.player);
+        if (from !== to) rageChange = { from, to };
     }
     const notes = [];
     if (preview.brewResult) notes.push(preview.brewResult.note);
@@ -174,7 +202,7 @@ function previewWave(combat, tiles, matches, cleared, swap, removed = null) {
     if (runManager.hasRelic('tortoise_shell') && !combat.turnState.damageDealt
         && preview.turnState.damageDealt) notes.push('Sword match · lose Shell bonus');
     return {
-        groups, matches, removed, reckoning, special, notes,
+        groups, matches, removed, rageChange, special, notes,
         recipe: preview.brewResult?.type,
         player: changes(combat.player, preview.player),
         enemy: changes(combat.enemy, preview.enemy),

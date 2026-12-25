@@ -1,7 +1,7 @@
 import { CombatManager } from '../src/combat/CombatManager.js';
 import { RelicSystem } from '../src/combat/RelicSystem.js';
-import { previewSwap } from '../src/combat/MatchPreview.js';
-import { reckoningDamage } from '../src/combat/skills/SkillSystem.js';
+import { previewPath, previewSwap } from '../src/combat/MatchPreview.js';
+import { rage } from '../src/combat/Berserker.js';
 import { GridData } from '../src/logic/GridData.js';
 import { GridItem } from '../src/logic/GridDetails.js';
 import { runManager as run } from '../src/core/RunManager.js';
@@ -228,78 +228,71 @@ describe('First wave preview', () => {
         if (technique === 'CURSED_SEED') expect(combat.getTechnique().recoil).toBe(0);
     });
 
-    it('previews the next Reckoning after Thorns without changing live HP or buffing Swords', () => {
+    it('previews Rage from Thorns without changing live HP or buffing Swords', () => {
         const { player, enemy } = start('SWORD', null, 3, 'warrior', 'berserker');
         const fullHit = preview().enemy.currentHP;
-        player.takeDamage(38, enemy);
+        player.takeDamage(8, enemy);
         enemy.statusManager.applyStack('THORNS', 2);
         expect(preview()).toMatchObject({
-            player: { currentHP: -2 }, enemy: { currentHP: fullHit }, reckoning: { from: 15, to: 16 }
+            player: { currentHP: -2 }, enemy: { currentHP: fullHit }, rageChange: { from: 8, to: 10 }
         });
-        expect(reckoningDamage(player)).toBe(15);
-        expect(player.currentHP).toBe(42);
+        expect(rage(player)).toBe(8);
+        expect(player.currentHP).toBe(72);
     });
 
     it('counts only remaining HP on a fatal hit followed by a Phoenix revive, including preview', () => {
         const { player, enemy } = start('SWORD', 'phoenix_feather', 3, 'warrior', 'berserker');
         player.currentHP = 3;
         enemy.statusManager.applyStack('THORNS', 10);
-        expect(preview()).toMatchObject({ player: { currentHP: 37 }, reckoning: { from: 23, to: 16 } });
-        expect(reckoningDamage(player)).toBe(23);
+        expect(preview()).toMatchObject({ player: { currentHP: 37 }, rageChange: { from: 0, to: 3 } });
+        expect(rage(player)).toBe(0);
         expect(run.hasRelic('phoenix_feather')).toBe(true);
         player.takeDamage(10, enemy);
         expect(player.currentHP).toBe(40);
         expect(player.hpLost).toBe(3);
-        expect(reckoningDamage(player)).toBe(16);
+        expect(rage(player)).toBe(3);
         expect(run.hasRelic('phoenix_feather')).toBe(false);
     });
 
-    it('scales Reckoning by missing HP percentage, including raised max HP and rounding', () => {
-        const { player } = start('POTION', null, 3, 'warrior', 'berserker');
-        for (const [hp, hit] of [[80, 8], [60, 12], [40, 16], [20, 20], [8, 22], [1, 23]]) {
-            player.currentHP = hp;
-            expect(reckoningDamage(player)).toBe(hit);
-        }
+    it('discounts only full Rage steps, independent of max HP and healing', () => {
+        const { player, skillSystem } = start('POTION', null, 3, 'warrior', 'berserker');
         player.maxHP = 120;
-        player.currentHP = 30;
-        expect(reckoningDamage(player)).toBe(20);
-        expect(preview().reckoning).toEqual({ from: 20, to: 19 });
-        player.heal(2);
-        expect(reckoningDamage(player)).toBe(19);
-        expect(preview().reckoning).toBeUndefined();
+        for (const [loss, cost] of [[0, 6], [4, 6], [1, 5], [5, 4], [5, 3], [5, 2], [10, 2]]) {
+            player.takeDamage(loss);
+            expect(skillSystem.calculateCost('BLOOD_LEAP')).toBe(cost);
+        }
+        expect(preview().rageChange).toBeUndefined();
+        player.heal(20);
+        expect(rage(player)).toBe(20);
+        expect(skillSystem.calculateCost('BLOOD_LEAP')).toBe(2);
     });
 
-    it('requires only Mana, works at full HP and uses HP before Thorns strike back', () => {
+    it('previews paid attacks with Thorns, including the next price and lethal cost guard', () => {
         const { player, enemy, skillSystem } = start('SWORD', null, 3, 'warrior', 'berserker');
         expect(run.getAvailableRelicIds()).not.toContain('enduring_guard');
-        player.addMana(7);
-        player.addBlock(5);
+        player.addBlock(3);
         player.takeDamage(3, enemy);
-        expect(reckoningDamage(player)).toBe(8);
-        expect(skillSystem.execute('RECKONING')).toBe(false);
-        expect(player.mana).toBe(7);
-        player.addMana(1);
-        const full = enemy.currentHP;
-        expect(skillSystem.execute('RECKONING')).toBe(true);
-        expect(enemy.currentHP).toBe(full - 8);
-        expect(player.mana).toBe(0);
-        player.takeDamage(7, enemy);
-        expect(reckoningDamage(player)).toBe(9);
-        player.heal(2);
-        expect(reckoningDamage(player)).toBe(8);
-        player.takeDamage(10);
-        expect(reckoningDamage(player)).toBe(10);
+        expect(rage(player)).toBe(0);
+        expect(skillSystem.execute('ENRAGE')).toBe(false);
+        grid.grid[1][0].type = 'BLOODSTONE';
+        const tiles = [[0, 0], [0, 1], [1, 1]].map(([r, c]) => {
+            grid.grid[r][c].type = 'SWORD';
+            return { r, c, id: grid.grid[r][c].id };
+        });
+        expect(skillSystem.execute('ENRAGE')).toBe(true);
+        const target = { start: grid.bloodstone(), tiles };
+        const path = () => previewPath(combat, grid, target);
         enemy.statusManager.applyStack('THORNS', 2);
-        const hp = enemy.currentHP;
-        player.addMana(8);
-        expect(skillSystem.execute('RECKONING')).toBe(true);
-        expect(enemy.currentHP).toBe(hp - 10);
+        expect(path()).toMatchObject({
+            player: { currentHP: -4 }, rageChange: { from: 0, to: 4 }, enemy: { currentHP: -9 }
+        });
         expect(player.mana).toBe(0);
-        expect(reckoningDamage(player)).toBe(11);
-        expect(skillSystem.execute('RECKONING')).toBe(false);
-        player.addMana(8);
-        expect(skillSystem.execute('RECKONING')).toBe(true);
-        expect(enemy.currentHP).toBe(hp - 21);
+        expect(player.currentHP).toBe(80);
+        expect(player.enrageDepth).toBe(0);
+        player.enrageDepth = 1;
+        expect(path().player.currentHP).toBe(-6);
+        player.currentHP = 4;
+        expect(path()).toBeNull();
     });
 
     it('predicts a real swap with a ranked mastery, mitigation and thorns without firing live effects', async () => {

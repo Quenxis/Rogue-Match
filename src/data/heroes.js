@@ -35,8 +35,8 @@ export const HEROES = {
 export const BERSERKER = {
     ...HEROES.warrior,
     specialization: 'berserker',
-    style: 'Reckoning hits harder the lower your HP. Healing reduces its power.',
-    skills: ['RECKONING'],
+    style: 'Move your Bloodstone for HP. Chain Swords and Bows in Enrage. Each attack costs more blood.',
+    skills: ['BLOOD_LEAP', 'ENRAGE'],
     startingRelics: ['blood_oath']
 };
 

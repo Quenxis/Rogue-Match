@@ -98,12 +98,15 @@ export function tickOpportunity(state) {
     if (state?.status === 'active' && --state.turns === 0) state.status = 'expired';
 }
 
-export function describeOpportunity(state, fullBelt) {
+export function describeOpportunity(state, fullBelt, enraged = false) {
     const def = OPPORTUNITIES[state.kind];
     if (state.status === 'won') return state.reward;
     if (state.status === 'expired' && state.strikeLoss && state.turns > 0) return 'Target lost to Talon Strike';
     if (state.status === 'expired' && state.blastLoss && state.turns > 0) return 'Target lost in the blast';
     if (state.status !== 'active') return 'Opportunity passed';
+    if (state.kind === 'eclipse' && enraged && state.moon !== null) {
+        return state.sun === null ? 'Moon · No Block in Enrage' : `Sun +${def.gold} Gold   ·   Moon disabled`;
+    }
     if (state.kind === 'eclipse' && state.sun === null) return `Match the Moon for +${def.block} Block`;
     if (state.kind === 'eclipse' && state.moon === null) return `Match the Sun for +${def.gold} Gold`;
     if (state.kind === 'eclipse') return `Sun +${def.gold} Gold   ·   Moon +${def.block} Block`;
@@ -148,8 +151,13 @@ export function resolveOpportunity(combat, matches, blasts = [], removed = null)
             rewards.push(`+${def.gold} Gold`);
         }
         if (gems.some(m => m.id === state.moon)) {
-            combat.player.addBlock(def.block);
-            rewards.push(`+${def.block} Block`);
+            if (combat.player.enraged) {
+                state.moonBlocked = true;
+                rewards.push('Moon · No Block in Enrage');
+            } else {
+                combat.player.addBlock(def.block);
+                rewards.push(`+${def.block} Block`);
+            }
         }
         if (!rewards.length) return;
         state.progress = rewards.length;

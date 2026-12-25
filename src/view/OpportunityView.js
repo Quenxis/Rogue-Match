@@ -124,11 +124,13 @@ export class OpportunityView {
         }
 
         const full = runManager.player.potions.length >= 3;
-        const key = [state.status, state.progress, state.turns, state.blastLoss, state.strikeLoss, full].join('/');
+        const { status, progress, turns, blastLoss, strikeLoss } = state;
+        const enraged = this.scene.combatManager.player.enraged;
+        const key = [status, progress, turns, blastLoss, strikeLoss, full, enraged].join('/');
         if (key !== this.key) {
             this.key = key;
             this.time.setText(active ? (state.turns === 1 ? 'Last turn' : '2 turns') : '');
-            this.setDescription(describeOpportunity(state, full));
+            this.setDescription(describeOpportunity(state, full, enraged));
             let detail = '';
             if (active && state.kind === 'chest') detail = `${state.progress} / 2 seals broken`;
             if (active && state.kind === 'gem') detail = 'Follows the gem as it falls';
@@ -141,6 +143,7 @@ export class OpportunityView {
             if (state.status === 'won' && state.kind === 'eclipse' && state.progress === 2) {
                 detail = 'Eclipse! Both rewards collected';
             }
+            if (state.moonBlocked) detail = state.progress === 2 ? 'Only Gold collected' : 'No reward';
             this.detail.setText(detail);
             this.arrow?.setVisible(active);
             if (!active) this.detail.x = 105;

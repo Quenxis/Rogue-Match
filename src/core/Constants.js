@@ -32,6 +32,7 @@ export const EVENTS = Object.freeze({
     ITEM_SWAPPED: 'item:swapped',
     ITEM_SWAP_REVERTED: 'item:swap_reverted',
     GRID_GRAVITY: 'grid:gravity',
+    BLOODSTONE_MOVED: 'grid:bloodstone_moved',
     GRID_REFILLED: 'grid:refilled',
 
     // UI
@@ -84,7 +85,8 @@ export const SKILLS = {
     FIREBALL: 'FIREBALL',
     HEAL: 'HEAL',
     SHIELD_SLAM: 'SHIELD_SLAM',
-    RECKONING: 'RECKONING',
+    BLOOD_LEAP: 'BLOOD_LEAP',
+    ENRAGE: 'ENRAGE',
     AIMED_SHOT: 'AIMED_SHOT',
     HUNT: 'HUNT',
     TALON_STRIKE: 'TALON_STRIKE',
@@ -112,17 +114,33 @@ export const SKILL_DATA = {
         name: 'Heal',
         desc: 'Restore 10 HP'
     },
-    RECKONING: {
-        cost: 8,
-        damage: 8,
-        missingHpScale: 16,
-        icon: 'SWORD',
-        color: 0xdd482c,
-        name: 'Reckoning',
+    BLOOD_LEAP: {
+        cost: 6,
+        range: 3,
+        maxRage: 20,
+        rageStep: 5,
+        discount: 1,
+        icon: 'BLOODSTONE',
+        color: 0xff8764,
+        name: 'Blood Leap',
         get desc() {
-            const half = this.damage + this.missingHpScale / 2;
-            return `Deal ${this.damage} DMG. Blood Rage increases damage as HP falls (${half} at half HP).`;
+            return `Swap the Bloodstone with a gem up to ${this.range} steps away. Count across and down. `
+                + 'Once per turn, outside Enrage. Spends all Rage. No move or HP cost.';
         }
+    },
+    ENRAGE: {
+        cost: 0,
+        firstHP: 2,
+        firstPercent: 150,
+        percentStep: 50,
+        firstLength: 3,
+        nextLength: 2,
+        maxLength: 5,
+        icon: 'enchanted_SWORD',
+        color: 0xff482c,
+        name: 'Enrage',
+        desc: 'Drag from the Bloodstone through 3–5 Swords or Bows. Turn corners. Release to attack. '
+            + 'Chain 2–5 for no moves. HP cost doubles, damage rises by 50 points. No healing or new Block.'
     },
     SHIELD_SLAM: {
         cost: 8, // Mana Cost
@@ -219,6 +237,9 @@ export const GAME_SETTINGS = {
     GRID_SCALE: 1.65, // Scale for Grid and Tokens
     MAP_SCALE: 1.2    // Scale for Map nodes (separate from Grid)
 };
+
+// A fixed board piece. Never add it to the gem bag or mastery pool.
+export const BLOODSTONE = { type: 'BLOODSTONE', stepHP: 2, maxSteps: 2 };
 
 export const GEM_TYPES = {
     SWORD: 'SWORD',

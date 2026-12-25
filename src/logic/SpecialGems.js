@@ -1,3 +1,4 @@
+import { BLOODSTONE } from '../core/Constants.js';
 import { bagTypes } from './GemBag.js';
 
 export const SPECIALS = {
@@ -70,7 +71,7 @@ export function planSpecials(board, matches, compassSwap = null) {
         if (seen.has(key)) return;
         seen.add(key);
         const item = board[r][c];
-        if (!item || item.type === 'EMPTY') return;
+        if (!item || item.type === 'EMPTY' || item.type === BLOODSTONE.type) return;
         const tile = { r, c, type: item.type, id: item.id };
         if (!direct && item.isLocked) {
             unlocks.push(tile);
@@ -108,7 +109,7 @@ export function transformSurvivors(board, triggers, notify, directSwap) {
         if (!changesBoard(type)) continue;
         const targets = [];
         board.forEach((row, y) => row.forEach((item, x) => {
-            if (item.type === 'EMPTY' || item.isLocked || item.isTrash || item.special
+            if (item.type === 'EMPTY' || item.type === BLOODSTONE.type || item.isLocked || item.isTrash || item.special
                 || item.infected || changed.has(item)) return;
             if (type !== 'POTION' && item.type === type) return;
             if (type === 'SHIELD' && (Math.abs(y - r) > 1 || Math.abs(x - c) > 1)) return;

@@ -18,6 +18,7 @@ export class MatchPreviewView {
     }
 
     show(sprite) {
+        if (this.scene.combatView?.ragePanel?.targeting) return;
         this.clear();
         const { selectedTile, scene, isInputLocked } = this.view;
         const { combatManager: combat, gridLogic: grid } = scene;
@@ -110,9 +111,9 @@ export class MatchPreviewView {
             y += text(x, y, 'No stat change', 23, '#dadbd9', 440) + 10;
         }
         const notes = [...result.notes];
-        if (result.reckoning) {
-            const { from, to } = result.reckoning;
-            notes.push(`Reckoning   ${from} → ${to} base DMG`);
+        if (result.rageChange) {
+            const { from, to } = result.rageChange;
+            notes.push(`Blood Rage   ${from} → ${to}`);
         }
         if (result.possibleCrit) notes.push('50% crit chance · shown without crit');
         if (result.randomConversion) notes.push('Random board effect after clearing');

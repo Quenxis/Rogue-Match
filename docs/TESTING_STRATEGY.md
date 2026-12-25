@@ -30,8 +30,8 @@ npm.cmd run test:watch
 
 The suite has 278 tests in 27 files. Vault tests replay eight solutions, reject bad swaps and check
 payout, Undo and optional placement. Check the actual board animation and chest in the browser.
-RunSave, RunStats, Guide and MatchPreview cover style persistence, percentage-based Reckoning damage,
-healing, larger HP pools, unchanged Sword damage, Thorns and revival.
+RunSave, RunStats, Guide and MatchPreview cover style persistence, Blood Rage discounts,
+healing, larger HP pools, mixed attack paths, Thorns and revival.
 `Opportunities.test.js` checks scheduling, eligibility, previews,
 ordered waves, fixed cells, bonus move and belt caps, lethal swaps, expiry, reports and Spirit text sizing.
 It also checks independent Sun and Moon targets, their double reward and the single-swap fallback.
@@ -87,9 +87,10 @@ The three cases in `tests/PlaytestVersion.test.js` cover stamping, minor series 
 | :--- | :---: | :--- |
 | `tests/ActTransition.test.js` | 2 | Act 1 Boss -> Act 2 12-tier map transition; non-boss safety check |
 | `tests/AutoEndTurn.test.js` | 7 | Cascades, combat queue, falcon actions, Hunt eligibility, refunds, toggle and manual skip |
+| `tests/Berserker.test.js` | 17 | Bloodstone, Leap, HP costs, mixed paths, zero-move chains, Focus and relics |
 | `tests/Falconer.test.js` | 13 | Mixed prey, persistent hunts, target loss, Focus costs, strike preview and cleanup |
 | `tests/Balance.test.js` | 11 | Caps, turn refunds, Outbreak, Mastery tiers, Toxin, scaling and drafts |
-| `tests/Guide.test.js` | 4 | Guide, skill cost, attack preview and potion offers |
+| `tests/Guide.test.js` | 5 | Guide, skill cost, attack preview and potion offers |
 | `tests/CombatAnimations.test.js` | 25 | Callbacks, fighter poses, atlas layout, effect and projectile anchors |
 | `tests/CombatManager.test.js` | 18 | Init, intents, strength damage, `endTurn` aborts (`B3`), `BARRICADE` priority (`B19`), `destroy()` cleanup (`B7`), `MANA_DEVOUR` async guard (`B9`) |
 | `tests/Entity.test.js` | 6 | `takeDamage` ordering, death before Thorns, full-block Thorns, recursion guard (`B5`) |

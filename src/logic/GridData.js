@@ -5,7 +5,7 @@
  */
 
 import { EventBus } from '../core/EventBus.js';
-import { EVENTS, GAME_SETTINGS, GRID_SETTLE_MS } from '../core/Constants.js';
+import { BLOODSTONE, EVENTS, GAME_SETTINGS, GRID_SETTLE_MS } from '../core/Constants.js';
 import { ITEM_TYPES, GridItem } from './GridDetails.js';
 import { runManager } from '../core/RunManager.js';
 import { gemPool } from './GemBag.js';
@@ -31,6 +31,7 @@ export class GridData {
     destroy() {
         this.isDestroyed = true;
         this.canSpendMove = null;
+        this.onSettled = null;
         if (window.grid === this) {
             delete window.grid;
         }
@@ -48,7 +49,7 @@ export class GridData {
         let available = [];
         this.grid.forEach((row, r) => {
             row.forEach((item, c) => {
-                if (!item.isLocked && item.type !== ITEM_TYPES.EMPTY) {
+                if (!item.isLocked && item.type !== BLOODSTONE.type && item.type !== ITEM_TYPES.EMPTY) {
                     available.push({ item, r, c });
                 }
             });
@@ -71,7 +72,7 @@ export class GridData {
         let available = [];
         this.grid.forEach((row, r) => {
             row.forEach((item, c) => {
-                if (!item.isTrash && !item.isLocked && item.type !== ITEM_TYPES.EMPTY) {
+                if (!item.isTrash && !item.isLocked && item.type !== BLOODSTONE.type && item.type !== ITEM_TYPES.EMPTY) {
                     available.push({ item, r, c });
                 }
             });
@@ -98,17 +99,21 @@ export class GridData {
         return trashedItems;
     }
 
-    /**
-     * Initialize the grid with random items.
-     * Ensures no initial matches exist.
-     */
+    bloodstone() {
+        for (let r = 0; r < this.grid.length; r++) {
+            const c = this.grid[r].findIndex(t => t.type === BLOODSTONE.type);
+            if (c >= 0) return { r, c, id: this.grid[r][c].id };
+        }
+        return null;
+    }
+
     drawnGem(type, id) {
         const item = new GridItem(type, id);
         if (this.specialOdds[type] && Math.random() < this.specialOdds[type]) item.special = true;
         return item;
     }
 
-    initialize() {
+    initialize(stone = this.bloodstone()) {
         let attempts = 0;
         let valid = false;
 
@@ -131,6 +136,7 @@ export class GridData {
                 this.grid.push(row);
             }
 
+            if (stone) this.grid[stone.r][stone.c] = new GridItem(BLOODSTONE.type, 'bloodstone');
             // Double check for any accidental matches
             if (this.getAllMatches().length === 0) {
                 valid = true;
@@ -245,7 +251,7 @@ export class GridData {
     canExchange(r1, c1, r2, c2) {
         if (!this.isValidCoord(r1, c1) || !this.isValidCoord(r2, c2)
             || Math.abs(r1 - r2) + Math.abs(c1 - c2) !== 1) return false;
-        const movable = tile => tile && !tile.isLocked && !tile.isTrash
+        const movable = tile => tile && !tile.isLocked && !tile.isTrash && tile.type !== BLOODSTONE.type
             && tile.type !== 'TRASH' && tile.type !== ITEM_TYPES.EMPTY;
         return movable(this.grid[r1][c1]) && movable(this.grid[r2][c2]);
     }
@@ -297,21 +303,41 @@ export class GridData {
         try {
             await pending;
         } finally {
-            if (this.pendingResolution === pending) this.pendingResolution = null;
+            if (this.pendingResolution === pending) {
+                this.pendingResolution = null;
+                if (!this.isDestroyed) this.onSettled?.();
+            }
         }
+    }
+
+    // A step or leap may score, but never spends a normal swap or triggers swap-only effects.
+    moveBloodstone(start, end) {
+        const { r: r1, c: c1 } = start;
+        const { r: r2, c: c2 } = end;
+        const stone = this.grid[r1][c1];
+        this.grid[r1][c1] = this.grid[r2][c2];
+        this.grid[r2][c2] = stone;
+        EventBus.emit(EVENTS.BLOODSTONE_MOVED, { r1, c1, r2, c2 });
+        const hits = this.findMatches();
+        return hits.length ? this.handleMatchResolution(hits) : this.waitForResolution(this.finishSetup());
+    }
+
+    bloodPath(path) {
+        return this.waitForResolution(this.resolveCascade(path.tiles, false, 0, null, null, path));
     }
 
     // A targeted removal can trigger enchantments and gravity, but is neither a swap nor a match.
     async removeGem({ r, c, id }) {
         const tile = this.getItemAt(r, c);
         if (this.isDestroyed || this.pendingResolution || !tile || tile.id !== id || tile.isLocked
-            || tile.isTrash || tile.type === ITEM_TYPES.EMPTY) return false;
+            || tile.isTrash || tile.type === BLOODSTONE.type || tile.type === ITEM_TYPES.EMPTY) return false;
         const removed = { r, c, id, type: tile.type };
         await this.waitForResolution(this.resolveCascade([], false, 0, null, removed));
         return true;
     }
 
-    async resolveCascade(matches, directSwap = false, swapWave = directSwap ? 1 : 0, swap = null, removed = null) {
+    async resolveCascade(matches, directSwap = false, swapWave = directSwap ? 1 : 0,
+        swap = null, removed = null, path = null) {
         matches = matches.concat(this.checkAdjacentTrash(matches));
         const cleared = removed ? [removed] : matches;
         const compass = directSwap && runManager.hasRelic('twisted_compass');
@@ -334,11 +360,19 @@ export class GridData {
             }
         });
 
+        // Reserve the landing cell before transformations and gravity.
+        if (path) {
+            const { start, tiles } = path;
+            const end = tiles.at(-1);
+            this.grid[end.r][end.c] = this.grid[start.r][start.c];
+            this.grid[start.r][start.c] = new GridItem(ITEM_TYPES.EMPTY, 'vacated');
+        }
+
         // 2. Emit Event AFTER clearing grid so listeners don't re-find the same gems
         // CRITICAL: Tell View about ALL matches (core + adjacent trash)
         const conversions = [];
         EventBus.emit(EVENTS.MATCHES_FOUND, {
-            matches, removed, special, directSwap, swapWave, swap, beforeGravity: task => conversions.push(task)
+            matches, removed, special, directSwap, swapWave, swap, path, beforeGravity: task => conversions.push(task)
         });
 
         // Keep targets stationary until the sparks land. Separate groups pick from the updated board.
@@ -352,9 +386,13 @@ export class GridData {
         const update = item => EventBus.emit(EVENTS.GRID_ITEM_UPDATED, { item });
         transformSurvivors(this.grid, special.triggers, update, directSwap);
 
+        await this.settleGrid(special.blasts, swapWave);
+    }
+
+    async settleGrid(blasts, swapWave) {
         // Existing and incoming gems fall as one stack in each column.
         this.applyGravity();
-        this.refill(special.blasts);
+        this.refill(blasts);
         await new Promise(resolve => setTimeout(resolve, this.isFastForward ? 1 : GRID_SETTLE_MS));
         if (this.isDestroyed) return;
 
@@ -475,6 +513,7 @@ export class GridData {
 
         // Extract content
         this.grid.forEach(row => row.forEach(item => {
+            if (item.type === BLOODSTONE.type) return;
             flatItems.push({
                 type: item.type,
                 special: item.special,
@@ -497,6 +536,7 @@ export class GridData {
             let idx = 0;
             for (let r = 0; r < this.rows; r++) {
                 for (let c = 0; c < this.cols; c++) {
+                    if (this.grid[r][c].type === BLOODSTONE.type) continue;
                     const info = flatItems[idx++];
                     this.grid[r][c].type = info.type;
                     this.grid[r][c].special = info.special;
@@ -519,8 +559,9 @@ export class GridData {
             let idx = 0;
             for (let r = 0; r < this.rows; r++) {
                 for (let c = 0; c < this.cols; c++) {
-                    const info = flatItems[idx++];
                     const item = this.grid[r][c];
+                    if (item.type === BLOODSTONE.type) continue;
+                    const info = flatItems[idx++];
                     item.type = info.type;
                     item.special = info.special;
                     item.infected = info.infected;
@@ -594,7 +635,8 @@ export class GridData {
             for (let r = this.rows - 1; r >= 0; r--) {
                 const item = this.grid[r][c];
 
-                if (item.type !== ITEM_TYPES.EMPTY) {
+                if (item.type !== ITEM_TYPES.EMPTY && item.type !== BLOODSTONE.type) {
+                    if (this.grid[writeRow][c].type === BLOODSTONE.type) writeRow--;
                     // If we have a gap below, move this item down
                     if (writeRow !== r) {
                         // Move item in grid
@@ -660,7 +702,8 @@ export class GridData {
                     } while (!valid && attempts < 10);
 
                     const id = `item_${idCounter++}_${r}_${c}`;
-                    const newItem = plain[c] > 0 ? new GridItem(randomType, id) : this.drawnGem(randomType, id);
+                    const newItem = plain[c] > 0
+                        ? new GridItem(randomType, id) : this.drawnGem(randomType, id);
                     if (plain[c] > 0) plain[c]--;
                     this.grid[r][c] = newItem;
 
@@ -681,7 +724,7 @@ export class GridData {
 
 
 
-    getAllMatches() {
+    getAllMatches(cells = this.grid) {
         const matches = [];
         const uniqueSet = new Set();
 
@@ -696,12 +739,12 @@ export class GridData {
         // Vertical matches
         for (let c = 0; c < this.cols; c++) {
             for (let r = 0; r < this.rows - 2; r++) {
-                const item = this.grid[r][c];
+                const item = cells[r][c];
                 const type = item.type;
                 if (type === ITEM_TYPES.EMPTY || item.isTrash || type === ITEM_TYPES.TRASH) continue;
 
                 let matchLen = 1;
-                while (r + matchLen < this.rows && this.grid[r + matchLen][c].type === type && !this.grid[r + matchLen][c].isTrash) {
+                while (r + matchLen < this.rows && cells[r + matchLen][c].type === type && !cells[r + matchLen][c].isTrash) {
                     matchLen++;
                 }
 
@@ -722,12 +765,12 @@ export class GridData {
         // Horizontal matches
         for (let r = 0; r < this.rows; r++) {
             for (let c = 0; c < this.cols - 2; c++) {
-                const item = this.grid[r][c];
+                const item = cells[r][c];
                 const type = item.type;
                 if (type === ITEM_TYPES.EMPTY || item.isTrash || type === ITEM_TYPES.TRASH) continue;
 
                 let matchLen = 1;
-                while (c + matchLen < this.cols && this.grid[r][c + matchLen].type === type && !this.grid[r][c + matchLen].isTrash) {
+                while (c + matchLen < this.cols && cells[r][c + matchLen].type === type && !cells[r][c + matchLen].isTrash) {
                     matchLen++;
                 }
 
@@ -805,7 +848,7 @@ export class GridData {
                 const item = this.grid[r][c];
                 // console.log(`[DEBUG] Check ${r},${c}: Locked=${item.isLocked}, Trash=${item.isTrash}, Type=${item.type}`);
                 if (!item.isLocked && !item.isTrash && !item.special && !item.infected
-                    && item.type !== ITEM_TYPES.EMPTY && item.type !== targetType) {
+                    && item.type !== BLOODSTONE.type && item.type !== ITEM_TYPES.EMPTY && item.type !== targetType) {
                     candidates.push({ r, c, id: item.id });
                 }
             }

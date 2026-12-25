@@ -4,6 +4,21 @@ const bladeCap = 8;
 const spellstringDamage = 5;
 export const HOURGLASS_BLEED = 6;
 
+// Both accepted swaps and Enrage can spend the final move. Only swaps can be reverted.
+export function triggerHourglass(manager, swap) {
+    const state = manager.turnState;
+    state.crimsonDelta = null;
+    if (manager.currentMoves !== 0 || state.crimsonTriggered) return false;
+    const status = manager.player.statusManager;
+    const before = status.getStack('BLEED');
+    status.applyStack('BLEED', HOURGLASS_BLEED);
+    const delta = status.getStack('BLEED') - before;
+    if (swap) state.crimsonDelta = delta;
+    if (swap?.accepted && delta > 0) manager.battleStats?.recordRelic('crimson_hourglass', 'swap');
+    state.crimsonTriggered = true;
+    return delta > 0;
+}
+
 export function relicStatus(id, combat) {
     const turn = combat?.turnState;
     const relic = RELICS[id];
@@ -122,7 +137,7 @@ export const RELICS = {
         // Hook logic will be handled by CombatManager looking up this ID
         hooks: {
             onMatch: (combat, count, type, source) => {
-                if (count >= 4) {
+                if (count >= 4 && !combat.player.enraged) {
                     if (combat.player.currentHP < combat.player.maxHP) {
                         combat.manager.battleStats?.recordRelic('vampire_ring', source);
                     }
@@ -194,20 +209,7 @@ export const RELICS = {
                 combat.log('Crimson Hourglass: +1 Move. Beware the cost!');
                 return true;
             },
-            onSwap: (combat, swap) => {
-                const state = combat.manager.turnState;
-                state.crimsonDelta = null;
-                if (combat.currentMoves !== 0 || state.crimsonTriggered) return false;
-                const status = combat.player.statusManager;
-                const before = status.getStack('BLEED');
-                status.applyStack('BLEED', HOURGLASS_BLEED);
-                state.crimsonDelta = status.getStack('BLEED') - before;
-                if (swap?.accepted && state.crimsonDelta > 0) {
-                    combat.manager.battleStats?.recordRelic('crimson_hourglass', 'swap');
-                }
-                state.crimsonTriggered = true;
-                return true;
-            },
+            onSwap: (combat, swap = {}) => triggerHourglass(combat.manager, swap),
             onSwapReverted: (combat) => {
                 const state = combat.manager.turnState;
                 // Refund only what this swap added, even at the Bleed cap.
@@ -288,17 +290,16 @@ export const RELICS = {
     // Keep the original ID so existing Berserker checkpoints retain the starting passive.
     'blood_oath': {
         name: 'Blood Rage',
-        description: 'Reckoning gains damage as your HP percentage falls. Healing reduces the bonus.',
+        get description() {
+            const { maxRage, rageStep, discount } = SKILL_DATA.BLOOD_LEAP;
+            return `Lose or spend 1 HP to gain 1 Rage (max ${maxRage}). Each ${rageStep} Rage saves ${discount} Mana `
+                + 'on Blood Leap. Casting spends all Rage. Healing keeps it.';
+        },
         icon: '🩸',
         color: 0xe74837,
         type: 'PASSIVE',
         heroSpecific: true,
-        hooks: {},
-        bonusDamage({ currentHP, maxHP }) {
-            if (maxHP <= 0) return 0;
-            const missing = Math.max(0, maxHP - currentHP);
-            return Math.floor(SKILL_DATA.RECKONING.missingHpScale * missing / maxHP);
-        }
+        hooks: {}
     },
     'enduring_guard': {
         name: 'Enduring Guard',
@@ -431,6 +432,7 @@ export const RELICS = {
                 const turn = combat.manager.turnState;
                 if (type !== GEM_TYPES.COIN || turn.goldenArmor) return false;
                 turn.goldenArmor = true;
+                if (combat.player.enraged) return false;
                 combat.player.addBlock(6);
                 combat.log('Golden Armor grants 6 Block.');
                 return true;

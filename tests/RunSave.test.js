@@ -124,7 +124,7 @@ describe('Map checkpoints', () => {
         expect(run.specialization).toBeUndefined();
         expect(restoreRun(run, readRun())).toBe(true);
         expect(run.specialization).toBe('berserker');
-        expect(run.player.deck).toEqual(['RECKONING']);
+        expect(run.player.deck).toEqual(['BLOOD_LEAP', 'ENRAGE']);
         expect(run.player.relics).toEqual(['blood_oath']);
         expect(run.map[0][0].vaultId).toBe(2);
 

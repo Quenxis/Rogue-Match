@@ -45,8 +45,10 @@ web demo, Steam Cloud, history and specific unlocks are still open.
 Each starting style has fixed skills for the run. The owner approved a Warrior pilot alongside
 the Treasure room refresh and a non-combat Match-3 Vault. Guardian keeps the original build.
 Berserker is available directly for testing. Both share Warrior Masteries. Unlock requirements remain open.
-The owner selected variant A for playtesting. Blood Rage scales only Reckoning with the percentage
-of HP missing at cast time. The skill costs 8 Mana before Focus and requires no charges or prior hit.
+The owner approved Berserker A+ Unstoppable for playtesting. Converting the whole board produced
+large bursts with too little preparation. The player now positions a permanent Bloodstone by spending
+HP or casting Blood Leap. Enrage rewards drawing an attack path and choosing when to stop as HP costs
+double. Only the drawn gems receive the damage multiplier. Keep the existing Blood Rage save ID.
 Damage tuning, Vault frequency and rewards remain open. See [current rules](CURRENT_STATE.md).
 Bow stays global for this experiment. Its 3/4/5 piercing damage has no innate Vulnerable bonus.
 [Sprint 2](SPRINT_2.md) experiments with five shared Bow traits and two traits per hero.

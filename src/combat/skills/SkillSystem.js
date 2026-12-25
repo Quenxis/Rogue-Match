@@ -3,17 +3,13 @@
  * @description Manages Active Skills logic, execution, and cost verification.
  */
 
-import { SKILL_DATA, STATUS_TYPES, EVENTS, GEM_TYPES } from '../../core/Constants.js';
+import { BLOODSTONE, SKILL_DATA, STATUS_TYPES, EVENTS, GEM_TYPES } from '../../core/Constants.js';
 import { logManager } from '../../core/LogManager.js';
 import { EventBus } from '../../core/EventBus.js';
 import { runManager } from '../../core/RunManager.js';
-import { RELICS } from '../../data/relics.js';
+import { triggerHourglass } from '../../data/relics.js';
 import { canTarget } from '../Falconer.js';
-
-export function reckoningDamage(player) {
-    const bonus = runManager.hasRelic('blood_oath') ? RELICS.blood_oath.bonusDamage(player) : 0;
-    return SKILL_DATA.RECKONING.damage + bonus;
-}
+import { canChain, destinations, leapMana, planPath, sameCell, spendHP } from '../Berserker.js';
 
 export class SkillSystem {
     constructor(combatManager) {
@@ -54,6 +50,30 @@ export class SkillSystem {
         }
 
         const combat = this.combatManager;
+        if (skillId === 'ENRAGE') {
+            if (target) {
+                if (this.targetSkill !== skillId) return false;
+                const path = planPath(combat, target);
+                if (!path) return false;
+                this.payPath(path);
+                combat.scene.gridLogic.bloodPath(path);
+            } else if (this.targetSkill === skillId) {
+                this.exitEnrage();
+            } else {
+                this.targetSkill = skillId;
+            }
+            combat.emitState();
+            return true;
+        }
+        if (skillId === 'BLOOD_LEAP') {
+            if (!target) {
+                this.targetSkill = this.targetSkill === skillId ? null : skillId;
+                combat.emitState();
+                return true;
+            }
+            if (this.targetSkill !== skillId || !destinations(combat.scene.gridLogic, true)
+                .some(t => sameCell(t, target))) return false;
+        }
         if (skillId === 'HUNT' || skillId === 'TALON_STRIKE') {
             if (!target) {
                 this.targetSkill = this.targetSkill === skillId ? null : skillId;
@@ -64,7 +84,7 @@ export class SkillSystem {
             if (skillId !== this.targetSkill || !tile || tile.id !== target.id
                 || !canTarget(combat.prey, skillId, tile)) return false;
         }
-        this.targetSkill = null;
+        this.cancelTarget();
         const cost = this.calculateCost(skillId);
 
         // 2. Pay Logic (Mana + Focus)
@@ -76,7 +96,14 @@ export class SkillSystem {
 
         // 3. Specific Skill Logic
         if (this.combatManager.turnState) this.combatManager.turnState.castSkill = true;
-        if (skillId === 'HUNT') {
+        if (skillId === 'BLOOD_LEAP') {
+            const grid = combat.scene.gridLogic;
+            combat.turnState.leaped = true;
+            combat.player.rageSpentAt = combat.player.hpLost;
+            combat.notifyRelic('blood_oath');
+            combat.logger.log(`Blood Leap · ${cost} Mana`, 'skill');
+            grid.moveBloodstone(grid.bloodstone(), target);
+        } else if (skillId === 'HUNT') {
             combat.prey.ids.add(target.id);
             logManager.log('Hunt · extra prey marked', 'skill');
             this.onHunt?.(target);
@@ -91,6 +118,63 @@ export class SkillSystem {
         this.combatManager.checkWinCondition();
 
         return true;
+    }
+
+    cancelTarget() {
+        this.targetSkill = null;
+    }
+
+    canStep() {
+        const { player, scene, turnState } = this.combatManager;
+        const grid = scene?.gridLogic;
+        return player.skills.includes('ENRAGE') && !player.enraged && !!grid && !grid.pendingResolution
+            && (turnState?.bloodSteps ?? 0) < BLOODSTONE.maxSteps && player.currentHP > BLOODSTONE.stepHP
+            && destinations(grid, false).length > 0;
+    }
+
+    step(target) {
+        const combat = this.combatManager;
+        if (!combat.canInteract() || !this.canStep()) return false;
+        if (!target) {
+            this.targetSkill = this.targetSkill === 'BLOOD_STEP' ? null : 'BLOOD_STEP';
+        } else {
+            const grid = combat.scene.gridLogic;
+            if (this.targetSkill !== 'BLOOD_STEP' || !destinations(grid, false).some(t => sameCell(t, target))) {
+                return false;
+            }
+            this.cancelTarget();
+            spendHP(combat.player, BLOODSTONE.stepHP);
+            combat.turnState.bloodSteps = (combat.turnState.bloodSteps ?? 0) + 1;
+            combat.logger.log(`Bloodstone · ${BLOODSTONE.stepHP} HP`, 'skill');
+            grid.moveBloodstone(grid.bloodstone(), target);
+        }
+        combat.emitState();
+        return true;
+    }
+
+    payPath(path) {
+        const combat = this.combatManager;
+        spendHP(combat.player, path.hp);
+        combat.turnState.usedEnrage = true;
+        combat.turnState.castSkill = true;
+        combat.player.enrageDepth++;
+        if (path.moves) {
+            combat.currentMoves--;
+            if (runManager.hasRelic('crimson_hourglass') && triggerHourglass(combat)) {
+                combat.notifyRelic('crimson_hourglass');
+            }
+        }
+        combat.logger.log(`Enrage ×${combat.player.enrageDepth} · ${path.hp} HP · ${path.percent}%`, 'skill');
+    }
+
+    exitEnrage() {
+        this.combatManager.player.enrageDepth = 0;
+        this.cancelTarget();
+    }
+
+    finishPath() {
+        const combat = this.combatManager;
+        if (combat.player.enraged && !canChain(combat)) this.exitEnrage();
     }
 
     async strike(target) {
@@ -129,13 +213,6 @@ export class SkillSystem {
             case 'HEAL':
                 player.heal(data.heal, 'Heal');
                 break;
-
-            case 'RECKONING': {
-                const hit = reckoningDamage(player);
-                enemy.takeDamage(hit, player, { type: 'SKILL', skill: skillId });
-                logManager.log(`Reckoning! ${hit} base damage.`, 'info');
-                break;
-            }
 
             case 'SHIELD_SLAM':
                 const shieldCost = data.shieldCost || 0;
@@ -259,8 +336,16 @@ export class SkillSystem {
             case 'OVERCHARGE':
                 return context.player.skills.includes(skillId) && runManager.hasRelic('experimental_formula')
                     && this.combatManager.brew === (skillId === 'DISTILL' ? 0 : 1);
-            case 'RECKONING':
-                return context.player.skills.includes(skillId);
+            case 'BLOOD_LEAP':
+            case 'ENRAGE': {
+                const { scene, player, turnState } = this.combatManager;
+                const grid = scene?.gridLogic;
+                if (!player.skills.includes(skillId) || !grid || grid.pendingResolution) return false;
+                if (skillId === 'BLOOD_LEAP') {
+                    return !player.enraged && !turnState?.leaped && destinations(grid, true).length > 0;
+                }
+                return this.targetSkill === skillId || canChain(this.combatManager);
+            }
 
             case 'SHIELD_SLAM':
                 if (context.player.block < (data.shieldCost || 0)) {
@@ -296,6 +381,7 @@ export class SkillSystem {
     canUseAnySkill() {
         if (!this.combatManager.player) return false;
 
+        if (this.canStep()) return true;
         const skills = this.combatManager.player.skills || [];
         for (const skillId of skills) {
             // We don't want verbose logs for auto-check
@@ -323,6 +409,7 @@ export class SkillSystem {
         if (focus === 1) multiplier = 0.5;
         if (focus >= 2) multiplier = 0.0;
 
+        if (skillId === 'BLOOD_LEAP') return Math.floor(leapMana(player) * multiplier);
         return Math.floor(data.cost * multiplier);
     }
 

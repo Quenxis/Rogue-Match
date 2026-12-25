@@ -93,7 +93,14 @@ export class CombatManager {
     init() {
         if (this.scene?.gridLogic) {
             this.scene.gridLogic.canSpendMove = () => this.turn === ENTITIES.PLAYER && this.currentMoves > 0
-                && !this.skillSystem.diving && !this.skillSystem.targetSkill;
+                && !this.skillSystem.diving && !this.skillSystem.targetSkill && !this.player.enraged;
+            if (this.player.skills.includes('ENRAGE')) {
+                this.scene.gridLogic.onSettled = () => {
+                    if (this.turn !== ENTITIES.PLAYER) return;
+                    this.skillSystem.finishPath();
+                    this.emitState();
+                };
+            }
         }
         // Reset Turn State for first turn
         this.turnState = {
@@ -164,6 +171,10 @@ export class CombatManager {
 
         let used = false;
         if (potion.id === 'potion_heal') {
+            if (this.player.enraged) {
+                this.logger.log('Exit Enrage to heal.', 'warning');
+                return;
+            }
             if (this.player.currentHP < this.player.maxHP) {
                 this.player.heal(POTION_DATA.HEAL.value, 'Belt potion');
                 used = true;
@@ -306,6 +317,7 @@ export class CombatManager {
 
     canInteract() {
         if (this.endingAfterCascade) return false;
+        if (this.player.skills.includes('ENRAGE') && this.scene?.gridLogic?.pendingResolution) return false;
         if (this.skillSystem.isTransmuting || this.skillSystem.diving) return false;
         // Prevent interaction if Grid is animating (cascading/swapping/matching)
         let isGridBusy = false;
@@ -370,14 +382,15 @@ export class CombatManager {
 
     resolveGroups(byType, playerWave, data) {
         Object.entries(byType).forEach(([type, tiles]) => {
-            const groups = this.findConnectedGroups(tiles);
+            // A bent path scores once per attack type, including separated blades or bows.
+            const groups = data.path ? [tiles] : this.findConnectedGroups(tiles);
             groups.forEach(group => {
                 const intent = this.enemy.currentIntent;
                 if (playerWave && data.directSwap && intent?.technique === 'THORNFALL'
                     && type !== 'TRASH' && group.length >= intent.matchSize) {
                     intent.broken = true;
                 }
-                this.resolveMatchGroup(type, group.length, group, data.beforeGravity, data.directSwap);
+                this.resolveMatchGroup(type, group.length, group, data.beforeGravity, data.directSwap, data.path);
             });
         });
 
@@ -459,7 +472,7 @@ export class CombatManager {
         return groups;
     }
 
-    resolveMatchGroup(type, size, tiles = [], beforeGravity, directSwap = false) {
+    resolveMatchGroup(type, size, tiles = [], beforeGravity, directSwap = false, path = null) {
         const p = this.player;
         const e = this.enemy;
         const sm = p.statusManager;
@@ -522,10 +535,10 @@ export class CombatManager {
                 }
 
                 const hpBefore = e.currentHP;
-                e.takeDamage(dmg, p);
+                e.takeDamage(path ? Math.floor(dmg * path.percent / 100) : dmg, p);
 
                 // Lifesteal (Vampiric Blade)
-                if (lifestealPct > 0) {
+                if (lifestealPct > 0 && !p.enraged) {
                     const hpLost = hpBefore - e.currentHP;
                     const healAmount = Math.min(p.maxHP - p.currentHP, Math.floor(hpLost * lifestealPct));
                     if (healAmount > 0) {
@@ -550,10 +563,12 @@ export class CombatManager {
 
                 // Cracked Shield Relic
                 if (runManager.hasRelic('cracked_shield') && !this.hasDefended) {
-                    block = Math.floor(block * 1.5);
                     this.hasDefended = true;
-                    this.notifyRelic('cracked_shield', type);
-                    this.logger.log('Cracked Shield: +50% Block!', 'relic');
+                    if (!p.enraged) {
+                        block = Math.floor(block * 1.5);
+                        this.notifyRelic('cracked_shield', type);
+                        this.logger.log('Cracked Shield: +50% Block!', 'relic');
+                    }
                 }
 
                 p.addBlock(block);
@@ -595,7 +610,7 @@ export class CombatManager {
                     });
 
                     // Healing Herb Relic
-                    if (runManager.hasRelic('healing_herb') && size >= 3) {
+                    if (!p.enraged && runManager.hasRelic('healing_herb') && size >= 3) {
                         this.notifyRelic('healing_herb', type);
                         heal += 2;
                     }
@@ -657,6 +672,7 @@ export class CombatManager {
                     this.notifyRelic('quiver_of_plenty', type);
                 }
                 this.logger.log('Piercing Shot!', 'damage');
+                if (path) pierceDmg = Math.floor(pierceDmg * path.percent / 100);
                 e.takeDamage(pierceDmg, p, { isPiercing: true });
                 for (const effect of bowEffects) {
                     if (effect.status && !e.isDead) e.statusManager.applyStack(effect.status, effect.stacks);
@@ -696,7 +712,7 @@ export class CombatManager {
             return;
         }
 
-        this.skillSystem.targetSkill = null;
+        this.skillSystem.exitEnrage();
         // --- PLAGUE DOCTOR: OVERDOSE MECHANIC ---
         this.checkToxinOverdose();
         if (this.turn === ENTITIES.ENDED || this.player.isDead || this.enemy.isDead) {
@@ -1232,6 +1248,7 @@ export class CombatManager {
     destroy() {
         this.isDestroyed = true;
         this.turn = ENTITIES.ENDED;
+        if (this.scene?.gridLogic && this.player.skills.includes('ENRAGE')) this.scene.gridLogic.onSettled = null;
 
         EventBus.off(EVENTS.MATCHES_FOUND, this.onMatchesFound);
         EventBus.off(EVENTS.ITEM_SWAPPED, this.onSwap);

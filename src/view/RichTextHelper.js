@@ -153,6 +153,7 @@ export class RichTextHelper {
      * @returns {string} Formatted rich text string
      */
     static getSkillTooltipText(data) {
+        if (data.firstHP) return `${data.name} · ${data.firstHP} HP + 1 move\n${data.desc}`;
         // Format Cost: "6[icon:icon_shield], 5[icon:icon_mana]"
         let costString = '';
 

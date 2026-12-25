@@ -6,10 +6,12 @@
 
 ## Current State
 
-- Falconer playtest v0.4.115 on `codex/falconer-mixed-prey` builds on v0.4.114 on `dev`.
-  A fresh hunt aims for one immediate match and two targets requiring setup. End a turn at 1/3 and
-  check the same targets and count next turn. Does it feel worthwhile to postpone a catch for a better swap?
-  Damage tuning, combo points and Berserker changes are outside this playtest.
+- Berserker A+ Unstoppable playtest v0.4.121 on `codex/berserker-enrage` builds on v0.4.115 on `dev`.
+  Pick Warrior → Berserker. Click the Bloodstone to position it, or use Blood Leap to reach a distant gem.
+  Select Enrage, then drag from the stone through Swords and Bows. Try a second path with zero moves.
+  Compare stopping early with paying for one more attack. See [current rules](docs/CURRENT_STATE.md).
+- Falconer v0.4.115 keeps unfinished hunts between turns. A fresh hunt aims for one immediate match
+  and two targets requiring setup. The owner reported more freedom to play other combinations.
 
 - Auto end turn waits for cascades, board animations, queued combat actions and Falconer attacks
   before the 300 ms grace period. Manual End Turn still fast-forwards the board.
@@ -87,7 +89,7 @@
   shield rim during guard and the Crystal Burrower's two claws during its attack.
 - The Spider alternates its two hind legs. Check the Huntress's bow against her cloak and the
   Young Dragon's cheek against the near wing at full extension.
-- **Automated tests** — `npm.cmd test` runs 379 tests in 36 files.
+- **Automated tests** — `npm.cmd test` runs 396 tests in 37 files.
 
 ## How to Run the Game
 

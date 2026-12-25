@@ -42,6 +42,7 @@ export class BootScene extends Phaser.Scene {
         this.load.image('icon_potion', 'assets/icons/potion.png');
 
         // Items (Global for Guide)
+        this.load.image('BLOODSTONE', 'assets/items/bloodstone.png');
         this.load.image('SWORD', 'assets/items/sword.png');
         this.load.image('SHIELD', 'assets/items/shield.png');
         this.load.image('POTION', 'assets/items/potion.png');

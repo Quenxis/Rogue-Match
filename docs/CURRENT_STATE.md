@@ -11,7 +11,7 @@ and [Sprint 2](SPRINT_2.md) for Masteries and draft sampling.
 
 ## Automated tests
 
-The suite contains 379 tests across 36 files, including checkpoints, gem transformations, match previews and auto end turn.
+The suite contains 396 tests across 37 files, including checkpoints, gem transformations, match previews and auto end turn.
 [Testing strategy](TESTING_STRATEGY.md) lists the covered cases and remaining gaps.
 
 ## What Works Today
@@ -62,11 +62,21 @@ All 11 scenes registered in `src/core/Game.js` are wired and navigable.
 - **Match-3 Grid (`src/logic/GridData.js`):** 8x8 board, 6 gem types (`SWORD`, `SHIELD`, `POTION`, `MANA`, `COIN`, `BOW`), cascade gravity/refill, `LOCKED` and `TRASH` hazards, deadlock detection, bounded `reshuffle` / `deadlockPurge`, and `transmuteRandomGems`.
 - **Combat & Statuses (`src/combat/`):** Turn-based Player/Enemy loop, 12 distinct status constants in `STATUS_TYPES` (`BLEED`, `REGEN`, `THORNS`, `FOCUS`, `CRITICAL`, `WEAKNESS`, `INVULNERABLE`, `BARRICADE`, `VULNERABLE`, `STRENGTH`, `GREED_CURSE`, `TOXIN`), forced AI intents after Buff, and Crystal Burrower 4-turn pattern loop (`Earthquake`, `Crystal Spores`, `Prismatic Resonance`, `Mana Devour`).
 - **Heroes (`src/data/heroes.js`):** 3 playable heroes (`warrior` 80 HP / `SHIELD_SLAM` / `enduring_guard`; `huntress` 70 HP / `AIMED_SHOT` / `quiver_of_plenty`; `plague_doctor` 65 HP / `EXTRACTION`, `OUTBREAK` / `corrupted_flask`).
-  Berserker replaces Enduring Guard and Shield Slam with Blood Rage and Reckoning at the same HP and Gold.
-  The relic keeps its `blood_oath` save ID. Reckoning costs 8 Mana before Focus and works at full HP.
-  Base damage is `8 + floor(16 × missing HP / max HP)`, evaluated before the hit. No charges are tracked.
-  The HUD shows current base damage. Swap previews show a change if the first wave crosses a threshold.
-  Healing lowers the bonus. Sword matches are unaffected.
+  Berserker keeps Warrior HP, Gold and Masteries. One Bloodstone starts at D4 in combat only.
+  It stays put during gravity and reshuffles. Falling gems skip it. Enemies and blasts cannot target it.
+  Outside Enrage, click the stone and an orthogonal neighbor to swap them for 2 HP, twice per turn.
+  Blood Leap swaps it with an unlocked gem within Manhattan distance 3, once per turn outside Enrage.
+  Both can make matches and cost no moves. Blood Rage (`blood_oath`) gains 1 per HP lost or paid this battle,
+  capped at 20. Healing preserves Rage. Leap costs 6 Mana minus 1 per full 5 Rage before Focus.
+  Landing spends all Rage. Steps and Enrage spend neither Mana nor Focus.
+  Enrage can start once per turn. Drag from the stone through 3–5 unlocked Swords or Bows, mixing types.
+  Turn corners orthogonally without repeating tiles. Retrace to undo or press Esc to cancel the drag.
+  The first valid release costs 2 HP and 1 move at 150% damage. The stone lands on the last tile.
+  Unstoppable allows further paths of 2–5 gems even at zero moves for 4, 8, 16… HP at 200%, 250%, 300%…
+  Score one group per attack type and round each down. Bows pierce. Blasts and cascades stay at normal power.
+  HP costs bypass Block and must leave at least 1 HP. No healing or new Block during Enrage. Existing Block stays.
+  Exit for free via the skill or Esc between paths. End automatically on turn end or when the settled board
+  has no affordable continuation.
   Falconer replaces Quiver of Plenty and Aimed Shot with Marked Prey, Hunt and Talon Strike.
   A fresh hunt marks three unlocked gems by ID, ideally one matchable in a single swap and two that need setup.
   If either pool runs short, use other eligible gems. Prefer distinct colors and avoid other objectives within a pool.

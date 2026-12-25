@@ -101,7 +101,7 @@ These are availability checks, not observed use, win rates or predictions about 
 | Relic | Current interaction and risk |
 |---|---|
 | Enduring Guard | Retains half of leftover Block. Magnetic Shield, Mirror Armor and Countercut support sustained defense. Barricade takes priority and retains all. |
-| Blood Rage | Missing HP percentage boosts Reckoning only. Potion blasts and automatic regeneration can undo a deliberate low-HP setup. Keep the damage preview. |
+| Blood Rage | HP lost or paid discounts Blood Leap. Healing preserves Rage. Casting Leap spends all Rage. |
 | Quiver of Plenty | Real Bow 4+ refunds one move. A lucky Bow can refund two with the Die. Bow collateral alone gives none. Blade Waltz competes for the same two bonus moves. |
 | Corrupted Flask | Potion matches and collateral both supply Toxin at different rates. Plague Flask infection also works for other heroes. Keep overdose and healing rules distinct. |
 
@@ -127,7 +127,7 @@ These are availability checks, not observed use, win rates or predictions about 
 | Serrated Fang | First Sword match adds 1 Bleed or 3 if already bleeding. Serrated Edge can prime it on the same hit. | Keep. Show the enhanced trigger. |
 | Vampire Ring | Heals 2 per qualifying type per wave. Counts tiles by type, so two disconnected triples of the same type also qualify once. | Align with connected 4+ groups, at most once per wave, or explicitly describe the aggregate. Test first. |
 | Healing Herb | Adds 2 healing to Potion matches or deals 2 damage with Corrupted Flask. Larger Flasks instead adds healing or Toxin. | Keep the Doctor distinction. Clarify the card. First merge candidate if healing choices feel identical. |
-| Regeneration Stone | Delayed 2 HP at each turn start rewards stalling and disrupts Blood Rage. Large measured contribution in one run. | Separate experiment. Test 2 HP after a turn with no HP loss, once per round, against current behavior. Watch defense snowball. |
+| Regeneration Stone | Delayed 2 HP at each turn start rewards stalling. Healing preserves Blood Rage. Large measured contribution in one run. | Separate experiment. Test 2 HP after a turn with no HP loss, once per round, against current behavior. Watch defense snowball. |
 | Traveler's Backpack | Grants 25 current and maximum HP on equip. Protected from Forge trading. More survival margin for Blood Rage without a direct multiplier. | Keep as simple safety. Preserve equip-once behavior on load. |
 | Phoenix Feather | Consumed to revive at half HP in combat. A safety choice for risky builds. | Keep. Verify preview, consumption and checkpoint. Avoid promising protection from map events. |
 

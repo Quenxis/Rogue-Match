@@ -8,8 +8,21 @@ export class Player extends Entity {
         this.gold = 0;
         this.strength = 0;
         this.skills = []; // Equipped skills (IDs)
+        this.rageSpentAt = 0;
+        this.enrageDepth = 0;
     }
 
+    get enraged() {
+        return this.enrageDepth > 0;
+    }
+
+    heal(amount, source) {
+        if (!this.enraged) super.heal(amount, source);
+    }
+
+    addBlock(amount) {
+        if (!this.enraged || amount < 0) super.addBlock(amount);
+    }
 
     addStrength(amount) {
         this.strength += amount;

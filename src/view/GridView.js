@@ -60,6 +60,7 @@ export class GridView {
         EventBus.on(EVENTS.GRID_CREATED, this.createGridVisualsBind);
         EventBus.on(EVENTS.ITEM_SWAPPED, this.animateSwapBind);
         EventBus.on(EVENTS.ITEM_SWAP_REVERTED, this.animateSwapRevertBind);
+        EventBus.on(EVENTS.BLOODSTONE_MOVED, this.animateSwapBind);
         EventBus.on(EVENTS.MATCHES_FOUND, this.animateMatchesBind);
         EventBus.on(EVENTS.GRID_GRAVITY, this.animateGravityBind);
         EventBus.on(EVENTS.GRID_REFILLED, this.animateRefillBind);
@@ -72,6 +73,7 @@ export class GridView {
         EventBus.off(EVENTS.GRID_CREATED, this.createGridVisualsBind);
         EventBus.off(EVENTS.ITEM_SWAPPED, this.animateSwapBind);
         EventBus.off(EVENTS.ITEM_SWAP_REVERTED, this.animateSwapRevertBind);
+        EventBus.off(EVENTS.BLOODSTONE_MOVED, this.animateSwapBind);
         EventBus.off(EVENTS.MATCHES_FOUND, this.animateMatchesBind);
         EventBus.off(EVENTS.GRID_GRAVITY, this.animateGravityBind);
         EventBus.off(EVENTS.GRID_REFILLED, this.animateRefillBind);
@@ -212,9 +214,11 @@ export class GridView {
         sprite.setData('row', row);
         sprite.setData('col', col);
         sprite.setData('id', id);
-        sprite.on('pointerdown', () => this.handleInput(sprite));
+        sprite.on('pointerdown', pointer => this.handleInput(sprite, pointer));
         sprite.on('pointerover', () => this.matchPreview.show(sprite));
-        sprite.on('pointerout', () => this.matchPreview.clear());
+        sprite.on('pointerout', () => {
+            if (!this.scene.combatView?.ragePanel?.targeting) this.matchPreview.clear();
+        });
     }
 
     createToken(r, c, item, silent = false) {
@@ -322,7 +326,8 @@ export class GridView {
         this.selectedTile = null;
     }
 
-    handleInput(sprite) {
+    handleInput(sprite, pointer) {
+        if (pointer?.button === 2) return;
         this.matchPreview.clear();
         if (this.isInputLocked) {
             console.log('Input ignored: Locked');
@@ -333,6 +338,7 @@ export class GridView {
             return;
         }
 
+        if (this.scene.combatView?.ragePanel?.press(sprite, pointer)) return;
         const skills = this.scene.combatManager?.skillSystem;
         if (skills?.targetSkill) {
             skills.execute(skills.targetSkill, {
@@ -591,8 +597,27 @@ export class GridView {
         }
     }
 
-    animateMatches({ matches, removed, special }) {
+    animateMatches({ matches, removed, special, path }) {
         if (!this.scene || !this.scene.sys) return;
+        if (path) {
+            const sprite = this.sprites[path.start.id];
+            const end = path.tiles.at(-1);
+            if (sprite) {
+                sprite.setData('row', end.r);
+                sprite.setData('col', end.c);
+                if (this.skipMode) sprite.setPosition(this.getX(end.c), this.getY(end.r));
+                else {
+                    this.scene.tweens.chain({
+                        targets: sprite,
+                        tweens: path.tiles.map(t => ({
+                            x: this.getX(t.c), y: this.getY(t.r), duration: 240 / path.tiles.length
+                        }))
+                    });
+                }
+            }
+        }
+        // The last consumed gem now shares its coordinates with the landing stone.
+        const clearedItem = coord => path && coord.id != null ? coord : window.grid.grid[coord.r][coord.c];
         if (removed) matches = [removed];
         if (special) {
             matches = matches.concat(special.blasts);
@@ -601,7 +626,7 @@ export class GridView {
         // If skipping, destroy instantly
         if (this.skipMode) {
             matches.forEach(coord => {
-                const currentItem = window.grid.grid[coord.r][coord.c];
+                const currentItem = clearedItem(coord);
                 if (currentItem && this.sprites[currentItem.id]) {
                     this.sprites[currentItem.id].destroy();
                     delete this.sprites[currentItem.id];
@@ -613,7 +638,7 @@ export class GridView {
         this.setInteractionLock(true); // Lock
 
         matches.forEach(coord => {
-            const currentItem = window.grid.grid[coord.r][coord.c];
+            const currentItem = clearedItem(coord);
 
             if (currentItem && this.sprites[currentItem.id]) {
                 const sprite = this.sprites[currentItem.id];

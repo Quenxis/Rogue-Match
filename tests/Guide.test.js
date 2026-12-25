@@ -65,7 +65,7 @@ describe('Guide and combat HUD', () => {
         expect(labels.join(' ')).toContain(`limit of ${GAME_SETTINGS.MAX_BONUS_MOVES}`);
     });
 
-    it('keeps the Reckoning blade clear of the Mana price', () => {
+    it('keeps Blood Leap clear of its live Mana price and preserves Rage through healing', () => {
         runManager.startNewRun('warrior', 'berserker');
         const scene = sceneStub();
         const cm = new CombatManager(scene, { enemyId: 'slime' });
@@ -73,26 +73,30 @@ describe('Guide and combat HUD', () => {
             scene, combatManager: cm, skillButtons: {}, actionBar: display(),
             manaIcon: display(), manaText: display(), showTooltip: vi.fn()
         });
-        view.createSpellIcon('RECKONING', 0, 0);
-        const { icon, badge } = view.skillButtons.RECKONING;
-        const sword = icon.getWorldTransformMatrix();
-        const crystal = badge.getWorldTransformMatrix();
-        const distance = Math.hypot(crystal.tx - sword.tx, crystal.ty - sword.ty);
-        expect(distance - (icon.displayWidth + badge.displayWidth) / 2).toBeGreaterThan(10);
-        const button = view.skillButtons.RECKONING;
-        cm.player.addMana(8);
+        scene.gridLogic = {
+            grid: [[{ type: 'BLOODSTONE' }, { type: 'MANA' }]],
+            bloodstone: () => ({ r: 0, c: 0 }),
+            getItemAt(r, c) { return this.grid[r]?.[c]; }
+        };
+        view.createSpellIcon('BLOOD_LEAP', 0, 0);
+        const button = view.skillButtons.BLOOD_LEAP;
+        const gem = button.icon.getWorldTransformMatrix();
+        const crystal = button.badge.getWorldTransformMatrix();
+        const distance = Math.hypot(crystal.tx - gem.tx, crystal.ty - gem.ty);
+        expect(distance - (button.icon.displayWidth + button.badge.displayWidth) / 2).toBeGreaterThan(10);
+        cm.player.addMana(6);
         view.updateUI(cm);
         expect(button.container.data.enabled).toBe(true);
-        expect(button.badgeText.text).toBe('8');
-        expect(button.baseDamage.text).toBe('8 base DMG');
+        expect(button.badgeText.text).toBe('6');
+        expect(button.label.text).toBe('Blood Leap');
         cm.player.takeDamage(40);
         view.updateUI(cm);
-        expect(button.baseDamage.text).toBe('16 base DMG');
+        expect(button.badgeText.text).toBe('2');
         cm.player.heal(20);
         view.updateUI(cm);
-        expect(button.baseDamage.text).toBe('12 base DMG');
+        expect(button.badgeText.text).toBe('2');
         button.bg.handlers.pointerover();
-        expect(view.showTooltip.mock.calls[0][3]).toBe(true);
+        expect(view.showTooltip.mock.calls[0][2]).toContain('Blood Leap');
     });
 
     it('keeps the Aimed Shot badge, enablement and tooltip in sync with Focus and the sword limit', () => {

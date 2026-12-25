@@ -84,7 +84,8 @@ export class BattleScene extends Phaser.Scene {
         this.topBar = new TopBar(this);
 
         // 4. Start grid (will trigger events that View listens to)
-        this.gridLogic.initialize();
+        const stone = runManager.player.deck.includes('ENRAGE') ? { r: 3, c: 3 } : null;
+        this.gridLogic.initialize(stone);
 
         // 5. Initialize Combat System
         // Logic (Manager)
