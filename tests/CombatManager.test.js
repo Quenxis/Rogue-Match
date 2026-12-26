@@ -47,7 +47,7 @@ describe('CombatManager - Logic & AI', () => {
     });
 
     it('consumes both Focus stacks on a free Shield Slam and charges full cost for the next slam', () => {
-        runManager.startNewRun('warrior');
+        runManager.startNewRun('warrior', 'guardian');
         runManager.unlockMastery('mana_rare_focus');
         cm = new CombatManager(mockScene, { enemyId: 'slime' });
         cm.player.addBlock(18);
@@ -205,7 +205,7 @@ describe('CombatManager - Logic & AI', () => {
     });
 
     it('should retain full block with BARRICADE even when Warrior has enduring_guard (B19)', () => {
-        runManager.startNewRun('warrior');
+        runManager.startNewRun('warrior', 'guardian');
         cm = new CombatManager(mockScene, { enemyId: 'slime' });
         cm.init();
 

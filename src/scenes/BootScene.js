@@ -71,6 +71,11 @@ export class BootScene extends Phaser.Scene {
     create() {
         createSpecialTextures(this);
         createShotTextures(this);
+        const emblem = this.textures.createCanvas('ability_reforge', 128, 128);
+        const brush = emblem.getContext();
+        brush.drawImage(this.textures.get('SHIELD').getSourceImage(), 0, 0, 116, 116);
+        brush.drawImage(this.textures.get('SWORD').getSourceImage(), 14, 14, 114, 114);
+        emblem.refresh();
         // Init Audio Manager
         audioManager.init(this);
 

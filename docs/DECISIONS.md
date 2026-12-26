@@ -1,12 +1,22 @@
 # Rogue-Match — Design & Project Decisions
 
-Recorded from owner directives and verified against the codebase as of `2026-12-21`.
+Recorded from owner directives through the v0.4.133 hero identity playtest.
 
 Per `AGENTS.md`, the human project owner is the final authority on game direction, core gameplay, art direction, scope, priorities, and major architectural changes.
 
 ---
 
 ## 1. Decided by Owner
+
+### UI review after hero identity
+
+The owner closed the hero identity chapter at v0.4.133 and chose a full UI review as the next priority.
+Keep Knight, Berserker, Huntress and Falconer in their revised forms. Retain the original Plaguebringer
+and recipe Alchemist. Revisit [Doctor experiments](DOCTOR_IDEAS.md) later.
+
+Start the next thread with the [team brief](UI_REWORK.md). The goal is a single visual style consistent
+with the fighters, environments, tiles and effects. Art direction, title flow and implementation order
+remain open. Review a representative in-game sample with the owner before producing a full asset set.
 
 ### Design freedom during development
 
@@ -62,9 +72,8 @@ under the delegated experiment, separate from the permanent decisions in §1.
 
 ### Hero identity
 
-The owner approved an Alchemist playtest and the Marked Prey direction for Falconer.
-Alchemist prepares a brew through a manual Potion match or Distill. A subsequent manual match
-spends the brew on one recipe. Neither cascade matches nor blast hits choose a recipe.
+The owner restored the recipe Alchemist and deferred both Doctor redesigns in v0.4.133.
+See [Doctor design archive](DOCTOR_IDEAS.md) for the alternative mechanics and playtest findings.
 For Falconer, reuse the original Huntress and her existing animations. The owner rejected the
 environmental resting spots after seeing the Gaol stone and Grove branch in combat. Earlier standalone
 perch, shoulder and quiver placements also felt unnatural. The owner approved the in-flight attack.
@@ -140,6 +149,79 @@ Elemental arrow combinations (F) could overlap with future Alchemist recipes.
 persistent traps that react during the enemy turn, for example to an attack or board disruption.
 Check whether a visible enemy intent makes the choice automatic. Another option is to place traps
 on fixed cells and trigger them through planned matches or cascades. Avoid mandatory targets.
+
+#### Knight F and Reforge
+
+The owner chose Knight as the versatile starting Warrior. Keep the first fight focused on the normal
+board. The player can complete a match with one stored gem and decide which gem to keep for later.
+The exchange counts as a direct match and shares ordinary move refunds, enemy counters and Masteries.
+Keep the target mark on the board through resolution. Only the gem type enters the reserve.
+Show the first wave and next reserve only when aiming at a specific cell.
+
+The owner selected 6 Mana for Reforge. In 1,500 paired Act 2 fights with eight drafted Masteries,
+raising the price from 4 to 6 increased exchanges without reforging from 37% to 48% and reduced
+turns with an exchange from 84% to 75%. Mean duration stayed near 13.5 turns versus 10.9 for Guardian.
+These are simulated individual fights with the base bag and no extra relics. Check perceived pressure
+to exchange every turn, boss pacing and synergy with Blade Waltz and Phalanx in playtests.
+
+**Owner playtest (v0.4.129).** After a few fights, the owner found Knight acceptable as the
+starter and chose to keep the current rules for now. Whether players feel compelled to exchange
+every turn remains open. Ask about turns where they considered saving the gem and why they used
+or kept it. Frequency alone cannot answer that question.
+
+#### Guardian exploration and ideas for later
+
+The owner wants a starter who teaches ordinary Match-3 combat and remains as rewarding and viable
+as the other specializations for experienced players. Knight supersedes Guardian for new runs.
+Keep these two concepts for future exploration. Neither is assigned to a hero or approved for implementation.
+
+- **Hold the Line (3).** Once per turn, optionally score a horizontal triple in full but clear only
+  the middle gem. The two outer gems stay in place. A matching gem above the gap can set up a cascade.
+  Check how to preview gravity and handle enchanted gems that survive the match.
+- **Commander (4).** A manually formed group of four or more summons an ally for the rest of the battle.
+  The original sketch allows up to three allies. Swordsmen attack, shield bearers add Block and archers
+  deal piercing damage at turn end. Consider a Necromancer or another summoner for this mechanic.
+  Check whether it rewards stalling and whether the party stays readable beside the board.
+
+#### Plague Doctor exploration and reusable ideas
+
+The owner asked to keep these concepts for future design work. None is assigned to a playable
+specialization or approved for implementation.
+
+- **Anatomist (C).** Target individual body parts to weaken specific enemy abilities. This could
+  also be a boss or elite mechanic available to any hero. For example, disable a spider's web
+  attack or damage its fangs to weaken the bite. Keep the choice distinct from ordinary counters.
+- **Mad Scientist (D).** Alternate between a human preparing serum and a mutant with different
+  board controls. The mutant could consume a 2×2 area and use its contents instead of matching.
+  Explore what preparation and recovery cost, and keep it distinct from Berserker's Enrage.
+- **Anatomist + Collector (H).** A successful operation weakens the current enemy and yields a
+  specimen that grants a related ability. Limited jars force a choice about which abilities to keep.
+  This could give players a reason to seek specific enemies on the map.
+
+- **Momentum (B4).** Park this idea for another use. The direction of the first gem moved in a
+  manual swap sets gravity for that swap and its cascades. Reversing the selection order makes
+  the same match with the opposite fall direction. Show the direction before committing.
+
+#### Alchemist gravity direction
+
+**Historical prototype, v0.4.132.** The owner selected D with Centrifuge at 5 Mana for playtesting.
+Start in Equilibrium every battle. Gravity Shift
+costs 3 Mana and persists across turns. Centrifuge spends Mana only on a scoring manual swap.
+One horizontal fall and refill precede the usual cascades. Both skills can be used again with moves
+and Mana remaining. Indicate the pull and preview only the first match. Leave discovery to the player.
+
+The model used Centrifuge in 25% of eligible opening rounds and 51% with the synergistic eight-Mastery
+build. Density Shift reached 73% and 88% respectively and displaced Gravity Shift. Stasis was seldom
+useful early. These were paired simulations with a heuristic player, not human playtest results.
+**Owner playtest (v0.4.132).** Gravity was interesting, but both skills asked the same question about
+the next fall. Planning every swap slowed routine fights and did little to sell the Alchemist fantasy.
+Keep Equilibrium, Gravity Shift and Centrifuge available for reuse. Possible homes include a Gravity
+Mage or Air Elemental, a boss encounter, an event or a puzzle. No destination has been chosen.
+
+**Owner decision, v0.4.133.** Restore Experimental Formula with normal downward gravity and retain
+Plaguebringer's existing kit. Keep the four revised styles for Knight, Berserker, Huntress and Falconer.
+Both Doctor reworks are on hold. Preserve the [design notes](DOCTOR_IDEAS.md) and
+[gravity prototype with tests](archive/alchemist-gravity-0.4.132.patch) for later reuse.
 
 ### Build identity and replayability
 

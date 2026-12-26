@@ -304,7 +304,18 @@ export const RELICS = {
         heroSpecific: true,
         hooks: {}
     },
+    'always_prepared': {
+        name: 'Always Prepared',
+        description: 'Start each battle with a Sword. Once per turn, swap your reserve into a match for 1 move. '
+            + 'Keep the replaced gem until you use or reforge it.',
+        icon: '⚔️',
+        color: 0xf3cb82,
+        type: 'PASSIVE',
+        heroSpecific: true,
+        hooks: {}
+    },
     'enduring_guard': {
+        retired: true,
         name: 'Enduring Guard',
         description: 'Keep half your Block at the start of your turn.',
         icon: '🛡️',

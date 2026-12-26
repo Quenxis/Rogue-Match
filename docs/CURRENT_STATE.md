@@ -1,6 +1,7 @@
 # Rogue-Match — Current State
 
-Playtest working tree based on dev at `055868f`. See [Sprint 1](SPRINT_1.md) for initial tuning
+Hero identity baseline **v0.4.133**. See the [UI handoff](UI_REWORK.md) for the next chapter,
+[Sprint 1](SPRINT_1.md) for initial tuning
 and [Sprint 2](SPRINT_2.md) for Masteries and draft sampling.
 
 ## Summary Snapshot
@@ -11,7 +12,7 @@ and [Sprint 2](SPRINT_2.md) for Masteries and draft sampling.
 
 ## Automated tests
 
-The suite contains 414 tests across 38 files, including checkpoints, gem transformations, match previews and auto end turn.
+The suite contains 427 tests across 39 files, including checkpoints, gem transformations, match previews and auto end turn.
 [Testing strategy](TESTING_STRATEGY.md) lists the covered cases and remaining gaps.
 
 ## What Works Today
@@ -20,7 +21,7 @@ The suite contains 414 tests across 38 files, including checkpoints, gem transfo
 All 11 scenes registered in `src/core/Game.js` are wired and navigable.
 - `BootScene` (`src/scenes/BootScene.js`) — preloads `src/data/events.json`, entity/item/icon/ability/background images, and `assets/audio/bgm_main.mp3`, initializes `audioManager`, starts `HeroSelectScene`.
 - `HeroSelectScene` offers Warrior, Huntress and Plague Doctor. Hover either style on each card to compare.
-  Clicking the Warrior portrait starts Guardian. Old Warrior checkpoints and reports default to Guardian.
+  Clicking the Warrior portrait starts Knight. Old Warrior checkpoints and reports default to Guardian.
   The selected style is recorded in the map checkpoint, build book and Run stats.
 - `MapScene` (`src/scenes/MapScene.js`) — renders the 12-tier procedural DAG (`RunManager`), enforces tier progression, handles map-context `potion_heal` use, and displays `'Victory'` when `runManager.currentTier >= tiers.length`.
 - `BattleScene` routes ordinary wins to rewards, final victory to the map ending and defeat to hero selection.
@@ -61,7 +62,14 @@ All 11 scenes registered in `src/core/Game.js` are wired and navigable.
 ### Gameplay Systems & Content (`src/data/`, `src/logic/`, `src/combat/`)
 - **Match-3 Grid (`src/logic/GridData.js`):** 8x8 board, 6 gem types (`SWORD`, `SHIELD`, `POTION`, `MANA`, `COIN`, `BOW`), cascade gravity/refill, `LOCKED` and `TRASH` hazards, deadlock detection, bounded `reshuffle` / `deadlockPurge`, and `transmuteRandomGems`.
 - **Combat & Statuses (`src/combat/`):** Turn-based Player/Enemy loop, 12 distinct status constants in `STATUS_TYPES` (`BLEED`, `REGEN`, `THORNS`, `FOCUS`, `CRITICAL`, `WEAKNESS`, `INVULNERABLE`, `BARRICADE`, `VULNERABLE`, `STRENGTH`, `GREED_CURSE`, `TOXIN`), forced AI intents after Buff, and Crystal Burrower 4-turn pattern loop (`Earthquake`, `Crystal Spores`, `Prismatic Resonance`, `Mana Devour`).
-- **Heroes (`src/data/heroes.js`):** 3 playable heroes (`warrior` 80 HP / `SHIELD_SLAM` / `enduring_guard`; `huntress` 70 HP / `LONGSHOT`, `DOUBLE_DRAW` / `quiver_of_plenty`; `plague_doctor` 65 HP / `EXTRACTION`, `OUTBREAK` / `corrupted_flask`).
+- **Heroes (`src/data/heroes.js`)** — Warrior (80 HP), Huntress (70 HP) and Plague Doctor (65 HP).
+  Knight starts each fight with a Sword in reserve (`always_prepared`). Once per turn, spend one move to
+  replace an ordinary, unlocked, uninfected gem with the reserve and form a direct match. The displaced
+  type becomes the reserve until used or reforged. Refills and later waves cannot overwrite it.
+  Reforge costs 6 Mana before Focus, consumes no move and can prepare a Sword, Shield or Bow at zero moves.
+  Click equipment to prepare it or drag directly to a match to see the combined preview before paying.
+  The reserve supports click-select and drag. Escape and right click cancel aiming. A confirmed forge stands.
+  Legacy Guardians retain Shield Slam and Enduring Guard until the run ends.
   Berserker keeps Warrior HP, Gold and Masteries. One Bloodstone starts at D4 in combat only.
   It stays put during gravity and reshuffles. Falling gems skip it. Enemies and blasts cannot target it.
   Outside Enrage, click the stone and an orthogonal neighbor to swap them for 2 HP, twice per turn.
@@ -84,6 +92,7 @@ All 11 scenes registered in `src/core/Game.js` are wired and navigable.
   Double Draw costs 7 Mana. Plan two orthogonal neighbor swaps on four distinct cells in either order.
   Both must contribute to the same connected group of at least four. Confirm both together.
   The optional arrow discount subtracts 3 Mana before Focus. Two Focus stacks save the discount arrow.
+  Dots and outlines indicate legal choices and range. Only the aimed preview reveals which shots qualify.
   Perfect Shot deals an extra 9 base piercing damage once for two groups or one group of 5+ on the
   shot's first wave, including support gems. Ordinary swaps and cascades cannot trigger this hit.
   Falconer replaces the Huntress quiver and both shots with Marked Prey, Hunt and Talon Strike.
@@ -103,14 +112,14 @@ All 11 scenes registered in `src/core/Game.js` are wired and navigable.
   to the marked sprite. The effect ends early if the mark disappears or another action takes priority.
   The bonus hit triggers a swoop at the enemy. On a direct Talon Strike, the bird continues from
   the target gem. The follow-up is visual only, so combat never waits for a second impact.
-  Alchemist replaces Corrupted Flask with Experimental Formula. Manual Potion matches prepare a brew
-  instead of base healing. Distill costs 4 Mana with an empty flask. Overcharge costs 6 to double it once.
+  Alchemist keeps Experimental Formula. Manual Potion matches prepare a brew instead of base healing.
+  Distill costs 4 Mana with an empty flask. Overcharge costs 6 to double it once.
   The next scoring swap spends the brew. If both moved gems match, the one selected first picks the recipe.
   Sword adds 8 damage, Bow 4 Toxin, Shield 8 Block, Mana 3 Mana, Coin 10 Gold and Potion 10 HP.
   The brew lasts until used or battle end. Blasts and cascades bypass brewing and base Potion healing.
   Bonus healing and Doctor Masteries still work. The brew panel highlights the previewed recipe.
-- **Skills (`src/core/Constants.js`, `src/combat/skills/SkillSystem.js`):** 9 skills including Distill and Overcharge.
-- **Relics (`src/data/relics.js`)** — 5 hero starters and 21 general relics. General relics share
+- **Skills** are defined in `src/core/Constants.js` and resolved by `src/combat/skills/SkillSystem.js`.
+- **Relics (`src/data/relics.js`)** — 6 hero starters and 21 general relics. General relics share
   the standard shop, treasure, event and elite/boss pools. Triggered relic hooks pulse the top bar icon.
   The top bar pages every 15 relics. Spent effects dim and conditional tooltips update in combat.
   Only the live Gambler's Die target appears under the board, until earned or capped.

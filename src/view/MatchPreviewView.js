@@ -97,6 +97,15 @@ export class MatchPreviewView {
         }
         y += 47;
 
+        if (result.exchange) {
+            const { next } = result.exchange;
+            const gem = scene.add.image(x + 298, y + 10, next);
+            gem.setScale(38 / Math.max(gem.width, gem.height));
+            this.root.add(gem);
+            text(x, y, '1 move    ·    New reserve', 22, '#9de8d9', 280);
+            text(x + 327, y, next[0] + next.slice(1).toLowerCase(), 22, '#ffde96', 120);
+            y += 43;
+        }
         if (result.shot) {
             const { mana, arrow, extended } = result.shot;
             const mode = extended ? 'EXTENDED' : 'COST';

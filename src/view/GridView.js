@@ -216,11 +216,13 @@ export class GridView {
         sprite.setData('id', id);
         sprite.on('pointerdown', pointer => this.handleInput(sprite, pointer));
         sprite.on('pointerover', () => {
+            if (this.scene.combatView?.reservePanel?.active) return;
             const panel = this.scene.combatView?.shotPanel;
             if (panel?.active) panel.hover(sprite);
             else this.matchPreview.show(sprite);
         });
         sprite.on('pointerout', () => {
+            if (this.scene.combatView?.reservePanel?.active) return;
             const panel = this.scene.combatView?.shotPanel;
             if (panel?.active) panel.hover(null);
             else if (!this.scene.combatView?.ragePanel?.targeting) this.matchPreview.clear();
@@ -334,6 +336,7 @@ export class GridView {
 
     handleInput(sprite, pointer) {
         if (pointer?.button === 2 || this.scene.combatView?.shotPanel?.ready) return;
+        if (this.scene.combatView?.reservePanel?.active) return;
         this.matchPreview.clear();
         if (this.isInputLocked) {
             console.log('Input ignored: Locked');
@@ -499,7 +502,16 @@ export class GridView {
         }
     }
 
-    animateSwap({ r1, c1, r2, c2, second, shot }) {
+    animateSwap({ r1, c1, r2, c2, second, shot, exchange }) {
+        if (exchange) {
+            const sprite = this.sprites[exchange.id];
+            if (sprite) {
+                sprite.setTexture(exchange.type);
+                sprite.setScale(50 * GAME_SETTINGS.GRID_SCALE / Math.max(sprite.width, sprite.height));
+            }
+            if (!this.skipMode) this.scene.combatView?.reservePanel?.receive(exchange);
+            return;
+        }
         if (second) this.animateSwap({ ...second, shot });
         const duration = shot ? 155 : 300;
         const item1 = window.grid.getItemAt(r2, c2); // Note: Logic already swapped, so check NEW positions

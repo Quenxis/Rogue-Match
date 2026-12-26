@@ -73,7 +73,7 @@ export class RunManager {
         this.player.currentHP = this.player.maxHP;
         this.player.gold = (heroData.gold !== undefined) ? heroData.gold : 15; // Default 15
 
-        this.player.deck = heroData && heroData.skills ? [...heroData.skills] : ['SHIELD_SLAM'];
+        this.player.deck = [...heroData.skills];
         // Merge starting relics
         const startingRelics = heroData && heroData.startingRelics ? [...heroData.startingRelics] : [];
         startingRelics.forEach(r => this.addRelic(r));

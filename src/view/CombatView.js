@@ -5,6 +5,7 @@
 
 import { isShot } from '../combat/Sharpshooter.js';
 import { ShotPanel } from './ShotPanel.js';
+import { ReservePanel } from './ReservePanel.js';
 import { animatePerfectShot } from './ShotArt.js';
 import { RagePanel } from './RagePanel.js';
 import { BrewPanel } from './BrewPanel.js';
@@ -273,6 +274,7 @@ export class CombatView {
         this.brewPanel?.root.destroy();
         this.ragePanel?.destroy();
         this.shotPanel?.destroy();
+        this.reservePanel?.destroy();
         // 1. Unbind Events
         EventBus.off(EVENTS.UI_UPDATE, this.updateUIBind);
         EventBus.off(EVENTS.SHOW_NOTIFICATION, this.showNotificationBind);
@@ -368,6 +370,7 @@ export class CombatView {
 
         // 2. Action Bar (Mana + Skills) - Bottom Center
         this.createActionBar(centerX, h * 0.85);
+        if (this.combatManager.reserve) this.reservePanel = new ReservePanel(this);
         if (this.combatManager.arrows !== undefined) this.shotPanel = new ShotPanel(this);
         if (this.combatManager.player.skills.includes(SKILLS.ENRAGE)) this.ragePanel = new RagePanel(this.scene);
         if (this.combatManager.player.skills.includes(SKILLS.DISTILL)) this.brewPanel = new BrewPanel(this.scene);
@@ -656,6 +659,7 @@ export class CombatView {
 
         // --- SPELL ICONS ---
         this.combatManager.player.skills.forEach((skillId, index) => {
+            if (skillId === SKILLS.REFORGE) return;
             const xPos = 80 + (index * 170); // Dynamic Spacing (80, 250, 420...)
             this.createSpellIcon(skillId, xPos, 0);
         });
@@ -679,7 +683,7 @@ export class CombatView {
         if (!this.luckyGem) {
             const add = this.scene.add;
             this.luckyTarget = add.image(0, 0, gem);
-            this.luckyGem = add.container(1170, 918, [
+            this.luckyGem = add.container(this.reservePanel ? 1370 : 1170, 918, [
                 add.rectangle(0, 0, 218, 48, 0x091323, 0.88).setStrokeStyle(1, 0xb8915a),
                 add.text(-82, 0, RELICS.gamblers_die.icon, { font: '26px Arial' }).setOrigin(0.5),
                 this.luckyTarget.setPosition(-35, 0),
@@ -711,7 +715,9 @@ export class CombatView {
             .setResolution(2)
             .setInteractive({ useHandCursor: true })
             .on('pointerdown', pointer => {
-                if (pointer?.button === 2 && (this.ragePanel?.targeting || this.shotPanel?.active)) return;
+                const aiming = this.ragePanel?.targeting || this.shotPanel?.active || this.reservePanel?.active;
+                if (pointer?.button === 2 && aiming) return;
+                this.reservePanel?.cancel();
                 this.combatManager.endTurn();
             })
             .setDepth(100);
@@ -1016,6 +1022,7 @@ export class CombatView {
         // --- ACTION BAR ---
         this.ragePanel?.update();
         this.shotPanel?.update();
+        this.reservePanel?.update();
         if (this.brewPanel && this.brewPanel.strength !== this.combatManager.brew) {
             this.brewPanel.update(this.combatManager.brew);
             this.doctorMotion.brew = this.combatManager.brew;

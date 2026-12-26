@@ -4,6 +4,13 @@
 
 **Rogue-Match** is a single-player turn-based Match-3 roguelike built with **Phaser 3** (`3.80.1` via CDN) and **vanilla ES6 JavaScript modules** (`src/`). Players select a hero, navigate a 12-tier branching map across two acts, fight enemies by matching gems on an 8x8 board, cast mana-based hero skills, and collect passive Relics and Match Mastery traits.
 
+## Next chapter — UI review
+
+The hero identity chapter closes at **v0.4.133** on local `dev`. Start the next thread on
+`codex/ui-rework` in the same workspace. Read the [UI brief](docs/UI_REWORK.md) and
+[owner decision](docs/DECISIONS.md#ui-review-after-hero-identity) after checking `git status --short --branch`.
+Start with a team audit of the live game. The owner will choose the art direction before production.
+
 ## Current State
 
 - Berserker A+ Unstoppable v0.4.121 is on `dev`. Keep this build for external feedback.
@@ -12,19 +19,28 @@
   [current rules](docs/CURRENT_STATE.md).
 - Falconer v0.4.115 keeps unfinished hunts between turns. A fresh hunt aims for one immediate match
   and two targets requiring setup. The owner reported more freedom to play other combinations.
-- Huntress A+ Extended v0.4.126 on `codex/hero-identity-followup` uses silver-white arrows for the
-  quiver, Double Draw and Perfect Shot. The owner found the aiming hints too revealing in v0.4.125,
-  especially for Perfect Shot. Targeting and preview rules are unchanged pending a design decision.
+- Huntress A+ Extended retains the lighter aiming hints introduced in v0.4.127.
+  Legal starts and targets stay highlighted. Perfect Shot appears in the aimed preview and on impact.
+  Check whether removing the advance star and gold border leaves enough room to discover combinations.
   [Rules](docs/CURRENT_STATE.md) and [prior simulations](docs/DECISIONS.md#huntress-exploration-and-reusable-board-ideas)
   include the remaining balance questions. Keep Windrunner and Trapper as future options. Sound is deferred.
+- Knight F v0.4.129 replaces Guardian for new Warrior runs.
+  Start with a Sword. Click or drag the reserve into a match once per turn and keep the replaced gem.
+  Click equipment to reforge for 6 Mana, or drag it to preview both actions before paying.
+  After a few fights the owner wants to keep Knight as the starter for now. In further playtests,
+  ask whether players ever pass up a better board move just to use the exchange before the turn ends.
+  [Hold the Line and Commander](docs/DECISIONS.md#guardian-exploration-and-ideas-for-later) are parked for later.
 
 - Auto end turn waits for cascades, board animations, queued combat actions and Falconer attacks
   before the 300 ms grace period. Manual End Turn still fast-forwards the board.
   At zero moves Hunt requires enough Mana to follow up with Talon Strike. Hover Hunt for the
   combined cost. An affordable strike on existing prey still keeps the turn open.
 
-- Alchemist is playable under Plague Doctor. Compare the next match after Potions or Distill and
-  check the doubled preview after Overcharge. Falconer is playable under Huntress. Compare a natural
+- **v0.4.133** restores the original recipe Alchemist (Experimental Formula, Distill and Overcharge).
+  Plaguebringer keeps Corrupted Flask, Extraction and Outbreak. Both Doctor redesigns are deferred.
+  Knight, Berserker, Huntress and Falconer keep their new playstyles. See the
+  [Doctor design archive](docs/DOCTOR_IDEAS.md) for Contagion, the gravity prototype and other proposals.
+- Falconer is playable under Huntress. Compare a natural
   marked match with Hunt followed by Talon Strike on an enchanted gem. Hover before committing mana.
   Shift+D → CHEATS → Preview Talon Strike remains a separate visual-only test.
   See [Hero identity](docs/DECISIONS.md#hero-identity).
@@ -54,7 +70,7 @@
   From the map use Shift+D → Cheats → Reshape Gem Bag for a free trade. The book shows counts.
   Run stats includes each battle's starting bag, matched gems and manual cascades.
 
-- Browser loop: three heroes, Warrior style selection and two 12-tier acts. The opening screen explains
+- Browser loop: three heroes, six specializations and two 12-tier acts. The opening screen explains
   swap previews. The map shows room progress and a legend. Victory, combat defeat and event defeat
   all show the last room and combat totals. View report opens the latest record before choosing a hero.
   On the map, use Shift+D → Cheats → Play VAULT or Play TREASURE. Each consumes one non-boss,
@@ -94,7 +110,7 @@
   shield rim during guard and the Crystal Burrower's two claws during its attack.
 - The Spider alternates its two hind legs. Check the Huntress's bow against her cloak and the
   Young Dragon's cheek against the near wing at full extension.
-- **Automated tests** — `npm.cmd test` runs 414 tests in 38 files.
+- **Automated tests** — `npm.cmd test` passed 427 tests in 39 files at v0.4.133.
 
 ## How to Run the Game
 

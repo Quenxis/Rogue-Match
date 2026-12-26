@@ -90,6 +90,7 @@ export class CombatManager {
             this.arrows = QUIVER.initial;
             this.useDiscount = true;
         }
+        if (this.player.skills.includes('REFORGE')) this.reserve = ITEM_TYPES.SWORD;
         this.skillSystem = new SkillSystem(this);
         this.isDestroyed = false;
         this.bindEvents();
@@ -99,7 +100,7 @@ export class CombatManager {
         if (this.scene?.gridLogic) {
             this.scene.gridLogic.canSpendMove = () => this.turn === ENTITIES.PLAYER && this.currentMoves > 0
                 && !this.skillSystem.diving && !this.skillSystem.targetSkill && !this.player.enraged;
-            if (this.player.skills.includes('ENRAGE') || this.arrows !== undefined) {
+            if (this.player.skills.includes('ENRAGE') || this.arrows !== undefined || this.reserve) {
                 this.scene.gridLogic.onSettled = () => {
                     if (this.turn !== ENTITIES.PLAYER) return;
                     this.skillSystem.finishPath();
@@ -322,7 +323,7 @@ export class CombatManager {
 
     canInteract() {
         if (this.endingAfterCascade) return false;
-        if ((this.player.skills.includes('ENRAGE') || this.arrows !== undefined)
+        if ((this.player.skills.includes('ENRAGE') || this.arrows !== undefined || this.reserve)
             && this.scene?.gridLogic?.pendingResolution) return false;
         if (this.skillSystem.isTransmuting || this.skillSystem.diving) return false;
         // Prevent interaction if Grid is animating (cascading/swapping/matching)
@@ -1260,7 +1261,8 @@ export class CombatManager {
     destroy() {
         this.isDestroyed = true;
         this.turn = ENTITIES.ENDED;
-        if (this.scene?.gridLogic && (this.player.skills.includes('ENRAGE') || this.arrows !== undefined)) {
+        if (this.scene?.gridLogic && (this.player.skills.includes('ENRAGE')
+            || this.arrows !== undefined || this.reserve)) {
             this.scene.gridLogic.onSettled = null;
         }
 

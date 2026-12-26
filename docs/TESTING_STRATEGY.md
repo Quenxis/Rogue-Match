@@ -1,6 +1,6 @@
 # Rogue-Match — Testing Strategy
 
-Verified against `package.json`, `vitest.config.js`, and `tests/` on `2026-12-21`.
+At v0.4.133, `npm.cmd test` passed all 427 tests across 39 files.
 
 ---
 
@@ -28,7 +28,7 @@ npm.cmd run test:watch
 
 ### Sprint 3 coverage
 
-The suite has 278 tests in 27 files. Vault tests replay eight solutions, reject bad swaps and check
+At Sprint 3 the suite had 278 tests in 27 files. Vault tests replay eight solutions, reject bad swaps and check
 payout, Undo and optional placement. Check the actual board animation and chest in the browser.
 RunSave, RunStats, Guide and MatchPreview cover style persistence, Blood Rage discounts,
 healing, larger HP pools, mixed attack paths, Thorns and revival.
@@ -53,6 +53,23 @@ Relic tests cover opening bonuses, once-per-turn effects, end-of-turn order, let
 Mana overflow and the same-match interaction between Serrated Edge and Serrated Fang.
 Playstyle coverage includes Blade damage after Gold modifiers, Golden Armor before Thorns,
 Spellstring on valid casts, lucky gem selection, preview isolation and the shared move cap.
+
+### Knight
+
+`Knight.test.js` checks reserve lifetime, target restrictions, combined Reforge previews and payment,
+Focus, Spellstring, Blade Waltz, Thornfall, cancellation and ownership. `RunSave.test.js` covers Knight
+and both Guardian checkpoint formats. The balance CLI compares immediate exchanges with adjacent swaps.
+In a browser check both click and drag, the first-wave projection, a cancelled equipment drag, and
+reforging for the next turn after using the exchange. Compare the projected gem with the one received.
+Confirm the normal board still works after cancelling and the next battle starts with a Sword.
+
+### Alchemist
+
+`Alchemy.test.js` covers recipe order, carry-over, double matches, Mana costs,
+capped effects, Toxin and non-scoring blast hits. `RunSave.test.js` checks the restored deck.
+In a browser check the empty flask, Distill, Overcharge and the recipe highlight before a swap.
+Confirm the brew is spent once and Plaguebringer still has Extraction and Outbreak.
+Gravity-specific tests are archived with the [prototype](archive/alchemist-gravity-0.4.132.patch).
 
 ### Sprint 2 coverage
 
@@ -88,7 +105,7 @@ The three cases in `tests/PlaytestVersion.test.js` cover stamping, minor series 
 | `tests/ActTransition.test.js` | 2 | Act 1 Boss -> Act 2 12-tier map transition; non-boss safety check |
 | `tests/AutoEndTurn.test.js` | 7 | Cascades, combat queue, falcon actions, Hunt eligibility, refunds, toggle and manual skip |
 | `tests/Berserker.test.js` | 17 | Bloodstone, Leap, HP costs, mixed paths, zero-move chains, Focus and relics |
-| `tests/Sharpshooter.test.js` | 18 | Shot ranges, Focus, arrows, combined swaps, previews, overlays and Perfect Shot |
+| `tests/Sharpshooter.test.js` | 20 | Shot ranges, Focus, arrows, combined swaps, previews, overlays and Perfect Shot |
 | `tests/Falconer.test.js` | 13 | Mixed prey, persistent hunts, target loss, Focus costs, strike preview and cleanup |
 | `tests/Balance.test.js` | 11 | Caps, turn refunds, Outbreak, Mastery tiers, Toxin, scaling and drafts |
 | `tests/Guide.test.js` | 5 | Guide, skill cost, attack preview and potion offers |
@@ -144,6 +161,7 @@ The team checks mechanics and console errors. Give the owner a short scenario fo
 
 ### Huntress A+ Extended
 
+- Check both shots for plain target outlines. Perfect Shot should appear only after aiming at a qualifying target.
 - Compare a green Longshot target with an orange target. Check cost and final first-wave groups before clicking.
 - In Double Draw, check that only possible starts have dots and the first pair stays projected.
   Undo with Backspace, cancel with Esc or right-click and check that all resources remain.

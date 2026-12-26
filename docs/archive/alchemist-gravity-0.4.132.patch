@@ -1,0 +1,1425 @@
+diff --git a/src/combat/Alchemy.js b/src/combat/Alchemy.js
+index 91f503f..1b91e8d 100644
+--- a/src/combat/Alchemy.js
++++ b/src/combat/Alchemy.js
+@@ -1,62 +1,55 @@
+-import { EVENTS, GAME_SETTINGS, STATUS_TYPES } from '../core/Constants.js';
++import { BLOODSTONE } from '../core/Constants.js';
++import { GridItem, ITEM_TYPES } from '../logic/GridDetails.js';
+ 
+-export const RECIPES = {
+-    SWORD: { name: 'Acid Bomb', amount: 8, unit: 'DMG' },
+-    BOW: { name: 'Poison Arrow', amount: 4, unit: 'Toxin' },
+-    SHIELD: { name: 'Iron Skin', amount: 8, unit: 'Block' },
+-    MANA: { name: 'Arcane Elixir', amount: 3, unit: 'Mana' },
+-    COIN: { name: 'Liquid Gold', amount: 10, unit: 'Gold' },
+-    POTION: { name: 'Elixir of Life', amount: 10, unit: 'HP' }
+-};
++export const MODES = ['UP', 'EQUILIBRIUM', 'DOWN'];
++export const SIDES = ['LEFT', 'RIGHT'];
+ 
+-export function brewBonus(type, strength) {
+-    const { amount, unit } = RECIPES[type];
+-    return `+${amount * strength} ${unit}`;
++// Pack from the landing edge outwards. Only gravity splits the board, never match detection.
++export function settleGems(grid, direction) {
++    const rows = grid.length;
++    const cols = grid[0].length;
++    const moves = [];
++    function pack(row, col, dr, dc) {
++        let toRow = row;
++        let toCol = col;
++        for (; row >= 0 && row < rows && col >= 0 && col < cols; row += dr, col += dc) {
++            const item = grid[row][col];
++            if (item.type === ITEM_TYPES.EMPTY || item.type === BLOODSTONE.type) continue;
++            // Keep the Berserker's fixed Bloodstone in place as the column falls past it.
++            if (grid[toRow][toCol].type === BLOODSTONE.type) {
++                toRow += dr;
++                toCol += dc;
++            }
++            if (toRow !== row || toCol !== col) {
++                grid[toRow][toCol] = item;
++                grid[row][col] = new GridItem(ITEM_TYPES.EMPTY, 'temp_empty');
++                moves.push({ id: item.id, fromRow: row, fromCol: col, toRow, toCol });
++            }
++            toRow += dr;
++            toCol += dc;
++        }
++    }
++
++    if (SIDES.includes(direction)) {
++        const left = direction === 'LEFT';
++        for (let r = 0; r < rows; r++) pack(r, left ? 0 : cols - 1, 0, left ? 1 : -1);
++    } else {
++        const seam = direction === 'EQUILIBRIUM' ? Math.floor(rows / 2) : direction === 'UP' ? 0 : rows;
++        for (let c = 0; c < cols; c++) {
++            pack(seam - 1, c, -1, 0);
++            pack(seam, c, 1, 0);
++        }
++    }
++    return moves;
+ }
+ 
+-// A direct swap resolves one recipe. The first selected gem is now at the second endpoint.
+-export function brewStep({ brew: strength, player }, matches, swap) {
+-    if (!strength) return matches.some(m => m.type === 'POTION') ? { next: 1, note: 'Brew ready' } : null;
+-    const at = (r, c) => matches.find(m => m.r === r && m.c === c && RECIPES[m.type])?.type;
+-    const type = swap && (at(swap.r2, swap.c2) || at(swap.r1, swap.c1));
+-    if (!type) return null;
+-    const recipe = RECIPES[type];
+-    const full = recipe.amount * strength;
+-    let amount = full;
+-    if (type === 'MANA') amount = Math.min(full, Math.max(0, GAME_SETTINGS.MAX_MANA - player.mana));
+-    if (type === 'POTION') amount = Math.min(full, Math.max(0, player.maxHP - player.currentHP));
+-    const note = `${recipe.name} · +${amount} ${recipe.unit}` + (amount < full ? ' (capped)' : '');
+-    return { next: 0, type, amount, note };
++export function entryLane(edge, row, col) {
++    return edge + (edge === 'LEFT' || edge === 'RIGHT' ? row : col);
+ }
+ 
+-export function resolveBrew(combat, step) {
+-    const { player, enemy } = combat;
+-    if (!step || player.isDead) return;
+-    combat.brew = step.next;
+-    combat.notifyRelic('experimental_formula');
+-    combat.logger.log(step.note, 'relic');
+-    const { type, amount } = step;
+-    switch (type) {
+-        case 'SWORD':
+-            if (!enemy.isDead) enemy.takeDamage(amount, player);
+-            break;
+-        case 'BOW':
+-            if (enemy.isDead) break;
+-            enemy.statusManager.applyStack(STATUS_TYPES.TOXIN, amount);
+-            combat.events.emit(EVENTS.TOXIN_APPLIED);
+-            combat.checkToxinOverdose(true);
+-            break;
+-        case 'SHIELD':
+-            player.addBlock(amount);
+-            break;
+-        case 'MANA':
+-            player.addMana(amount);
+-            break;
+-        case 'COIN':
+-            player.addGold(amount);
+-            break;
+-        case 'POTION':
+-            if (amount) player.heal(amount, RECIPES.POTION.name);
+-            break;
+-    }
++export function entryEdge(direction, row, rows) {
++    if (direction === 'LEFT') return 'RIGHT';
++    if (direction === 'RIGHT') return 'LEFT';
++    if (direction === 'UP' || (direction === 'EQUILIBRIUM' && row >= Math.floor(rows / 2))) return 'BOTTOM';
++    return 'TOP';
+ }
+diff --git a/src/combat/CombatManager.js b/src/combat/CombatManager.js
+index 21ab329..36b23be 100644
+--- a/src/combat/CombatManager.js
++++ b/src/combat/CombatManager.js
+@@ -15,7 +15,6 @@ import { settingsManager } from '../core/SettingsManager.js';
+ 
+ import { canBank } from './Sharpshooter.js';
+ import { SkillSystem } from './skills/SkillSystem.js';
+-import { brewStep, resolveBrew } from './Alchemy.js';
+ import { markPrey, catchPrey } from './Falconer.js';
+ import { prepareTechnique, previewTechnique, recordTechniqueMatches } from './EnemyTechniques.js';
+ import { OPPORTUNITIES, resolveOpportunity, startOpportunity, tickOpportunity } from './Opportunities.js';
+@@ -54,8 +53,8 @@ export class CombatManager {
+         this.player.gold = savedPlayer.gold;
+         this.player.mana = 0; // Reset Mana per battle
+         this.player.skills = savedPlayer.deck ? [...savedPlayer.deck] : [];
+-        // Brew strength belongs to the battle, so ending a turn keeps it.
+-        this.brew = 0;
++        this.alchemist = this.player.skills.includes('GRAVITY_SHIFT');
++        this.centrifuge = null;
+         // console.log(`[CombatManager] Player Skills Loaded: ${this.player.skills.join(', ')}`);
+ 
+         // Load Enemy Data
+@@ -100,7 +99,11 @@ export class CombatManager {
+         if (this.scene?.gridLogic) {
+             this.scene.gridLogic.canSpendMove = () => this.turn === ENTITIES.PLAYER && this.currentMoves > 0
+                 && !this.skillSystem.diving && !this.skillSystem.targetSkill && !this.player.enraged;
+-            if (this.player.skills.includes('ENRAGE') || this.arrows !== undefined || this.reserve) {
++            if (this.alchemist) {
++                this.scene.gridLogic.gravity = 'EQUILIBRIUM';
++                this.scene.gridLogic.onMatchSwap = () => this.skillSystem.commitCentrifuge();
++            }
++            if (this.player.skills.includes('ENRAGE') || this.arrows !== undefined || this.reserve || this.alchemist) {
+                 this.scene.gridLogic.onSettled = () => {
+                     if (this.turn !== ENTITIES.PLAYER) return;
+                     this.skillSystem.finishPath();
+@@ -323,7 +326,7 @@ export class CombatManager {
+ 
+     canInteract() {
+         if (this.endingAfterCascade) return false;
+-        if ((this.player.skills.includes('ENRAGE') || this.arrows !== undefined || this.reserve)
++        if ((this.player.skills.includes('ENRAGE') || this.arrows !== undefined || this.reserve || this.alchemist)
+             && this.scene?.gridLogic?.pendingResolution) return false;
+         if (this.skillSystem.isTransmuting || this.skillSystem.diving) return false;
+         // Prevent interaction if Grid is animating (cascading/swapping/matching)
+@@ -377,10 +380,6 @@ export class CombatManager {
+                 this.logger.log(`Perfect Shot · ${QUIVER.perfectDamage} piercing damage`, 'skill');
+                 this.enemy.takeDamage(QUIVER.perfectDamage, this.player, { isPiercing: true, type: 'PERFECT_SHOT' });
+             }
+-            if (playerWave && data.directSwap && runManager.hasRelic('experimental_formula')) {
+-                this.brewResult = brewStep(this, matches, data.swap);
+-                resolveBrew(this, this.brewResult);
+-            }
+             if (data.special) this.resolveSpecials(data.special, playerWave && data.directSwap);
+             if (playerWave) catchPrey(this, data);
+         } finally {
+@@ -429,7 +428,7 @@ export class CombatManager {
+         }
+         if (counts.POTION) {
+             if (runManager.hasRelic('corrupted_flask')) toxin += counts.POTION;
+-            else if (!runManager.hasRelic('experimental_formula')) p.heal(counts.POTION, 'Blast');
++            else p.heal(counts.POTION, 'Blast');
+         }
+         if (toxin && !e.isDead) {
+             e.statusManager.applyStack(STATUS_TYPES.TOXIN, toxin);
+@@ -613,7 +612,7 @@ export class CombatManager {
+                 } else {
+                     // STANDARD LOGIC
+                     const baseHeal = size === 3 ? 2 : size;
+-                    let heal = runManager.hasRelic('experimental_formula') ? 0 : baseHeal;
++                    let heal = baseHeal;
+ 
+                     // Passives
+                     const passivePotionTraits = masteryManager.triggerTraits(TRIGGERS.PASSIVE, type, traits, context);
+@@ -721,6 +720,7 @@ export class CombatManager {
+             return;
+         }
+ 
++        this.centrifuge = null;
+         if (!automatic && canBank(this)) {
+             this.arrows++;
+             this.logger.log("Hunter's Patience · +1 arrow", 'skill');
+@@ -1261,8 +1261,9 @@ export class CombatManager {
+     destroy() {
+         this.isDestroyed = true;
+         this.turn = ENTITIES.ENDED;
++        if (this.alchemist && this.scene?.gridLogic) this.scene.gridLogic.onMatchSwap = null;
+         if (this.scene?.gridLogic && (this.player.skills.includes('ENRAGE')
+-            || this.arrows !== undefined || this.reserve)) {
++            || this.arrows !== undefined || this.reserve || this.alchemist)) {
+             this.scene.gridLogic.onSettled = null;
+         }
+ 
+diff --git a/src/combat/MatchPreview.js b/src/combat/MatchPreview.js
+index a2afaf7..c58b5aa 100644
+--- a/src/combat/MatchPreview.js
++++ b/src/combat/MatchPreview.js
+@@ -34,7 +34,6 @@ class PreviewCombat extends CombatManager {
+         super({ gridLogic: board }, { enemyId: combat.enemyId });
+         this.logger = { log() {} };
+         this.turnState = { ...combat.turnState };
+-        this.brew = combat.brew;
+         if (combat.prey) this.prey = { ...combat.prey, ids: new Set(combat.prey.ids) };
+         this.currentMoves = combat.currentMoves;
+         this.bonusMoves = combat.bonusMoves;
+@@ -73,6 +72,10 @@ class PreviewCombat extends CombatManager {
+             this.player.statusManager.consumeStacks(STATUS_TYPES.FOCUS);
+             this.turnState.castSkill = true;
+         } else {
++            if (swap && combat.centrifuge) {
++                this.centrifuge = combat.centrifuge;
++                this.skillSystem.commitCentrifuge();
++            }
+             if (swap?.shot) payShot(this, swap.shot);
+             if (swap?.exchange?.reforge) {
+                 this.player.mana -= this.skillSystem.calculateCost('REFORGE');
+@@ -215,7 +218,6 @@ function previewWave(combat, tiles, matches, cleared, swap, removed = null, path
+         if (from !== to) rageChange = { from, to };
+     }
+     const notes = [];
+-    if (preview.brewResult) notes.push(preview.brewResult.note);
+     if (preview.preyNote) notes.push(preview.preyNote);
+     for (const tile of special.triggers) {
+         if (tile.axis) notes.push(`Compass · ${SPECIALS[tile.type].name} → ${tile.axis}`);
+@@ -231,7 +233,6 @@ function previewWave(combat, tiles, matches, cleared, swap, removed = null, path
+     return {
+         groups, matches, removed, rageChange, special, notes,
+         perfectShot: !!swap?.shot && !!preview.turnState.perfectShot,
+-        recipe: preview.brewResult?.type,
+         player: changes(combat.player, preview.player),
+         enemy: changes(combat.enemy, preview.enemy),
+         moves: preview.bonusMoves - combat.bonusMoves,
+diff --git a/src/combat/skills/SkillSystem.js b/src/combat/skills/SkillSystem.js
+index 6edfd8f..7ce1ea8 100644
+--- a/src/combat/skills/SkillSystem.js
++++ b/src/combat/skills/SkillSystem.js
+@@ -10,6 +10,7 @@ import { runManager } from '../../core/RunManager.js';
+ import { triggerHourglass } from '../../data/relics.js';
+ import { confirmShot, isShot, payShot, shotOptions, shotPrice } from '../Sharpshooter.js';
+ import { canTarget } from '../Falconer.js';
++import { MODES, SIDES } from '../Alchemy.js';
+ import { EQUIPMENT } from '../Knight.js';
+ import { canChain, destinations, leapMana, planPath, sameCell, spendHP } from '../Berserker.js';
+ 
+@@ -52,6 +53,15 @@ export class SkillSystem {
+         }
+ 
+         const combat = this.combatManager;
++        if (skillId === 'GRAVITY_SHIFT') {
++            if (!MODES.includes(target) || combat.scene.gridLogic.gravity === target) return false;
++        }
++        if (skillId === 'CENTRIFUGE') {
++            if (!SIDES.includes(target)) return false;
++            combat.centrifuge = combat.centrifuge === target ? null : target;
++            combat.emitState();
++            return true;
++        }
+         if (skillId === 'REFORGE' && (!EQUIPMENT.includes(target) || combat.reserve === target)) return false;
+         if (isShot(skillId)) {
+             if (!target) {
+@@ -115,7 +125,11 @@ export class SkillSystem {
+ 
+         // 3. Specific Skill Logic
+         if (this.combatManager.turnState) this.combatManager.turnState.castSkill = true;
+-        if (skillId === 'REFORGE') {
++        if (skillId === 'GRAVITY_SHIFT') {
++            combat.scene.gridLogic.gravity = target;
++            if (combat.centrifuge && !this.canUseSkill('CENTRIFUGE')) combat.centrifuge = null;
++            combat.logger.log(`Gravity Shift · ${target} · ${cost} Mana`, 'skill');
++        } else if (skillId === 'REFORGE') {
+             combat.reserve = target;
+             combat.logger.log(`Reforge · ${target} · ${cost} Mana`, 'skill');
+         } else if (skillId === 'BLOOD_LEAP') {
+@@ -142,6 +156,20 @@ export class SkillSystem {
+         return true;
+     }
+ 
++    // Spend only on a scoring manual swap, before any rewards or Focus from the match.
++    commitCentrifuge() {
++        const combat = this.combatManager;
++        const side = combat.centrifuge;
++        combat.centrifuge = null;
++        if (!side || !this.canUseSkill('CENTRIFUGE')) return;
++        const cost = this.calculateCost('CENTRIFUGE');
++        combat.player.mana -= cost;
++        combat.player.statusManager.consumeStacks(STATUS_TYPES.FOCUS);
++        combat.turnState.castSkill = true;
++        combat.logger.log(`Centrifuge · ${side} · ${cost} Mana`, 'skill');
++        return side;
++    }
++
+     cancelTarget() {
+         this.targetSkill = null;
+     }
+@@ -223,11 +251,6 @@ export class SkillSystem {
+         const { player, enemy } = context;
+ 
+         switch (skillId) {
+-            case 'DISTILL':
+-            case 'OVERCHARGE':
+-                this.combatManager.brew = skillId === 'DISTILL' ? 1 : 2;
+-                logManager.log(skillId === 'DISTILL' ? 'Brew ready' : 'Brew doubled', 'skill');
+-                break;
+             case 'FIREBALL':
+                 enemy.takeDamage(data.damage, player, { type: 'SKILL', skill: 'FIREBALL' });
+                 break;
+@@ -347,10 +370,12 @@ export class SkillSystem {
+                     && !!grid && !grid.pendingResolution
+                     && grid.grid.some(row => row.some(tile => canTarget(prey, skillId, tile)));
+             }
+-            case 'DISTILL':
+-            case 'OVERCHARGE':
+-                return context.player.skills.includes(skillId) && runManager.hasRelic('experimental_formula')
+-                    && this.combatManager.brew === (skillId === 'DISTILL' ? 0 : 1);
++            case 'GRAVITY_SHIFT':
++            case 'CENTRIFUGE': {
++                const { scene, currentMoves, isDestroyed } = this.combatManager;
++                return context.player.skills.includes(skillId) && !isDestroyed && currentMoves > 0
++                    && !!scene?.gridLogic && !scene.gridLogic.pendingResolution;
++            }
+             case 'BLOOD_LEAP':
+             case 'ENRAGE': {
+                 const { scene, player, turnState } = this.combatManager;
+diff --git a/src/core/Constants.js b/src/core/Constants.js
+index e59d618..92733c4 100644
+--- a/src/core/Constants.js
++++ b/src/core/Constants.js
+@@ -94,8 +94,8 @@ export const SKILLS = {
+     DOUBLE_DRAW: 'DOUBLE_DRAW',
+     HUNT: 'HUNT',
+     TALON_STRIKE: 'TALON_STRIKE',
+-    DISTILL: 'DISTILL',
+-    OVERCHARGE: 'OVERCHARGE',
++    GRAVITY_SHIFT: 'GRAVITY_SHIFT',
++    CENTRIFUGE: 'CENTRIFUGE',
+     EXTRACTION: 'EXTRACTION',
+     OUTBREAK: 'OUTBREAK'
+ };
+@@ -193,17 +193,17 @@ export const SKILL_DATA = {
+         name: 'Talon Strike',
+         desc: `Remove a marked gem for ${PREY.direct} piercing DMG.\nTrigger its enchantment without making a match.`
+     },
+-    DISTILL: {
+-        cost: 4,
+-        icon: 'POTION',
+-        name: 'Distill',
+-        desc: 'Prepare a brew without matching Potions.\nRequires an empty flask.'
++    GRAVITY_SHIFT: {
++        cost: 3,
++        icon: 'gravity_shift',
++        name: 'Gravity Shift',
++        desc: 'Choose Up, Down or Equilibrium. Gravity stays until changed.'
+     },
+-    OVERCHARGE: {
+-        cost: 6,
+-        icon: 'enchanted_MANA',
+-        name: 'Overcharge',
+-        desc: 'Double your prepared brew.\nCan only be used once per brew.'
++    CENTRIFUGE: {
++        cost: 5,
++        icon: 'centrifuge',
++        name: 'Centrifuge',
++        desc: 'Your next match pulls gems left or right once. Cascades use your chosen gravity.'
+     },
+     EXTRACTION: {
+         cost: 3,
+diff --git a/src/data/heroes.js b/src/data/heroes.js
+index 58a39d2..1e6212b 100644
+--- a/src/data/heroes.js
++++ b/src/data/heroes.js
+@@ -52,8 +52,8 @@ export const ALTERNATES = {
+     plague_doctor: {
+         ...HEROES.plague_doctor,
+         specialization: 'alchemist',
+-        style: 'Match Potions to prepare a brew. Your next match chooses its effect.',
+-        skills: ['DISTILL', 'OVERCHARGE'],
++        style: 'Gems fall toward the center. Change gravity or pull sideways for one match.',
++        skills: ['GRAVITY_SHIFT', 'CENTRIFUGE'],
+         startingRelics: ['experimental_formula']
+     }
+ };
+diff --git a/src/data/relics.js b/src/data/relics.js
+index f34b734..be7306d 100644
+--- a/src/data/relics.js
++++ b/src/data/relics.js
+@@ -271,10 +271,11 @@ export const RELICS = {
+         hooks: {},
+         heroSpecific: true
+     },
++    // Retain the Alchemist starting relic ID across the redesign.
+     'experimental_formula': {
+-        name: 'Experimental Formula',
+-        description: 'Match Potions to brew instead of healing. Your next manual match picks the recipe. '
+-            + 'Blasts and cascades skip brewing.',
++        name: 'Equilibrium',
++        description: 'Start each battle with gravity pulling both halves toward the center. '
++            + 'Matches can cross the middle. Potions heal normally.',
+         icon: '⚗️',
+         color: 0x73edbb,
+         type: 'PASSIVE',
+diff --git a/src/logic/BuildGuide.js b/src/logic/BuildGuide.js
+index 42a12ee..b52b7e3 100644
+--- a/src/logic/BuildGuide.js
++++ b/src/logic/BuildGuide.js
+@@ -20,7 +20,7 @@ const matchRelics = {
+ function relatedRelics(type, size) {
+     const ids = [...matchRelics[type]];
+     if (size >= 4) ids.push('vampire_ring');
+-    ids.push('gamblers_die', 'experimental_formula');
++    ids.push('gamblers_die');
+     return ids.filter(id => runManager.hasRelic(id));
+ }
+ 
+diff --git a/src/logic/GridData.js b/src/logic/GridData.js
+index 63aedc8..ffc9655 100644
+--- a/src/logic/GridData.js
++++ b/src/logic/GridData.js
+@@ -8,6 +8,7 @@ import { EventBus } from '../core/EventBus.js';
+ import { BLOODSTONE, EVENTS, GAME_SETTINGS, GRID_SETTLE_MS } from '../core/Constants.js';
+ import { ITEM_TYPES, GridItem } from './GridDetails.js';
+ import { runManager } from '../core/RunManager.js';
++import { settleGems, entryEdge, entryLane } from '../combat/Alchemy.js';
+ import { shotSwap } from '../combat/Sharpshooter.js';
+ import { gemPool } from './GemBag.js';
+ import { planSpecials, transformSurvivors } from './SpecialGems.js';
+@@ -23,6 +24,7 @@ export class GridData {
+         this.isFastForward = false;
+         this.isDestroyed = false;
+         this.freeSetupUsed = false;
++        this.gravity = 'DOWN';
+ 
+         // Expose to global scope for CombatManager logic
+         window.grid = this;
+@@ -32,6 +34,7 @@ export class GridData {
+     destroy() {
+         this.isDestroyed = true;
+         this.canSpendMove = null;
++        this.onMatchSwap = null;
+         this.onSettled = null;
+         if (window.grid === this) {
+             delete window.grid;
+@@ -274,6 +277,7 @@ export class GridData {
+         const cost = matches.length ? 1 : this.setupCost(a, b);
+         const swap = { r1, c1, r2, c2 };
+         if (cost === 0) this.freeSetupUsed = true;
++        if (matches.length && this.onMatchSwap) swap.firstFall = this.onMatchSwap();
+         EventBus.emit(EVENTS.ITEM_SWAPPED, { ...swap, free: cost === 0, accepted: cost !== null });
+ 
+         if (matches.length) {
+@@ -407,13 +411,12 @@ export class GridData {
+         const update = item => EventBus.emit(EVENTS.GRID_ITEM_UPDATED, { item });
+         transformSurvivors(this.grid, special.triggers, update, directSwap);
+ 
+-        await this.settleGrid(special.blasts, swapWave);
++        await this.settleGrid(special.blasts, swapWave, swap?.firstFall);
+     }
+ 
+-    async settleGrid(blasts, swapWave) {
+-        // Existing and incoming gems fall as one stack in each column.
+-        this.applyGravity();
+-        this.refill(blasts);
++    async settleGrid(blasts, swapWave, direction = this.gravity) {
++        this.applyGravity(direction);
++        this.refill(blasts, direction);
+         await new Promise(resolve => setTimeout(resolve, this.isFastForward ? 1 : GRID_SETTLE_MS));
+         if (this.isDestroyed) return;
+ 
+@@ -639,44 +642,14 @@ export class GridData {
+         // We might want a small delay? But logic is sync.
+         // Let's just reshuffle immediately.
+ 
+-        this.applyGravity(); // Ensure gaps are at top (standardize)
++        this.applyGravity();
+         this.refill();       // FILL EMPTY TILES (Crucial fix for Empty Grid deadlock)
+         this.reshuffle(true, depth + 1); // Silent Reshuffle with bounded depth to prevent infinite recursion
+     }
+ 
+ 
+-    applyGravity() {
+-        const moves = []; // { id, fromRow, fromCol, toRow, toCol }
+-
+-        // Process each column
+-        for (let c = 0; c < this.cols; c++) {
+-            let writeRow = this.rows - 1;
+-
+-            // From bottom to top
+-            for (let r = this.rows - 1; r >= 0; r--) {
+-                const item = this.grid[r][c];
+-
+-                if (item.type !== ITEM_TYPES.EMPTY && item.type !== BLOODSTONE.type) {
+-                    if (this.grid[writeRow][c].type === BLOODSTONE.type) writeRow--;
+-                    // If we have a gap below, move this item down
+-                    if (writeRow !== r) {
+-                        // Move item in grid
+-                        this.grid[writeRow][c] = item;
+-                        this.grid[r][c] = new GridItem(ITEM_TYPES.EMPTY, 'temp_empty');
+-
+-                        moves.push({
+-                            id: item.id,
+-                            fromRow: r,
+-                            fromCol: c,
+-                            toRow: writeRow,
+-                            toCol: c
+-                        });
+-                    }
+-                    writeRow--;
+-                }
+-            }
+-        }
+-
++    applyGravity(direction = this.gravity) {
++        const moves = settleGems(this.grid, direction);
+         if (moves.length > 0) {
+             // console.log('Gravity applied', moves);
+             EventBus.emit(EVENTS.GRID_GRAVITY, { moves });
+@@ -685,10 +658,13 @@ export class GridData {
+         return 0;
+     }
+ 
+-    refill(blasts = []) {
++    refill(blasts = [], direction = this.gravity) {
+         // A blast can set off any existing special, but its own replacements are ordinary.
+-        const plain = Array(this.cols).fill(0);
+-        for (const tile of blasts) plain[tile.c]++;
++        const plain = new Map();
++        for (const { r, c } of blasts) {
++            const lane = entryLane(entryEdge(direction, r, this.rows), r, c);
++            plain.set(lane, (plain.get(lane) ?? 0) + 1);
++        }
+         const newItems = [];
+         let idCounter = Date.now();
+ 
+@@ -723,13 +699,17 @@ export class GridData {
+                     } while (!valid && attempts < 10);
+ 
+                     const id = `item_${idCounter++}_${r}_${c}`;
+-                    const newItem = plain[c] > 0
++                    const edge = entryEdge(direction, r, this.rows);
++                    const lane = entryLane(edge, r, c);
++                    const remaining = plain.get(lane) ?? 0;
++                    const newItem = remaining > 0
+                         ? new GridItem(randomType, id) : this.drawnGem(randomType, id);
+-                    if (plain[c] > 0) plain[c]--;
++                    if (remaining) plain.set(lane, remaining - 1);
+                     this.grid[r][c] = newItem;
+ 
+                     newItems.push({
+                         item: newItem,
++                        edge,
+                         row: r,
+                         col: c
+                     });
+diff --git a/src/logic/RewardService.js b/src/logic/RewardService.js
+index 426ca37..85cbda0 100644
+--- a/src/logic/RewardService.js
++++ b/src/logic/RewardService.js
+@@ -118,8 +118,11 @@ export class RewardService {
+     }
+ 
+     _generateTraitReward(rarity, drafted, opening) {
++        // Gravity Alchemists need Plague Flasks before a Toxin payoff can help them.
++        const noToxin = runManager.hasRelic('experimental_formula') && !runManager.enchanted.POTION;
+         const available = Array.from(masteryManager.traits.values()).filter(trait =>
+             masteryManager.isAvailableToHero(trait) && !runManager.matchMasteries.has(trait.id)
++            && !(noToxin && (trait.id === 'doctor_antidote' || trait.id === 'doctor_scalpel'))
+             && !drafted.some(choice => choice.id === trait.id)
+         );
+         // Exhausted pools fall back to another non-Epic trait, never unlock Epics early.
+diff --git a/src/scenes/BootScene.js b/src/scenes/BootScene.js
+index 12d779d..f23b472 100644
+--- a/src/scenes/BootScene.js
++++ b/src/scenes/BootScene.js
+@@ -5,6 +5,7 @@
+  */
+ 
+ import { audioManager } from '../core/AudioManager.js';
++import { createGravityTextures } from '../view/BrewPanel.js';
+ import { createShotTextures } from '../view/ShotArt.js';
+ import { createSpecialTextures } from '../view/SpecialGemArt.js';
+ 
+@@ -71,6 +72,7 @@ export class BootScene extends Phaser.Scene {
+     create() {
+         createSpecialTextures(this);
+         createShotTextures(this);
++        createGravityTextures(this);
+         const emblem = this.textures.createCanvas('ability_reforge', 128, 128);
+         const brush = emblem.getContext();
+         brush.drawImage(this.textures.get('SHIELD').getSourceImage(), 0, 0, 116, 116);
+diff --git a/src/view/BrewPanel.js b/src/view/BrewPanel.js
+index 99631f7..8f69fba 100644
+--- a/src/view/BrewPanel.js
++++ b/src/view/BrewPanel.js
+@@ -1,50 +1,206 @@
+-import { RECIPES, brewBonus } from '../combat/Alchemy.js';
++import { SIDES } from '../combat/Alchemy.js';
++import { GEM_DROP, SKILL_DATA } from '../core/Constants.js';
+ 
+-const mint = '#9befcd';
+-const gold = '#ffdb91';
++const mint = 0x7af1d1;
++const amber = 0xffc46e;
++const names = { UP: 'Up', EQUILIBRIUM: 'Equilibrium', DOWN: 'Down', LEFT: 'Left', RIGHT: 'Right' };
++const help = {
++    UP: 'Gems rise. New gems enter from below.',
++    EQUILIBRIUM: 'Both halves fall inward. Matches can cross the center.',
++    DOWN: 'Gems fall. New gems enter from above.',
++    LEFT: 'Pull left on your next match only. Pay on match.',
++    RIGHT: 'Pull right on your next match only. Pay on match.'
++};
+ 
+-export class BrewPanel {
+-    constructor(scene) {
+-        const add = scene.add;
++function arrow(g, x, y, direction, color, size = 1) {
++    const dx = direction === 'LEFT' ? -size : direction === 'RIGHT' ? size : 0;
++    const dy = direction === 'UP' ? -size : direction === 'DOWN' ? size : 0;
++    g.lineStyle(4 * size, color).lineBetween(x - 12 * dx, y - 12 * dy, x + 3 * dx, y + 3 * dy);
++    g.fillStyle(color).fillTriangle(x + 14 * dx, y + 14 * dy,
++        x + dx - 10 * dy, y + dy + 10 * dx, x + dx + 10 * dy, y + dy - 10 * dx);
++}
++
++// Share the control glyphs with the skill guide, including before a battle starts.
++export function createGravityTextures(scene) {
++    for (const [skill, color] of [['GRAVITY_SHIFT', mint], ['CENTRIFUGE', amber]]) {
++        const key = SKILL_DATA[skill].icon;
++        if (scene.textures.exists(key)) continue;
++        const g = scene.make.graphics({ add: false });
++        g.fillStyle(0x0b1c28).fillCircle(48, 48, 46);
++        g.lineStyle(3, color).strokeCircle(48, 48, 44);
++        if (skill === 'GRAVITY_SHIFT') {
++            arrow(g, 48, 27, 'DOWN', color, 1.15);
++            arrow(g, 48, 69, 'UP', color, 1.15);
++            g.lineStyle(3, color).lineBetween(22, 48, 74, 48);
++        } else {
++            arrow(g, 48, 34, 'RIGHT', color, 1.65);
++            arrow(g, 48, 62, 'LEFT', color, 1.65);
++        }
++        g.generateTexture(key, 96, 96);
++        g.destroy();
++    }
++}
++
++export class GravityPanel {
++    constructor(view) {
++        this.view = view;
++        this.scene = view.scene;
++        this.combat = view.combatManager;
++        const { add, input, gridView } = this.scene;
++        this.root = add.container(gridView.gridCenterX - 304, 866).setDepth(101);
++        this.rail = add.graphics().setDepth(3);
+         const frame = add.graphics();
+-        frame.fillStyle(0x0b1722, 0.96).fillRoundedRect(0, 0, 466, 138, 14);
+-        frame.lineStyle(2, 0x597c79).strokeRoundedRect(0, 0, 466, 138, 14);
+-        this.root = add.container(70, 859, [frame]).setDepth(100);
+-        const text = (x, y, font, color, value = '') => {
+-            const line = add.text(x, y, value, { font, color }).setOrigin(0, 0.5).setResolution(2);
+-            this.root.add(line);
+-            return line;
+-        };
+-        this.title = text(21, 25, 'bold 22px Georgia', mint);
+-        this.hint = text(21, 72, '22px Arial', '#edf4f9', 'Match Potions or cast Distill.');
+-        this.detail = text(21, 105, '20px Arial', '#afc6ce', 'Your next match chooses the effect.');
+-        this.recipes = Object.keys(RECIPES).map((type, i) => {
+-            const x = 26 + (i % 3) * 148;
+-            const y = 66 + Math.floor(i / 3) * 42;
+-            const glow = add.rectangle(x + 57, y, 143, 40, 0x36554a).setVisible(false);
+-            const icon = add.image(x + 6, y, type);
+-            icon.setScale(34 / Math.max(icon.width, icon.height));
+-            this.root.add([glow, icon]);
+-            return { type, glow, icon, label: text(x + 29, y, 'bold 20px Arial', '#f4f3e7') };
++        frame.fillStyle(0x07121d, 0.97).fillRoundedRect(0, 0, 608, 168, 15);
++        frame.lineStyle(2, 0xb59159).strokeRoundedRect(0, 0, 608, 168, 15);
++        frame.lineStyle(1, 0x526071).lineBetween(359, 12, 359, 115).lineBetween(16, 125, 592, 125);
++        this.root.add(frame);
++        this.costs = {};
++        for (const [skill, x, priceX] of [['GRAVITY_SHIFT', 112, 277], ['CENTRIFUGE', 441, 558]]) {
++            this.label(x, 26, 'bold 24px Georgia', '#ffe1a3', SKILL_DATA[skill].name);
++            this.costs[skill] = this.label(priceX, 27, 'bold 19px Arial', '#94dfff');
++        }
++        this.hint = this.label(304, 146, '19px Arial', '#dcecf2');
++        this.buttons = [
++            this.button('UP', 60, 80), this.button('EQUILIBRIUM', 178, 142),
++            this.button('DOWN', 296, 80), this.button('LEFT', 427, 100), this.button('RIGHT', 539, 100)
++        ];
++        this.preventMenu = event => event.preventDefault();
++        this.scene.game.canvas.addEventListener('contextmenu', this.preventMenu);
++        input.on('pointerdown', this.rightClick, this);
++        input.keyboard?.on('keydown-ESC', this.cancel, this);
++    }
++
++    label(x, y, font, color, value = '') {
++        const label = this.scene.add.text(x, y, value, { font, color }).setOrigin(0.5).setResolution(2);
++        this.root.add(label);
++        return label;
++    }
++
++    button(id, x, width) {
++        const side = SIDES.includes(id);
++        const skill = side ? 'CENTRIFUGE' : 'GRAVITY_SHIFT';
++        const paint = this.scene.add.graphics();
++        const hit = this.scene.add.zone(x, 81, width, 70).setInteractive({ useHandCursor: true });
++        this.root.add([paint, hit]);
++        const label = this.label(x, 101, 'bold 18px Arial', '#ffffff', names[id]);
++        hit.on('pointerover', () => {
++            this.hover = id;
++            this.update();
++        });
++        hit.on('pointerout', () => {
++            this.hover = null;
++            this.update();
+         });
+-        this.update(0);
+-    }
+-
+-    update(strength) {
+-        this.strength = strength;
+-        this.title.setColor(strength === 2 ? gold : mint)
+-            .setText(['Empty flask', 'Brew ready', 'Overcharged brew  ×2'][strength]);
+-        this.hint.setVisible(!strength);
+-        this.detail.setVisible(!strength);
+-        for (const { type, icon, label } of this.recipes) {
+-            icon.setVisible(!!strength);
+-            label.setText(brewBonus(type, strength)).setVisible(!!strength);
++        hit.on('pointerdown', pointer => {
++            if (pointer.button === 2 || this.blocked()) return;
++            if (this.combat.skillSystem.execute(skill, id)) {
++                this.scene.gridView.matchPreview.clear();
++                if (!side) this.view.doctorMotion?.cast();
++            }
++        });
++        return { id, skill, x, width, paint, label, side };
++    }
++
++    blocked() {
++        const bar = this.scene.topBar;
++        return bar?.guideContainer?.visible || bar?.settingsContainer?.visible || bar?.masteryDeck?.visible;
++    }
++
++    rightClick(pointer) {
++        if (pointer.button === 2) this.cancel();
++    }
++
++    cancel() {
++        if (!this.combat.centrifuge || this.blocked() || !this.combat.canInteract()) return;
++        this.combat.centrifuge = null;
++        this.scene.gridView.matchPreview.clear();
++        this.combat.emitState();
++    }
++
++    update() {
++        const { centrifuge, skillSystem: skills } = this.combat;
++        const mode = this.scene.gridLogic.gravity;
++        const spin = this.spinning || centrifuge;
++        if (this.view.doctorMotion) this.view.doctorMotion.spinning = !!spin;
++        const ready = this.combat.canInteract();
++        for (const [id, label] of Object.entries(this.costs)) {
++            const cost = skills.calculateCost(id);
++            label.setText(cost + ' Mana').setColor(cost < SKILL_DATA[id].cost ? '#dfabff' : '#94dfff');
++        }
++        for (const { id, skill, x, width, paint, label, side } of this.buttons) {
++            const on = (side ? spin : mode) === id;
++            const enabled = ready && skills.canUseSkill(skill);
++            const hover = this.hover === id;
++            const accent = side ? amber : mint;
++            const ink = on || (hover && enabled) ? accent : 0xc3d7e5;
++            paint.clear().setAlpha(enabled || on || hover ? 1 : 0.53);
++            paint.fillStyle(on ? (side ? 0x50321c : 0x09423e) : hover ? 0x233d51 : 0x142737);
++            paint.fillRoundedRect(x - width / 2, 46, width, 70, 9);
++            paint.lineStyle(on ? 3 : 1, on || (hover && enabled) ? accent : 0x577184);
++            paint.strokeRoundedRect(x - width / 2, 46, width, 70, 9);
++            if (id === 'EQUILIBRIUM') {
++                arrow(paint, x, 60, 'DOWN', ink, 0.58);
++                arrow(paint, x, 80, 'UP', ink, 0.58);
++                paint.lineStyle(2, ink).lineBetween(x - 15, 70, x + 15, 70);
++            } else arrow(paint, x, 69, id, ink);
++            label.setAlpha(paint.alpha).setColor(on ? (side ? '#ffdb98' : '#9dffe5') : '#e3eff7');
+         }
+-        this.highlight();
++        let hint = help[this.hover || mode];
++        if (spin && this.hover && !SIDES.includes(this.hover) && this.hover !== mode
++            && this.combat.player.mana - skills.calculateCost('GRAVITY_SHIFT') < SKILL_DATA.CENTRIFUGE.cost) {
++            hint = 'Changing gravity will cancel Centrifuge (not enough Mana).';
++        } else if (spin) {
++            hint = this.spinning ? names[spin] + ' once, then ' + names[mode]
++                : 'Next match: ' + names[spin] + ' once, then ' + names[mode] + '  ·  Esc to cancel';
++        }
++        this.hint.setText(hint).setColor(spin ? '#ffe0a6' : '#dcecf2');
++        this.drawRails(spin || mode);
++    }
++
++    // Direction markers stay outside the playable cells and never predict a match.
++    drawRails(direction) {
++        const g = this.rail.clear();
++        const { gridCenterX: x, gridCenterY: y, tileSize, cols } = this.scene.gridView;
++        const offset = cols * tileSize / 2 + 19;
++        const horizontal = SIDES.includes(direction);
++        for (const sign of [-1, 1]) {
++            const left = x + sign * offset;
++            const color = horizontal ? amber : mint;
++            g.fillStyle(0x08151f, 0.92).fillRoundedRect(left - 11, y - 138, 22, 276, 10);
++            g.lineStyle(1, color, 0.55).strokeRoundedRect(left - 11, y - 138, 22, 276, 10);
++            for (const half of [-1, 1]) {
++                const dir = direction === 'EQUILIBRIUM' ? (half < 0 ? 'DOWN' : 'UP') : direction;
++                for (const distance of [0.48, 1.16]) {
++                    arrow(g, left, y + half * tileSize * distance, dir, color, horizontal ? 0.69 : 0.81);
++                }
++            }
++            if (direction === 'EQUILIBRIUM') {
++                g.lineStyle(3, color).lineBetween(left - 9, y, left + 9, y);
++            }
++        }
++    }
++
++    beginSpin(side) {
++        this.spinning = side;
++        this.view.doctorMotion?.cast();
++        this.update();
++    }
++
++    finishSpin() {
++        if (!this.spinning || this.timer) return;
++        this.timer = this.scene.time.delayedCall(GEM_DROP.delay + GEM_DROP.duration, () => {
++            this.timer = null;
++            this.spinning = null;
++            this.update();
++        });
+     }
+ 
+-    highlight(recipe) {
+-        if (!this.root.scene) return;
+-        for (const { type, glow } of this.recipes) glow.setVisible(!!this.strength && type === recipe);
++    destroy() {
++        this.timer?.remove(false);
++        this.scene.game.canvas.removeEventListener('contextmenu', this.preventMenu);
++        this.scene.input.off('pointerdown', this.rightClick, this);
++        this.scene.input.keyboard?.off('keydown-ESC', this.cancel, this);
++        this.rail.destroy();
++        this.root.destroy();
+     }
+ }
+diff --git a/src/view/CombatView.js b/src/view/CombatView.js
+index 69fb455..d55e15e 100644
+--- a/src/view/CombatView.js
++++ b/src/view/CombatView.js
+@@ -8,7 +8,7 @@ import { ShotPanel } from './ShotPanel.js';
+ import { ReservePanel } from './ReservePanel.js';
+ import { animatePerfectShot } from './ShotArt.js';
+ import { RagePanel } from './RagePanel.js';
+-import { BrewPanel } from './BrewPanel.js';
++import { GravityPanel } from './BrewPanel.js';
+ import { EventBus } from '../core/EventBus.js';
+ import { EVENTS, ASSETS, SKILLS, SKILL_DATA, ENTITIES, STATUS_TYPES, GAME_SETTINGS, QUIVER } from '../core/Constants.js';
+ import { runManager } from '../core/RunManager.js';
+@@ -271,7 +271,7 @@ export class CombatView {
+     }
+ 
+     destroy() {
+-        this.brewPanel?.root.destroy();
++        this.gravityPanel?.destroy();
+         this.ragePanel?.destroy();
+         this.shotPanel?.destroy();
+         this.reservePanel?.destroy();
+@@ -373,7 +373,7 @@ export class CombatView {
+         if (this.combatManager.reserve) this.reservePanel = new ReservePanel(this);
+         if (this.combatManager.arrows !== undefined) this.shotPanel = new ShotPanel(this);
+         if (this.combatManager.player.skills.includes(SKILLS.ENRAGE)) this.ragePanel = new RagePanel(this.scene);
+-        if (this.combatManager.player.skills.includes(SKILLS.DISTILL)) this.brewPanel = new BrewPanel(this.scene);
++        if (this.combatManager.alchemist) this.gravityPanel = new GravityPanel(this);
+ 
+         // 3. Turn Controls (Moves + End Turn) - Bottom Right
+         this.createTurnControls(w * 0.9, h * 0.85);
+@@ -659,7 +659,7 @@ export class CombatView {
+ 
+         // --- SPELL ICONS ---
+         this.combatManager.player.skills.forEach((skillId, index) => {
+-            if (skillId === SKILLS.REFORGE) return;
++            if (skillId === SKILLS.REFORGE || this.combatManager.alchemist) return;
+             const xPos = 80 + (index * 170); // Dynamic Spacing (80, 250, 420...)
+             this.createSpellIcon(skillId, xPos, 0);
+         });
+@@ -683,7 +683,7 @@ export class CombatView {
+         if (!this.luckyGem) {
+             const add = this.scene.add;
+             this.luckyTarget = add.image(0, 0, gem);
+-            this.luckyGem = add.container(this.reservePanel ? 1370 : 1170, 918, [
++            this.luckyGem = add.container(this.reservePanel || this.gravityPanel ? 1370 : 1170, 918, [
+                 add.rectangle(0, 0, 218, 48, 0x091323, 0.88).setStrokeStyle(1, 0xb8915a),
+                 add.text(-82, 0, RELICS.gamblers_die.icon, { font: '26px Arial' }).setOrigin(0.5),
+                 this.luckyTarget.setPosition(-35, 0),
+@@ -716,7 +716,7 @@ export class CombatView {
+             .setInteractive({ useHandCursor: true })
+             .on('pointerdown', pointer => {
+                 const aiming = this.ragePanel?.targeting || this.shotPanel?.active || this.reservePanel?.active;
+-                if (pointer?.button === 2 && aiming) return;
++                if (pointer?.button === 2 && (aiming || this.gravityPanel)) return;
+                 this.reservePanel?.cancel();
+                 this.combatManager.endTurn();
+             })
+@@ -1023,11 +1023,7 @@ export class CombatView {
+         this.ragePanel?.update();
+         this.shotPanel?.update();
+         this.reservePanel?.update();
+-        if (this.brewPanel && this.brewPanel.strength !== this.combatManager.brew) {
+-            this.brewPanel.update(this.combatManager.brew);
+-            this.doctorMotion.brew = this.combatManager.brew;
+-            if (this.combatManager.brew) this.doctorMotion.cast();
+-        }
++        this.gravityPanel?.update();
+         if (this.actionBar) {
+             const focus = player.statusManager.getStack(STATUS_TYPES.FOCUS);
+             this.manaText.setText(`${player.mana}/${GAME_SETTINGS.MAX_MANA}`);
+@@ -1336,8 +1332,7 @@ export class CombatView {
+         const berserker = skillId === SKILLS.BLOOD_LEAP || skillId === SKILLS.ENRAGE;
+         if (this.scene.textures.exists(data.icon)) {
+             const falcon = skillId === SKILLS.HUNT || skillId === SKILLS.TALON_STRIKE;
+-            const labeled = berserker || falcon || isShot(skillId)
+-                || skillId === SKILLS.DISTILL || skillId === SKILLS.OVERCHARGE;
++            const labeled = berserker || falcon || isShot(skillId);
+             const inset = labeled ? 15 : 0;
+             const iconSize = falcon ? 112 : 120 - 2 * inset;
+             icon = this.scene.add.image(-inset, labeled ? 0 : inset, data.icon, data.frame)
+diff --git a/src/view/DoctorMotion.js b/src/view/DoctorMotion.js
+index d2047ea..b0843f3 100644
+--- a/src/view/DoctorMotion.js
++++ b/src/view/DoctorMotion.js
+@@ -209,7 +209,7 @@ export class DoctorMotion {
+ 
+     drawDetails(t, lift, cast) {
+         const g = this.bubbles.clear();
+-        const charged = this.brew === 2;
++        const charged = this.spinning;
+         const glow = charged ? 0xffae33 : 0x8cff3e;
+         // Cork at (379, 141) in source coordinates. Keep the particles relative to the grip.
+         for (let i = 0; i < 4; i++) {
+@@ -220,7 +220,7 @@ export class DoctorMotion {
+             g.fillStyle(charged ? glow : 0x67ff4a, alpha * 0.2).fillCircle(x, y, 7);
+             g.fillStyle(charged ? 0xffef99 : 0xa4ff75, alpha * 0.94).fillCircle(x, y, 3.7 - 1.8 * age);
+         }
+-        const light = (this.brew ? 0.24 : 0.04) + 0.03 * Math.sin(t * 4) + 0.06 * lift + 0.1 * cast;
++        const light = (charged ? 0.24 : 0.04) + 0.03 * Math.sin(t * 4) + 0.06 * lift + 0.1 * cast;
+         for (let radius = 36; radius >= 12; radius -= 6) {
+             g.fillStyle(glow, light * (1 - radius / 40)).fillCircle(10, 32, radius);
+         }
+diff --git a/src/view/GridView.js b/src/view/GridView.js
+index f023732..0918b31 100644
+--- a/src/view/GridView.js
++++ b/src/view/GridView.js
+@@ -6,6 +6,7 @@
+ 
+ import { EventBus } from '../core/EventBus.js';
+ import { EVENTS, ENTITIES, GAME_SETTINGS, GEM_DROP, GRID_SETTLE_MS } from '../core/Constants.js';
++import { entryLane } from '../combat/Alchemy.js';
+ import { MatchPreviewView } from './MatchPreviewView.js';
+ import { animateSpecials, gemTexture } from './SpecialGemArt.js';
+ 
+@@ -502,7 +503,8 @@ export class GridView {
+         }
+     }
+ 
+-    animateSwap({ r1, c1, r2, c2, second, shot, exchange }) {
++    animateSwap({ r1, c1, r2, c2, second, shot, exchange, firstFall }) {
++        if (firstFall) this.scene.combatView?.gravityPanel?.beginSpin(firstFall);
+         if (exchange) {
+             const sprite = this.sprites[exchange.id];
+             if (sprite) {
+@@ -703,7 +705,9 @@ export class GridView {
+                 if (sprite) {
+                     sprite.setData('row', move.toRow);
+                     sprite.setData('col', move.toCol);
+-                    sprite.y = this.getY(move.toRow); // Snap
++                    sprite.x = this.getX(move.toCol);
++                    sprite.y = this.getY(move.toRow);
++                    this.overlays[move.id]?.setPosition(sprite.x, sprite.y);
+                 }
+             });
+             return;
+@@ -725,6 +729,7 @@ export class GridView {
+ 
+                 this.scene.tweens.add({
+                     targets: tweenTargets,
++                    x: this.getX(move.toCol),
+                     y: this.getY(move.toRow),
+                     ...GEM_DROP
+                 });
+@@ -734,6 +739,7 @@ export class GridView {
+ 
+     animateRefill({ newItems }) {
+         if (!this.scene || !this.scene.sys) return;
++        this.scene.combatView?.gravityPanel?.finishSpin();
+         if (this.skipMode) {
+             newItems.forEach(entry => {
+                 const { item, row, col } = entry;
+@@ -751,20 +757,24 @@ export class GridView {
+             return;
+         }
+ 
+-        // Gravity leaves a contiguous gap at the top. Move each column as one stack so
+-        // lower gems never pass through those above them, even on a full-column refill.
+-        const heights = new Map();
+-        for (const { col, row } of newItems) {
+-            heights.set(col, Math.max(heights.get(col) ?? 0, row + 1));
++        // Keep stacks separate at the two Equilibrium edges, even in an empty column.
++        const lane = ({ edge = 'TOP', row, col }) => entryLane(edge, row, col);
++        const sizes = new Map();
++        for (const tile of newItems) {
++            // Fixed Bloodstones can leave the first gap one cell away from the entry edge.
++            const { row, col, edge } = tile;
++            let depth = row + 1;
++            if (edge === 'BOTTOM') depth = this.rows - row;
++            if (edge === 'LEFT') depth = col + 1;
++            if (edge === 'RIGHT') depth = this.cols - col;
++            sizes.set(lane(tile), Math.max(sizes.get(lane(tile)) ?? 0, depth));
+         }
+         newItems.forEach(entry => {
+-            const { item, row, col } = entry;
+-
+-            const startY = this.getY(row - heights.get(col));
+-            const targetY = this.getY(row);
+-            const x = this.getX(col);
+-
+-            const sprite = this.scene.add.sprite(x, startY, gemTexture(item));
++            const { item, row, col, edge = 'TOP' } = entry;
++            const size = sizes.get(lane(entry));
++            const dx = edge === 'LEFT' ? -size : edge === 'RIGHT' ? size : 0;
++            const dy = edge === 'TOP' ? -size : edge === 'BOTTOM' ? size : 0;
++            const sprite = this.scene.add.sprite(this.getX(col + dx), this.getY(row + dy), gemTexture(item));
+             this.tokenContainer.add(sprite);
+             sprite.setDisplaySize(50 * GAME_SETTINGS.GRID_SCALE, 50 * GAME_SETTINGS.GRID_SCALE);
+             this.bindGemInput(sprite, row, col, item.id);
+@@ -774,7 +784,7 @@ export class GridView {
+             }
+             this.sprites[item.id] = sprite;
+ 
+-            this.scene.tweens.add({ targets: sprite, y: targetY, ...GEM_DROP });
++            this.scene.tweens.add({ targets: sprite, x: this.getX(col), y: this.getY(row), ...GEM_DROP });
+         });
+ 
+         // Unlock input after everything settles
+diff --git a/src/view/MatchPreviewView.js b/src/view/MatchPreviewView.js
+index 83a6b22..4017988 100644
+--- a/src/view/MatchPreviewView.js
++++ b/src/view/MatchPreviewView.js
+@@ -13,7 +13,6 @@ export class MatchPreviewView {
+     }
+ 
+     clear() {
+-        this.scene.combatView?.brewPanel?.highlight();
+         this.root?.destroy();
+         this.root = null;
+     }
+@@ -56,7 +55,6 @@ export class MatchPreviewView {
+     drawPreview(result) {
+         if (!result) return;
+         const scene = this.scene;
+-        scene.combatView?.brewPanel?.highlight(result.recipe);
+ 
+         this.root = scene.add.container(0, 0).setDepth(180);
+         const frame = scene.add.graphics();
+diff --git a/src/view/TopBar.js b/src/view/TopBar.js
+index 789ac89..22880d0 100644
+--- a/src/view/TopBar.js
++++ b/src/view/TopBar.js
+@@ -463,7 +463,7 @@ export class TopBar {
+         page.add(this.createGuideHeader(startX, y, 'TILES'));
+         y += 50;
+         const potionHint = runManager.hasRelic('experimental_formula')
+-            ? 'Brew with a manual Potion match. Follow with Potions to heal.'
++            ? 'Heal 2 HP for 3 tiles, 1 per tile for 4+. Matches can cross the center.'
+             : 'Heal 2 HP for 3 tiles, 1 per tile for 4+. Corrupted Flask applies Toxin.';
+         const tiles = [
+             ['SWORD', 'Sword', 'Deal 2 damage plus Strength per tile.', 0xff8664],
+@@ -528,7 +528,7 @@ export class TopBar {
+             'Passive effects always apply. Only the highest eligible tier you own triggers for that gem.',
+             'Blasts chain through enchanted gems. A lock absorbs a blast and opens instead.',
+             runManager.hasRelic('experimental_formula')
+-                ? 'Blasts and cascades skip brewing. Blasted Potions give no healing.'
++                ? 'Centrifuge pulls once. Gravity Shift sets the direction for all later falls.'
+                 : 'Blast hits give base rewards, not matches. Their replacements are ordinary gems.'
+         ];
+         rules.forEach(line => {
+diff --git a/tests/Alchemy.test.js b/tests/Alchemy.test.js
+index 6f09bc1..6ff9a36 100644
+--- a/tests/Alchemy.test.js
++++ b/tests/Alchemy.test.js
+@@ -1,32 +1,28 @@
+ import { CombatManager } from '../src/combat/CombatManager.js';
+ import { previewSwap } from '../src/combat/MatchPreview.js';
+ import { runManager as run } from '../src/core/RunManager.js';
+-import { GridData } from '../src/logic/GridData.js';
++import { EVENTS } from '../src/core/Constants.js';
++import { EventBus } from '../src/core/EventBus.js';
++import { rewardService } from '../src/logic/RewardService.js';
+ import { GridItem } from '../src/logic/GridDetails.js';
++import { shotGrid } from './shotGrid.js';
+ 
+-describe('Alchemist', () => {
+-    let combat;
+-    let grid;
++describe('Alchemist gravity', () => {
++    let combat, grid, skills;
+     const a = { r: 0, c: 1 };
+     const b = { r: 1, c: 1 };
+-    const swap = { r1: a.r, c1: a.c, r2: b.r, c2: b.c };
+-    function wave(type, directSwap = true) {
+-        const matches = [0, 1, 2].map(c => ({ r: 0, c, type }));
+-        combat.handleMatches({ matches, swap, directSwap });
+-    }
+ 
+-    beforeEach(() => {
++    function start(rows = [
++        ['SHIELD', 'SWORD', 'SHIELD'],
++        ['SWORD', 'SHIELD', 'SWORD'],
++        ['COIN', 'BOW', 'POTION']
++    ]) {
+         run.startNewRun('plague_doctor', 'alchemist');
+-        grid = new GridData(3, 3);
+-        grid.grid = [
+-            ['SHIELD', 'SWORD', 'SHIELD'],
+-            ['SWORD', 'SHIELD', 'SWORD'],
+-            ['COIN', 'BOW', 'POTION']
+-        ].map((row, r) => row.map((type, c) => new GridItem(type, r + '-' + c)));
++        grid = shotGrid(rows);
+         combat = new CombatManager({ gridLogic: grid, time: { delayedCall: vi.fn() } }, { enemyId: 'dragon' });
+         combat.init();
+-        combat.player.currentHP = 20;
+-    });
++        skills = combat.skillSystem;
++    }
+ 
+     afterEach(() => {
+         vi.restoreAllMocks();
+@@ -35,82 +31,163 @@ describe('Alchemist', () => {
+         run.resetRun();
+     });
+ 
+-    it('keeps the brew across turns and ignores cascades and blast hits', () => {
+-        wave('POTION', false);
+-        expect(combat.brew).toBe(0);
+-        wave('POTION');
+-        expect(combat.brew).toBe(1);
+-        wave('POTION', false);
++    it('starts in Equilibrium with normal healing from matches, cascades and blast hits', () => {
++        start();
++        expect(grid.gravity).toBe('EQUILIBRIUM');
++        expect(combat.player.maxHP).toBe(65);
++        expect(combat.player.mana).toBe(0);
++        combat.player.currentHP = 20;
++        const matches = [0, 1, 2].map(c => ({ r: 0, c, type: 'POTION' }));
++        combat.handleMatches({ matches, directSwap: true });
++        combat.handleMatches({ matches, directSwap: false });
+         combat.resolveSpecials({ triggers: [{ type: 'SWORD' }], blasts: [{ type: 'POTION' }], toxin: 0 });
++        expect(combat.player.currentHP).toBe(25);
++        expect(combat.enemy.statusManager.getStack('TOXIN')).toBe(0);
++    });
++
++    it('packs into the seam independently and scores matches across it', () => {
++        start(['COIN', 'EMPTY', 'SWORD', 'EMPTY', 'EMPTY', 'SWORD', 'EMPTY', 'SWORD'].map(t => [t]));
++        grid.grid[2][0].isLocked = true;
++        grid.applyGravity();
++        expect(grid.grid.flat().map(t => t.type)).toEqual([
++            'EMPTY', 'EMPTY', 'COIN', 'SWORD', 'SWORD', 'SWORD', 'EMPTY', 'EMPTY'
++        ]);
++        expect(grid.grid[3][0]).toMatchObject({ isLocked: true, id: '2-0' });
++        expect(grid.findMatches().map(m => m.r)).toEqual([3, 4, 5]);
++        const edges = [];
++        EventBus.on(EVENTS.GRID_REFILLED, ({ newItems }) => edges.push(...newItems.map(t => t.edge)));
++        grid.refill();
++        expect(edges).toEqual(['TOP', 'TOP', 'BOTTOM', 'BOTTOM']);
++    });
++
++    it('charges only a real change, keeps gravity across turns and clears unspent Centrifuge', () => {
++        start();
++        expect(skills.execute('GRAVITY_SHIFT', 'DOWN')).toBe(false);
++        combat.player.mana = 11;
++        for (const dir of ['LEFT', 'EQUILIBRIUM', null]) expect(skills.execute('GRAVITY_SHIFT', dir)).toBe(false);
++        expect(skills.execute('GRAVITY_SHIFT', 'UP')).toBe(true);
++        expect(skills.execute('GRAVITY_SHIFT', 'UP')).toBe(false);
++        expect(skills.execute('CENTRIFUGE', 'RIGHT')).toBe(true);
++        expect(combat.player.mana).toBe(8);
++        expect(combat.currentMoves).toBe(3);
++        combat.endTurn();
++        expect(combat.centrifuge).toBeNull();
+         combat.startPlayerTurn();
+-        expect(combat.player.currentHP).toBe(20);
+-        expect(combat.brew).toBe(1);
+-        wave('POTION');
+-        expect(combat.player.currentHP).toBe(30);
+-        expect(combat.brew).toBe(0);
++        expect(grid.gravity).toBe('UP');
++        expect(skills.execute('GRAVITY_SHIFT', 'EQUILIBRIUM')).toBe(true);
++        expect(grid.gravity).toBe('EQUILIBRIUM');
+     });
+ 
+-    it('charges only legal casts, doubles once and caps Mana', () => {
+-        const { player, skillSystem } = combat;
+-        player.mana = 15;
+-        expect(skillSystem.execute('OVERCHARGE')).toBe(false);
+-        expect(skillSystem.execute('DISTILL')).toBe(true);
+-        expect(skillSystem.execute('DISTILL')).toBe(false);
+-        expect(skillSystem.execute('OVERCHARGE')).toBe(true);
+-        expect(combat.brew).toBe(2);
+-        expect(player.mana).toBe(5);
+-        player.mana = 10;
+-        expect(skillSystem.execute('OVERCHARGE')).toBe(false);
+-        wave('MANA');
+-        expect(player.mana).toBe(15);
+-        expect(combat.brewResult.note).toContain('+2 Mana (capped)');
+-        expect(combat.brew).toBe(0);
++    it('allows free aiming, direction changes and cancellation, and preserves Focus on a rejected swap', async () => {
++        start();
++        combat.player.mana = 4;
++        expect(skills.execute('CENTRIFUGE', 'RIGHT')).toBe(false);
++        combat.player.statusManager.applyStack('FOCUS', 1);
++        expect(skills.execute('CENTRIFUGE', 'UP')).toBe(false);
++        expect(skills.execute('CENTRIFUGE', 'RIGHT')).toBe(true);
++        expect(skills.execute('CENTRIFUGE', 'RIGHT')).toBe(true);
++        expect(combat.centrifuge).toBeNull();
++        skills.execute('CENTRIFUGE', 'LEFT');
++        skills.execute('CENTRIFUGE', 'RIGHT');
++        expect(await grid.swapItems(2, 0, 2, 1)).toBe(false);
++        expect(combat.centrifuge).toBe('RIGHT');
++        expect(combat.player.mana).toBe(4);
++        expect(combat.player.statusManager.getStack('FOCUS')).toBe(1);
++        expect(combat.turnState.castSkill).toBeFalsy();
++        expect(combat.currentMoves).toBe(3);
+     });
+ 
+-    it('shows only effective healing in a preview when the flask is overcharged', () => {
+-        combat.brew = 2;
+-        combat.player.currentHP = combat.player.maxHP - 3;
+-        for (const tile of grid.grid.flat()) {
+-            if (tile.type === 'SWORD') tile.type = 'POTION';
++    it('previews direct healing at the cap and the mana cost in either order without paying', () => {
++        start();
++        for (const tile of grid.grid.flat()) if (tile.type === 'SWORD') tile.type = 'POTION';
++        combat.player.mana = 5;
++        combat.player.currentHP -= 1;
++        skills.execute('CENTRIFUGE', 'LEFT');
++        for (const [first, second] of [[a, b], [b, a]]) {
++            const preview = previewSwap(combat, grid, first, second);
++            expect(preview.player).toMatchObject({ currentHP: 1, mana: -5, block: 6 });
++            expect(preview.matches).toHaveLength(6);
+         }
+-        const preview = previewSwap(combat, grid, a, b);
+-        expect(preview.notes).toContain('Elixir of Life · +3 HP (capped)');
+-        expect(preview.player.currentHP).toBe(3);
+-        expect(combat.brew).toBe(2);
++        expect(combat.player.mana).toBe(5);
++        expect(combat.centrifuge).toBe('LEFT');
++        expect(combat.player.block).toBe(0);
+     });
+ 
+-    it('previews both orders of a double match and spends the brew once on the selected gem', async () => {
+-        const { enemy, player } = combat;
+-        wave('POTION');
+-        const sword = previewSwap(combat, grid, a, b);
+-        const shield = previewSwap(combat, grid, b, a);
+-        expect(sword.recipe).toBe('SWORD');
+-        expect(shield.recipe).toBe('SHIELD');
+-        expect(sword.enemy.currentHP).toBe(shield.enemy.currentHP - 8);
+-        expect(shield.player.block).toBe(sword.player.block + 8);
+-        expect(combat.brew).toBe(1);
+-        expect(player.block).toBe(0);
+-        grid.isFastForward = true;
+-        vi.spyOn(grid, 'refill').mockImplementation(() => {
+-            grid.grid[0] = ['MANA', 'SWORD', 'BOW'].map(type => new GridItem(type, 'a' + type));
+-            grid.grid[1] = ['BOW', 'MANA', 'SWORD'].map(type => new GridItem(type, 'b' + type));
++    it.each(['LEFT', 'RIGHT'])('pays once for a double match and falls %s only on the first wave', async side => {
++        start();
++        combat.player.mana = 10;
++        skills.execute('GRAVITY_SHIFT', 'UP');
++        skills.execute('CENTRIFUGE', side);
++        const preview = previewSwap(combat, grid, a, b);
++        const falls = [];
++        vi.spyOn(grid, 'refill').mockImplementation((blasts, direction) => {
++            falls.push(direction);
++            const top = falls.length === 1 ? ['COIN', 'COIN', 'COIN'] : ['POTION', 'SWORD', 'SHIELD'];
++            grid.grid = [top, ['BOW', 'MANA', 'SWORD'], ['COIN', 'BOW', 'POTION']]
++                .map((row, r) => row.map((type, c) => new GridItem(type, r + '-' + c)));
+         });
+         vi.spyOn(grid, 'hasPossibleMoves').mockReturnValue(true);
++        const gold = combat.player.gold;
++        const swap = grid.swapItems(a.r, a.c, b.r, b.c);
++        expect(skills.execute('CENTRIFUGE', side)).toBe(false);
++        expect(await swap).toBe(true);
++        expect(falls).toEqual([side, 'UP']);
++        expect(combat.player.mana).toBe(2);
++        expect(combat.currentMoves).toBe(2);
++        expect(combat.centrifuge).toBeNull();
++        expect(combat.player.gold - gold).toBe(3);
++        expect(preview.player.gold).toBeUndefined();
++        expect(combat.enemy.currentHP - combat.enemy.maxHP).toBe(preview.enemy.currentHP);
++        expect(combat.player.block).toBe(preview.player.block);
++    });
++
++    it('applies Focus to the committed match and lets a later move spin again', async () => {
++        start();
++        vi.spyOn(grid, 'settleGrid').mockResolvedValue();
++        combat.player.mana = 7;
++        combat.player.statusManager.applyStack('FOCUS', 1);
++        skills.execute('CENTRIFUGE', 'LEFT');
++        expect(previewSwap(combat, grid, a, b).player.mana).toBe(-2);
++        expect(combat.player.statusManager.getStack('FOCUS')).toBe(1);
+         await grid.swapItems(a.r, a.c, b.r, b.c);
+-        expect(combat.brew).toBe(0);
+-        expect(enemy.currentHP - enemy.maxHP).toBe(sword.enemy.currentHP);
+-        expect(player.block).toBe(sword.player.block);
++        expect(combat.player.mana).toBe(5);
++        expect(combat.player.statusManager.getStack('FOCUS')).toBe(0);
++        expect(skills.execute('CENTRIFUGE', 'RIGHT')).toBe(true);
++        expect(combat.turnState.castSkill).toBe(true);
+     });
+ 
+-    it('resolves doubled poison through the existing Toxin threshold and pays flat Gold once', () => {
+-        combat.enemy.statusManager.applyStack('TOXIN', 5);
+-        combat.brew = 2;
+-        wave('BOW');
+-        expect(combat.enemy.statusManager.getStack('TOXIN')).toBe(1);
+-        expect(combat.enemy.maxHP - combat.enemy.currentHP).toBe(28);
+-        const gold = combat.player.gold;
+-        wave('POTION');
+-        wave('COIN');
+-        expect(combat.player.gold - gold).toBe(13);
++    it('drops the pending spin if a shift leaves insufficient mana and never blocks auto-end', () => {
++        start();
++        combat.player.mana = 7;
++        skills.execute('CENTRIFUGE', 'RIGHT');
++        skills.execute('GRAVITY_SHIFT', 'DOWN');
++        expect(combat.centrifuge).toBeNull();
++        expect(combat.player.mana).toBe(4);
++        combat.player.mana = 15;
++        combat.currentMoves = 0;
++        expect(skills.canUseAnySkill()).toBe(false);
++    });
++
++    it.each(['LEFT', 'RIGHT', 'UP'])('compacts in order and refills blast gems on the correct edge for %s', dir => {
++        const row = ['EMPTY', 'BOW', 'EMPTY', 'SWORD'];
++        const vertical = dir === 'UP';
++        start(vertical ? row.map(t => [t]) : [row]);
++        grid.applyGravity(dir);
++        expect(grid.grid.flat().filter(t => t.type !== 'EMPTY').map(t => t.type)).toEqual(['BOW', 'SWORD']);
++        expect(grid.grid.flat()[dir === 'RIGHT' ? 2 : 0].type).toBe('BOW');
++        for (const key in grid.specialOdds) grid.specialOdds[key] = 1;
++        const tiles = [];
++        EventBus.on(EVENTS.GRID_REFILLED, ({ newItems }) => tiles.push(...newItems));
++        grid.refill([{ r: 0, c: 0 }], dir);
++        expect(tiles.map(t => t.edge)).toEqual(Array(2).fill({ LEFT: 'RIGHT', RIGHT: 'LEFT', UP: 'BOTTOM' }[dir]));
++        expect(tiles.filter(t => t.item.special)).toHaveLength(1);
++    });
++
++    it('offers Toxin payoffs once the bag contains Plague Flasks', () => {
++        start();
++        const draft = () => rewardService._generateTraitReward('UNCOMMON', [], true);
++        expect(draft().heroId).not.toBe('plague_doctor');
++        run.enchanted.POTION = 1;
++        expect(draft().heroId).toBe('plague_doctor');
+     });
+ });
+diff --git a/tests/ListenerCleanup.test.js b/tests/ListenerCleanup.test.js
+index 4930b6c..9918120 100644
+--- a/tests/ListenerCleanup.test.js
++++ b/tests/ListenerCleanup.test.js
+@@ -106,7 +106,7 @@ describe('View listener cleanup and duplicate removal (B8)', () => {
+         expect(view.matchPreview.clear).toHaveBeenCalledOnce();
+     });
+ 
+-    it('spawns above a fixed Bloodstone when the first gap is in the second row', () => {
++    it('spawns outside the board past a fixed Bloodstone and separates the four entry edges', () => {
+         const view = Object.create(GridView.prototype);
+         view.scene = {
+             sys: {},
+@@ -118,8 +118,14 @@ describe('View listener cleanup and duplicate removal (B8)', () => {
+             rows: 8, cols: 8, tileSize: 90, offsetX: 120, offsetY: 165, sprites: {},
+             tokenContainer: { add() {} }, bindGemInput() {}
+         });
+-        view.animateRefill({ newItems: [{ row: 1, col: 0, item: { id: 'sword', type: 'SWORD' } }] });
+-        expect(view.sprites.sword.y).toBe(view.getY(-1));
++        const tiles = [['TOP', 1, 0], ['BOTTOM', 7, 0], ['LEFT', 2, 0], ['RIGHT', 3, 7]];
++        view.animateRefill({
++            newItems: tiles.map(([edge, row, col]) => ({ edge, row, col, item: { id: edge, type: 'SWORD' } }))
++        });
++        expect(view.sprites.TOP.y).toBe(view.getY(-1));
++        expect(view.sprites.BOTTOM.y).toBe(view.getY(8));
++        expect(view.sprites.LEFT.x).toBe(view.getX(-1));
++        expect(view.sprites.RIGHT.x).toBe(view.getX(8));
+     });
+ 
+     it('GridView subscribes to GRID_GRAVITY exactly once and cleans up on destroy', () => {
+diff --git a/tests/RunSave.test.js b/tests/RunSave.test.js
+index 7ef4654..d924b71 100644
+--- a/tests/RunSave.test.js
++++ b/tests/RunSave.test.js
+@@ -46,7 +46,7 @@ describe('Map checkpoints', () => {
+         expect(run.player.deck).toEqual(['HUNT', 'TALON_STRIKE']);
+     });
+ 
+-    it('restores Alchemist skills and keeps Experimental Formula out of general loot', () => {
++    it('restores gravity for Alchemists and keeps their passive out of general loot', () => {
+         run.startNewRun('plague_doctor', 'alchemist');
+         expect(saveRun(run)).toBe(true);
+         const saved = readRun();
+@@ -56,7 +56,7 @@ describe('Map checkpoints', () => {
+         expect(restoreRun(run, saved)).toBe(true);
+         expect(run.specialization).toBe('alchemist');
+         expect(run.getRelics()).toEqual(['experimental_formula']);
+-        expect(run.player.deck).toEqual(['DISTILL', 'OVERCHARGE']);
++        expect(run.player.deck).toEqual(['GRAVITY_SHIFT', 'CENTRIFUGE']);
+     });
+ 
+     it('keeps the bag and camp choice, validates counts and loads pre-bag checkpoints', () => {

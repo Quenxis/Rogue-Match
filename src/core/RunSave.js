@@ -94,7 +94,8 @@ export function restoreRun(run, save) {
     run.resetRun();
     run.lastCheckpoint = JSON.stringify(save);
     run.selectedHeroId = save.selectedHeroId;
-    const loadout = heroLoadout(save.selectedHeroId, save.specialization);
+    const legacy = save.selectedHeroId === 'warrior' && save.specialization === undefined;
+    const loadout = heroLoadout(save.selectedHeroId, legacy ? 'guardian' : save.specialization);
     run.specialization = loadout.specialization;
     run.battles = validBattles(save.battles);
     for (const [id, stats] of Object.entries(save.relicStats ?? {})) {

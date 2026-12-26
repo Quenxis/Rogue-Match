@@ -41,6 +41,7 @@ const { ENEMIES } = await import('../src/data/enemies.js');
 const { masteryManager, TRIGGERS } = await import('../src/logic/MasteryManager.js');
 
 const shooting = ['baseline', 'v0.4.61'].includes(variant) ? null : await import('../src/combat/Sharpshooter.js');
+const knight = shooting ? await import('../src/combat/Knight.js') : null;
 const records = pressure ? await import('../src/core/RunStats.js') : null;
 
 // Alternative tuning only in this process. No changes to the playable configuration.
@@ -111,6 +112,19 @@ function chooseMove(grid, cm) {
     }
     let best = -1;
     let swap;
+    function evaluate(hits) {
+        let score = hits.reduce((sum, tile) => sum + weights[tile.type], 0) * (hits.length >= 4 ? 1.5 : 1);
+        if (technique && !technique.countered) {
+            const types = new Set(hits.map(hit => hit.type));
+            if (hits.some(hit => hit.id === technique.seedId)) score += 21;
+            if (technique.targets?.some(type => types.has(type))) score += 16;
+            if (intent.technique === 'HEART_PULSE' && !technique.targets?.length
+                && hits.some(hit => !intent.matchedTypes.has(hit.type))) score += 12;
+            if (intent.technique === 'WEB_BITE' && hits.some(hit => cells[hit.r][hit.c].isLocked)) score += 10;
+            if (intent.technique === 'MANA_DEVOUR' && types.has('MANA')) score += 15;
+        }
+        return score;
+    }
     for (let r = 0; r < grid.rows; r++) {
         for (let c = 0; c < grid.cols; c++) {
             for (const [y, x] of [[r + 1, c], [r, c + 1]]) {
@@ -123,19 +137,28 @@ function chooseMove(grid, cm) {
                 cells[r][c] = a;
                 cells[y][x] = b;
                 if (!hits.length) continue;
-                let score = hits.reduce((sum, tile) => sum + weights[tile.type], 0) * (hits.length >= 4 ? 1.5 : 1);
-                if (technique && !technique.countered) {
-                    const types = new Set(hits.map(hit => hit.type));
-                    if (hits.some(hit => hit.id === technique.seedId)) score += 21;
-                    if (technique.targets?.some(type => types.has(type))) score += 16;
-                    if (intent.technique === 'HEART_PULSE' && !technique.targets?.length
-                        && hits.some(hit => !intent.matchedTypes.has(hit.type))) score += 12;
-                    if (intent.technique === 'WEB_BITE' && hits.some(hit => cells[hit.r][hit.c].isLocked)) score += 10;
-                    if (intent.technique === 'MANA_DEVOUR' && types.has('MANA')) score += 15;
-                }
+                const score = evaluate(hits);
                 if (score > best) {
                     best = score;
                     swap = [r, c, y, x];
+                }
+            }
+        }
+    }
+    if (knight && knight.reserveReady(cm)) {
+        const cost = cm.skillSystem.calculateCost('REFORGE');
+        const options = new Set([cm.reserve, ...knight.EQUIPMENT]);
+        for (const type of options) {
+            if (type !== cm.reserve && player.mana < cost) continue;
+            for (let r = 0; r < grid.rows; r++) {
+                for (let c = 0; c < grid.cols; c++) {
+                    const target = { r, c, id: cells[r][c].id };
+                    const plan = knight.planExchange(cm, target, type);
+                    if (!plan) continue;
+                    const score = evaluate(plan.matches) - (plan.exchange.reforge ? cost + 1 : 0.6);
+                    if (score <= best) continue;
+                    best = score;
+                    swap = plan.exchange;
                 }
             }
         }
@@ -208,6 +231,7 @@ async function fight(hero, scenario, index, stats) {
         let fallback;
         // Prefer a Perfect Shot across both skills, then the first affordable shot.
         const skill = cm.player.skills.find(id => {
+            if (id === 'REFORGE') return false; // Evaluate together with the reserve match.
             if (shooting?.isShot(id)) {
                 for (const option of shooting.shotOptions(cm, id)) {
                     fallback ??= { id, option };
@@ -234,7 +258,13 @@ async function fight(hero, scenario, index, stats) {
         } else if (before > 0 && !(tactical && before === 1 && cm.enemy.currentIntent.technique === 'BLOOD_HUNT')) {
             grid.checkDeadlock();
             const move = chooseMove(grid, cm);
-            if (!move || !await grid.swapItems(...move)) throw new Error('Invalid board move');
+            if (move?.next) {
+                if (!knight.exchangeReserve(cm, move, move.type)) throw new Error('Invalid reserve move');
+                if (move.reforge) casts++;
+                await grid.pendingResolution;
+            } else if (!move || !await grid.swapItems(...move)) {
+                throw new Error('Invalid board move');
+            }
             swaps++;
         } else {
             cm.endTurn();

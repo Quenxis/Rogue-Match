@@ -174,6 +174,29 @@ describe('Huntress shots', () => {
         expect(grid.grid[3][1].special).toBe(true);
     });
 
+    it.each([long, double])('reveals Perfect Shot only in the aimed %s preview', skill => {
+        start(skill === long ? line : draw);
+        skills.execute(skill);
+        const plan = plans(skill).find(option => option.perfect);
+        const [origin, target] = plan.pairs.at(-1);
+        const label = { setText: vi.fn(), setVisible: vi.fn() };
+        const layer = { clear: vi.fn(), removeAll: vi.fn(), lineStyle: vi.fn().mockReturnThis(),
+            strokeRoundedRect: vi.fn() };
+        const matchPreview = { clear: vi.fn(), drawPreview: vi.fn() };
+        const panel = Object.assign(Object.create(ShotPanel.prototype), {
+            combat: cm, grid, skill, plans: [plan], start: origin, first: skill === double ? plan.pairs[0] : null,
+            board: { tileSize: 90, getX: c => 90 * c, getY: r => 90 * r, matchPreview },
+            action: label, detail: label, hint: label, fire: label, undo: label,
+            background: layer, lines: layer, markers: layer, ghosts: layer, project: vi.fn()
+        });
+        panel.draw();
+        expect(layer.strokeRoundedRect).toHaveBeenCalledTimes(2);
+        expect(label.setText).not.toHaveBeenCalledWith(expect.stringContaining('Perfect Shot'));
+        expect(matchPreview.drawPreview).not.toHaveBeenCalled();
+        panel.draw(target);
+        expect(matchPreview.drawPreview).toHaveBeenCalledWith(expect.objectContaining({ perfectShot: true }));
+    });
+
     it('blocks keyboard confirmation behind overlays and refreshes the same plan after potion use', () => {
         start(draw);
         skills.execute(double);

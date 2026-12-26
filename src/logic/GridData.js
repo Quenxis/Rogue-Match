@@ -335,6 +335,14 @@ export class GridData {
         return this.handleMatchResolution(shot.matches, true, swap);
     }
 
+    exchangeReserve({ exchange, matches }) {
+        const { r, c, type } = exchange;
+        this.grid[r][c].type = type;
+        const swap = { exchange, accepted: true };
+        EventBus.emit(EVENTS.ITEM_SWAPPED, swap);
+        return this.handleMatchResolution(matches, true, swap);
+    }
+
     bloodPath(path) {
         return this.waitForResolution(this.resolveCascade(path.tiles, false, 0, null, null, path));
     }

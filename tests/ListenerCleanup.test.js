@@ -106,6 +106,22 @@ describe('View listener cleanup and duplicate removal (B8)', () => {
         expect(view.matchPreview.clear).toHaveBeenCalledOnce();
     });
 
+    it('spawns above a fixed Bloodstone when the first gap is in the second row', () => {
+        const view = Object.create(GridView.prototype);
+        view.scene = {
+            sys: {},
+            add: { sprite: (x, y) => ({ x, y, setDisplaySize() {} }) },
+            tweens: { add: vi.fn() },
+            time: { delayedCall: vi.fn() }
+        };
+        Object.assign(view, {
+            rows: 8, cols: 8, tileSize: 90, offsetX: 120, offsetY: 165, sprites: {},
+            tokenContainer: { add() {} }, bindGemInput() {}
+        });
+        view.animateRefill({ newItems: [{ row: 1, col: 0, item: { id: 'sword', type: 'SWORD' } }] });
+        expect(view.sprites.sword.y).toBe(view.getY(-1));
+    });
+
     it('GridView subscribes to GRID_GRAVITY exactly once and cleans up on destroy', () => {
         const view = Object.create(GridView.prototype);
         view.tokenContainer = { destroy: vi.fn() };

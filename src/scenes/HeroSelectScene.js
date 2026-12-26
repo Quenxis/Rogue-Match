@@ -104,7 +104,7 @@ export class HeroSelectScene extends Phaser.Scene {
         choose(hero);
         if (alternate) {
             const labels = {
-                warrior: ['Guardian', 'Berserker'],
+                warrior: ['Knight', 'Berserker'],
                 huntress: ['Huntress', 'Falconer'],
                 plague_doctor: ['Plaguebringer', 'Alchemist']
             }[id];

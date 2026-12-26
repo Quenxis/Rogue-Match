@@ -9,6 +9,7 @@ import { HOURGLASS_BLEED, RELICS } from '../data/relics.js';
 import { OPPORTUNITIES } from './Opportunities.js';
 import { changesBoard, planSpecials, SPECIALS } from '../logic/SpecialGems.js';
 import { canTarget } from './Falconer.js';
+import { planExchange } from './Knight.js';
 
 function copyStats(from, to, preview) {
     to.maxHP = from.maxHP;
@@ -73,6 +74,11 @@ class PreviewCombat extends CombatManager {
             this.turnState.castSkill = true;
         } else {
             if (swap?.shot) payShot(this, swap.shot);
+            if (swap?.exchange?.reforge) {
+                this.player.mana -= this.skillSystem.calculateCost('REFORGE');
+                this.player.statusManager.consumeStacks(STATUS_TYPES.FOCUS);
+                this.turnState.castSkill = true;
+            }
             this.events.emit(EVENTS.ITEM_SWAPPED);
         }
         this.events.emit(EVENTS.MATCHES_FOUND, {
@@ -129,6 +135,16 @@ export function previewSwap(combat, grid, first, second) {
     tiles[second.r][second.c] = grid.grid[first.r][first.c];
     const swap = { r1: first.r, c1: first.c, r2: second.r, c2: second.c };
     return previewWave(combat, tiles, matches, cleared, swap);
+}
+
+export function previewExchange(combat, target, type) {
+    const plan = planExchange(combat, target, type);
+    if (!plan) return null;
+    const { tiles, matches, exchange } = plan;
+    const cleared = matches.concat(combat.scene.gridLogic.checkAdjacentTrash(matches));
+    const result = previewWave(combat, tiles, matches, cleared, { exchange });
+    result.exchange = exchange;
+    return result;
 }
 
 export function previewShot(combat, grid, shot) {

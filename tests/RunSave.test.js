@@ -2,6 +2,7 @@ import { runManager as run } from '../src/core/RunManager.js';
 import { saveRun, readRun, restoreRun, clearRun } from '../src/core/RunSave.js';
 import { POTION_DATA } from '../src/core/Constants.js';
 import { masteryManager } from '../src/logic/MasteryManager.js';
+import { heroLabel } from '../src/data/heroes.js';
 
 describe('Map checkpoints', () => {
     let raw;
@@ -116,6 +117,26 @@ describe('Map checkpoints', () => {
         expect(masteryManager.getTrait(trait).rank).toBe(2);
     });
 
+    it('defaults to Knight and restores Knight or Guardian with the matching loadout', () => {
+        for (const [style, skill, relic] of [
+            [undefined, 'REFORGE', 'always_prepared'],
+            ['guardian', 'SHIELD_SLAM', 'enduring_guard']
+        ]) {
+            run.startNewRun('warrior', style);
+            expect(saveRun(run)).toBe(true);
+            const checkpoint = readRun();
+            expect(heroLabel('warrior', checkpoint.specialization)).toBe(
+                style ? 'Warrior · Guardian' : 'Warrior · Knight'
+            );
+            run.startNewRun('huntress');
+            expect(run.getAvailableRelicIds()).not.toContain(relic);
+            expect(restoreRun(run, checkpoint)).toBe(true);
+            expect(run.specialization).toBe(style ?? 'knight');
+            expect(run.player.deck).toEqual([skill]);
+            expect(run.getRelics()).toEqual([relic]);
+        }
+    });
+
     it('restores a Berserker with the same Vault and loads a legacy Warrior as Guardian', () => {
         run.startNewRun('warrior', 'berserker');
         Object.assign(run.map[0][0], { type: 'VAULT', vaultId: 2 });
@@ -128,10 +149,11 @@ describe('Map checkpoints', () => {
         expect(run.player.relics).toEqual(['blood_oath']);
         expect(run.map[0][0].vaultId).toBe(2);
 
-        run.startNewRun('warrior');
+        run.startNewRun('warrior', 'guardian');
         expect(saveRun(run)).toBe(true);
         const legacy = readRun();
         delete legacy.specialization;
+        expect(heroLabel('warrior', legacy.specialization)).toBe('Warrior · Guardian');
         raw = JSON.stringify(legacy);
         expect(restoreRun(run, readRun())).toBe(true);
         expect(run.specialization).toBe('guardian');

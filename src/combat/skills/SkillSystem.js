@@ -10,6 +10,7 @@ import { runManager } from '../../core/RunManager.js';
 import { triggerHourglass } from '../../data/relics.js';
 import { confirmShot, isShot, payShot, shotOptions, shotPrice } from '../Sharpshooter.js';
 import { canTarget } from '../Falconer.js';
+import { EQUIPMENT } from '../Knight.js';
 import { canChain, destinations, leapMana, planPath, sameCell, spendHP } from '../Berserker.js';
 
 export class SkillSystem {
@@ -51,6 +52,7 @@ export class SkillSystem {
         }
 
         const combat = this.combatManager;
+        if (skillId === 'REFORGE' && (!EQUIPMENT.includes(target) || combat.reserve === target)) return false;
         if (isShot(skillId)) {
             if (!target) {
                 this.targetSkill = this.targetSkill === skillId ? null : skillId;
@@ -113,7 +115,10 @@ export class SkillSystem {
 
         // 3. Specific Skill Logic
         if (this.combatManager.turnState) this.combatManager.turnState.castSkill = true;
-        if (skillId === 'BLOOD_LEAP') {
+        if (skillId === 'REFORGE') {
+            combat.reserve = target;
+            combat.logger.log(`Reforge · ${target} · ${cost} Mana`, 'skill');
+        } else if (skillId === 'BLOOD_LEAP') {
             const grid = combat.scene.gridLogic;
             combat.turnState.leaped = true;
             combat.player.rageSpentAt = combat.player.hpLost;
@@ -326,6 +331,9 @@ export class SkillSystem {
 
         // 2. Specific Conditions
         switch (skillId) {
+            case 'REFORGE':
+                return !!this.combatManager.reserve && !this.combatManager.isDestroyed
+                    && !this.combatManager.scene.gridLogic?.pendingResolution;
             case 'HUNT':
             case 'TALON_STRIKE': {
                 const { scene, prey } = this.combatManager;
@@ -355,6 +363,7 @@ export class SkillSystem {
             }
 
             case 'SHIELD_SLAM':
+                if (context.player.skills && !context.player.skills.includes(skillId)) return false;
                 if (context.player.block < (data.shieldCost || 0)) {
                     if (verbose) logManager.log(`Need at least ${data.shieldCost} Block!`, 'warning');
                     return false;

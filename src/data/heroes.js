@@ -1,14 +1,14 @@
 export const HEROES = {
     'warrior': {
         name: 'Warrior',
-        specialization: 'guardian',
-        style: 'Keep half your Block each turn. Spend Block to hit back.',
+        specialization: 'knight',
+        style: 'Swap your reserve into a match. Keep the gem you replace or reforge it into a weapon or shield.',
         texture: 'hero_sprite', // Must match ASSETS.HERO key in BootScene
         maxHP: 80,
         gold: 10,
         scale: 0.95,    // Scale override (1.0 = default fit)
-        skills: ['SHIELD_SLAM'], // Starting Skills
-        startingRelics: ['enduring_guard'] // Starting Passives (Relics)
+        skills: ['REFORGE'],
+        startingRelics: ['always_prepared']
     },
     'huntress': {
         name: 'Huntress',
@@ -58,7 +58,17 @@ export const ALTERNATES = {
     }
 };
 
+// Existing Guardian checkpoints keep their build. Only Knight and Berserker start new runs in the UI.
+const legacyGuardian = {
+    ...HEROES.warrior,
+    specialization: 'guardian',
+    style: 'Keep half your Block each turn. Spend Block to hit back.',
+    skills: ['SHIELD_SLAM'],
+    startingRelics: ['enduring_guard']
+};
+
 export function heroLoadout(id, specialization) {
+    if (id === 'warrior' && specialization === 'guardian') return legacyGuardian;
     if (specialization && ALTERNATES[id]?.specialization === specialization) return ALTERNATES[id];
     return HEROES[id] ?? HEROES.warrior;
 }
@@ -67,5 +77,6 @@ export function heroLabel(id, specialization) {
     if (id === 'huntress' && specialization === 'falconer') return 'Huntress · Falconer';
     if (id === 'plague_doctor' && specialization === 'alchemist') return 'Plague Doctor · Alchemist';
     if (id !== 'warrior') return HEROES[id]?.name ?? '';
-    return specialization === BERSERKER.specialization ? 'Warrior · Berserker' : 'Warrior · Guardian';
+    if (specialization === BERSERKER.specialization) return 'Warrior · Berserker';
+    return specialization === 'knight' ? 'Warrior · Knight' : 'Warrior · Guardian';
 }

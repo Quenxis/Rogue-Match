@@ -4,7 +4,6 @@ import { previewShot } from '../combat/MatchPreview.js';
 
 const mint = 0x71efd2;
 const amber = 0xff9148;
-const gold = 0xffdb68;
 const ice = 0x98d8ff;
 const samePair = (a, b) => a && b && a.every(t => touches(b, t));
 const point = sprite => ({ r: sprite.getData('row'), c: sprite.getData('col'), id: sprite.getData('id') });
@@ -197,16 +196,11 @@ export class ShotPanel {
         return { x: this.board.getX(tile.c), y: this.board.getY(tile.r) };
     }
 
-    outline(tile, color, width, perfect = false) {
+    outline(tile, color, width) {
         const { x, y } = this.center(tile);
         const size = this.board.tileSize - 9;
         const h = size / 2;
         this.lines.lineStyle(width, color, 0.96).strokeRoundedRect(x - h, y - h, size, size, 12);
-        if (!perfect) return;
-        this.lines.lineStyle(2, gold).strokeRoundedRect(x - h - 4, y - h - 4, size + 8, size + 8, 14);
-        this.background.fillStyle(0x30200c).fillCircle(x + h - 6, y - h + 6, 11);
-        const icon = this.scene.add.star(x + h - 6, y - h + 6, 4, 4, 10, gold);
-        this.markers.add(icon);
     }
 
     // Only the projection moves. Sprite coordinates, hit areas and the live board stay unchanged until payment.
@@ -255,7 +249,7 @@ export class ShotPanel {
         const arrow = price.arrow ? ' + 1 arrow' : '';
         this.detail.setText(`${name}  ·  ${price.mana} Mana${arrow}  ·  1 move`);
         this.hint.setText(this.ready ? 'Confirm or undo the last swap. Esc cancels.'
-            : long ? 'Green 2–3  ·  Orange 4–5  ·  ★ Perfect Shot'
+            : long ? 'Green 2–3  ·  Orange 4–5  ·  Hover to preview'
             : 'Use four different cells to build one match of 4+.');
         this.action.setText(this.ready ? 'Ready to fire'
             : long ? (this.start ? 'Click target to fire' : 'Choose a dotted gem')
@@ -276,7 +270,7 @@ export class ShotPanel {
                     this.lines.fillStyle(0x0b2426, 0.95).fillCircle(x - 31, y - 31, 7);
                     this.lines.fillStyle(mint).fillCircle(x - 31, y - 31, 4);
                 } else {
-                    this.outline(tile, shot.extended ? amber : mint, 4, finalPair && shot.perfect);
+                    this.outline(tile, shot.extended ? amber : mint, 4);
                 }
             }
         }

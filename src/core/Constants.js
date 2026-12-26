@@ -87,6 +87,7 @@ export const SKILLS = {
     FIREBALL: 'FIREBALL',
     HEAL: 'HEAL',
     SHIELD_SLAM: 'SHIELD_SLAM',
+    REFORGE: 'REFORGE',
     BLOOD_LEAP: 'BLOOD_LEAP',
     ENRAGE: 'ENRAGE',
     LONGSHOT: 'LONGSHOT',
@@ -144,6 +145,13 @@ export const SKILL_DATA = {
         name: 'Enrage',
         desc: 'Drag from the Bloodstone through 3–5 Swords or Bows. Turn corners. Release to attack. '
             + 'Chain 2–5 for no moves. HP cost doubles, damage rises by 50 points. No healing or new Block.'
+    },
+    REFORGE: {
+        name: 'Reforge',
+        cost: 6,
+        icon: 'ability_reforge',
+        color: 0xf3cb82,
+        desc: 'Turn your reserve into a Sword, Shield or Bow. Costs no moves. Keep it across turns.'
     },
     SHIELD_SLAM: {
         cost: 8, // Mana Cost
