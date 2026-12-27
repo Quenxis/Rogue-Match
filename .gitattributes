@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# The playtest fingerprint includes the raw bytes of UI artwork.
+assets/ui/*.svg text eol=lf
