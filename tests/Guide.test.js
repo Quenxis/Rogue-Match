@@ -6,6 +6,7 @@ import { STATUS_GUIDE } from '../src/data/statusGuide.js';
 import { runManager } from '../src/core/RunManager.js';
 import { CombatManager } from '../src/combat/CombatManager.js';
 import { CombatView } from '../src/view/CombatView.js';
+import { CombatHud } from '../src/view/CombatHud.js';
 import { RichTextHelper } from '../src/view/RichTextHelper.js';
 
 globalThis.Phaser ??= { Scene: class {}, GameObjects: { Container: class {} } };
@@ -17,11 +18,15 @@ function display(x, y, text) {
     const obj = { text, data: {}, handlers: {} };
     for (const method of [
         'add', 'setInteractive', 'setAlpha', 'setScale', 'setDisplaySize', 'setOrigin',
-        'setTint', 'setVisible', 'clearTint', 'setTexture', 'setColor'
+        'setTint', 'setVisible', 'clearTint', 'setColor', 'setPosition', 'setFontSize',
+        'setResolution', 'setShadow', 'setWordWrapWidth', 'setSize', 'setFlipX', 'setDepth',
+        'setStrokeStyle', 'setFillStyle', 'addAt', 'setFont', 'setX', 'setY'
     ]) {
         obj[method] = () => obj;
     }
+    obj.setFrame = frame => Object.assign(obj, { frame });
     obj.setText = value => Object.assign(obj, { text: value });
+    obj.setTexture = key => Object.assign(obj, { key });
     obj.setDisplaySize = (w, h) => Object.assign(obj, { displayWidth: w, displayHeight: h });
     obj.setData = (key, value) => obj.data[key] = value;
     obj.on = (key, callback) => obj.handlers[key] = callback;
@@ -65,6 +70,68 @@ describe('Guide and combat HUD', () => {
         for (const status of STATUS_GUIDE) expect(labels).toContain(status.name);
         expect(labels.join(' ')).toContain(`up to ${GAME_SETTINGS.MAX_MANA}`);
         expect(labels.join(' ')).toContain(`limit of ${GAME_SETTINGS.MAX_BONUS_MOVES}`);
+    });
+
+    it.each([
+        ['huntress', undefined, 'Huntress'],
+        ['huntress', 'falconer', 'Falconer'],
+        ['warrior', 'knight', 'Knight'],
+        ['warrior', 'berserker', 'Berserker'],
+        ['plague_doctor', undefined, 'Plaguebringer'],
+        ['plague_doctor', 'alchemist', 'Alchemist'],
+        ['warrior', 'guardian', 'Guardian']
+    ])('shares the combat controls for %s / %s (%s)', (hero, specialization, name) => {
+        runManager.startNewRun(hero, specialization);
+        const scene = sceneStub();
+        const hud = new CombatHud(scene);
+        const cm = new CombatManager(scene, { enemyId: 'slime' });
+        const view = Object.assign(Object.create(CombatView.prototype), {
+            scene, hud, combatManager: cm, skillButtons: {}, movesText: display()
+        });
+        hud.health(view, true);
+        expect(scene.add.text.mock.calls.map(args => args[2])).toContain(name);
+        view.createActionBar();
+        const spells = cm.player.skills.filter(id => id !== 'REFORGE');
+        expect(Object.keys(view.skillButtons)).toEqual(spells);
+        expect(scene.add.image.mock.calls.some(args => args[3] === 'tray')).toBe(!cm.reserve);
+        spells.forEach((id, i) => {
+            const btn = view.skillButtons[id];
+            const x = btn.container.getWorldTransformMatrix().tx;
+            expect(x).toBe(spells.length === 1 ? 0 : i === 0 ? -132 : 131);
+            view.updateSkillButton(id, false);
+            expect(btn.container.data.enabled).toBe(false);
+            expect(btn.label.text).toBe(SKILL_DATA[id].name);
+            expect(btn.badgeText.text).toBe(String(cm.skillSystem.calculateCost(id)));
+        });
+        hud.pips = [];
+        cm.currentMoves = 1;
+        hud.resources(view);
+        expect(view.movesText.text).toBe('1 move');
+        expect(hud.pips).toHaveLength(cm.maxMoves + cm.bonusMoves);
+        expect(view.manaText.text).toBe(`0 / ${GAME_SETTINGS.MAX_MANA}`);
+    });
+
+    it('keeps Hunt and Talon Strike distinct when targeting, with live Focus costs', () => {
+        runManager.startNewRun('huntress', 'falconer');
+        const scene = sceneStub();
+        const cm = new CombatManager(scene, { enemyId: 'slime' });
+        const view = Object.assign(Object.create(CombatView.prototype), {
+            scene, hud: new CombatHud(scene), combatManager: cm, skillButtons: {}
+        });
+        view.createActionBar();
+        cm.player.statusManager.applyStack(STATUS_TYPES.FOCUS, 1);
+        cm.skillSystem.targetSkill = 'HUNT';
+        view.updateSkillButton('HUNT', true);
+        view.updateSkillButton('TALON_STRIKE', true);
+        const { HUNT, TALON_STRIKE } = view.skillButtons;
+        expect(HUNT.label.text).toBe('Cancel');
+        expect(HUNT.highlight.frame).toBe('aim');
+        expect(HUNT.badgeText.text).toBe('2');
+        expect(TALON_STRIKE.label.text).toBe('Talon Strike');
+        expect(TALON_STRIKE.highlight.frame).toBe('hover');
+        expect(TALON_STRIKE.badgeText.text).toBe('3');
+        expect(scene.add.image).toHaveBeenCalledWith(-94, 0, 'falcon_strike', 0);
+        expect(scene.add.image).toHaveBeenCalledWith(-94, 0, 'falcon_strike', 4);
     });
 
     it('keeps Blood Leap clear of its live Mana price and preserves Rage through healing', () => {
@@ -153,6 +220,47 @@ describe('Guide and combat HUD', () => {
         const damage = String(before - cm.player.currentHP);
         expect(view.intentText.text).toBe(damage);
         expect(view.currentIntentTooltip).toContain(damage);
+    });
+
+    it('keeps the Huntress intent and open Blood Hunt tooltip in sync through the final move', () => {
+        runManager.startNewRun('huntress');
+        runManager.currentActIndex = 1;
+        const scene = sceneStub();
+        const cm = new CombatManager(scene, { enemyId: 'wolf' });
+        cm.enemy.forcedIntents.push(cm.enemy.moveset.find(move => move.technique === 'BLOOD_HUNT'));
+        cm.generateEnemyIntent();
+        cm.currentMoves = 1;
+        const hud = new CombatHud(scene);
+        hud.techniqueStrip = vi.fn();
+        const view = Object.assign(Object.create(CombatView.prototype), {
+            combatManager: cm, hud, rightX: 1574, intentBaseY: 382, showTechnique: vi.fn(),
+            intentContainer: display(), intentText: display(), intentIcon: display(), intentEmoji: display(),
+            tooltipContainer: Object.assign(display(), { list: [] }), tooltipBg: display()
+        });
+        const refresh = () => view.updateUI({ enemy: cm.enemy, technique: cm.getTechnique() });
+        const plate = { visible: true, parentContainer: { visible: true } };
+        const strip = { visible: true, parentContainer: { visible: true } };
+        view.techniqueBadge = { root: strip };
+        view.hoveredIntent = plate;
+        refresh();
+        const { value, bonus } = cm.enemy.currentIntent;
+        expect(view.intentIcon.key).toBe('SWORD');
+        expect(view.intentText.text).toBe(String(value));
+        expect(scene.add.text.mock.calls.map(call => call[2])).toContain(value + ' DMG');
+
+        view.hoveredIntent = strip;
+        cm.currentMoves = 0;
+        scene.add.text.mockClear();
+        refresh();
+        expect(view.intentText.text).toBe(String(value + bonus));
+        expect(scene.add.text.mock.calls.map(call => call[2])).toEqual(expect.arrayContaining([
+            'Blood Hunt', (value + bonus) + ' DMG', 'Bonus included in the attack'
+        ]));
+        view.hoveredIntent = null;
+        cm.enemy.currentIntent = { type: 'DEFEND', value: 10 };
+        refresh();
+        expect(view.intentIcon.key).toBe('SHIELD');
+        expect(view.intentText.text).toBe('10');
     });
 
     it('offers the same potions as the combat data', () => {

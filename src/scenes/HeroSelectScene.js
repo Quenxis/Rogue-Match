@@ -1,5 +1,5 @@
-
-import { action, backdrop, caption } from '../view/RouteUI.js';
+import { action, backdrop, caption, confirmPanel, crest, panel } from '../view/RouteUI.js';
+import { TopBar } from '../view/TopBar.js';
 import { drawRunSummary } from '../view/RunSummary.js';
 import { SKILL_DATA } from '../core/Constants.js';
 import { HEROES, ALTERNATES, heroLabel } from '../data/heroes.js';
@@ -12,121 +12,179 @@ export class HeroSelectScene extends Phaser.Scene {
         super({ key: 'HeroSelectScene' });
     }
 
-    create(data) {
-        try {
-            console.log('[HeroSelectScene] create() STARTED.');
-
-            // Ensure no other gameplay scenes are running (fixes issues with cheats/parallel scenes)
-            this.scene.manager.scenes.forEach(s => {
-                const status = s.sys.settings.status;
-                const key = s.scene.key;
-                if (key !== 'HeroSelectScene' && key !== 'BootScene' && (status === Phaser.Scenes.RUNNING || status === Phaser.Scenes.SLEEPING || s.sys.settings.visible)) {
-                    this.scene.stop(key);
-                }
-            });
-
-            if (data?.summary) {
-                const summary = data.summary;
-                // Phaser keeps scene data across restarts without a new payload.
-                delete data.summary;
-                drawRunSummary(this, summary);
-                return;
+    create(data = {}) {
+        for (const scene of this.scene.manager.scenes) {
+            if (scene === this || scene.scene.key === 'BootScene') continue;
+            if (scene.sys.isActive() || scene.sys.isSleeping() || scene.sys.isVisible()) {
+                this.scene.stop(scene.scene.key);
             }
-
-            this.inputEnabled = true;
-            const w = this.scale.width;
-            const h = this.scale.height;
-
-            backdrop(this, 0.6, ACTS[0]);
-            caption(this, w / 2, 111, 'Rogue-Match', 'bold 70px Georgia', '#ffe4aa');
-            caption(this, w / 2, 184, 'CHOOSE YOUR HERO', 'bold 24px Arial', '#d2e3e5');
-            for (const side of [-1, 1]) {
-                this.add.rectangle(w / 2 + side * 228, 184, 146, 2, 0xb49052);
-            }
-            Object.keys(HEROES).forEach((id, i) => this.createHeroCard(w / 2 + (i - 1) * 484, id));
-            const save = readRun();
-            if (save) {
-                this.createContinue(w / 2, h - 140, save);
-            } else {
-                caption(this, w / 2, 906, 'Line up 3 or more matching tiles to fight.', 'bold 30px Georgia', '#ffe4aa');
-                caption(this, w / 2, 958, 'Click a tile, hover over a neighbor to preview, then click to swap.',
-                    '26px Arial', '#e3eff0');
-                caption(this, w / 2, 1003, 'Your run saves on the map. Open ? for the game guide.',
-                    '22px Arial', '#adcbcf');
-            }
-        } catch (error) {
-            console.error('[HeroSelectScene] CRITICAL ERROR in create():', error);
-            console.error(error.stack);
         }
-    }
-
-    createContinue(x, y, save) {
-        const { player, selectedHeroId, currentActIndex, currentTier } = save;
-        const act = ACTS[currentActIndex];
-        const panel = this.add.rectangle(x, y, 1050, 110, 0x14252a)
-            .setStrokeStyle(2, 0xbfa268).setInteractive({ useHandCursor: true });
-        this.add.text(x - 480, y, 'CONTINUE  ›', { font: 'bold 34px Arial', color: '#ffe096' }).setOrigin(0, 0.5);
-        this.add.text(x - 210, y - 19, `${heroLabel(selectedHeroId, save.specialization)}   ·   ${act.name}`, {
-            font: 'bold 26px Arial', color: '#ffffff'
-        }).setOrigin(0, 0.5);
-        const detail = `Node ${currentTier + 1} / ${act.length}     •     HP ${player.currentHP}/${player.maxHP}`
-            + `     •     ${player.gold} Gold`;
-        this.add.text(x - 210, y + 20, detail, { font: '22px Arial', color: '#accacb' }).setOrigin(0, 0.5);
-        panel.on('pointerover', () => panel.setFillStyle(0x224047));
-        panel.on('pointerout', () => panel.setFillStyle(0x14252a));
-        panel.on('pointerdown', () => {
-            if (!this.inputEnabled) return;
-            if (!restoreRun(runManager, readRun())) return this.scene.restart();
-            this.inputEnabled = false;
-            this.scene.start('MapScene');
+        // Phaser retains data across starts. Consume the requested view once.
+        const { summary, choose } = data;
+        delete data.summary;
+        delete data.choose;
+        this.inputEnabled = true;
+        this.confirmation = null;
+        this.topBar = null;
+        if (summary) drawRunSummary(this, summary);
+        else if (choose) this.chooseHero();
+        else this.mainMenu();
+        const stats = document.getElementById('open-stats');
+        stats.hidden = true;
+        const back = () => {
+            if (document.getElementById('run-stats').open) return;
+            if (this.confirmation) this.cancelOverwrite();
+            else if (this.topBar?.guideContainer.visible) this.topBar.toggleGuide();
+            else if (this.topBar?.settingsContainer.visible) this.topBar.toggleSettings();
+            else if (choose || summary) this.scene.restart({});
+        };
+        this.input.keyboard.on('keydown-ESC', back);
+        this.events.once('shutdown', () => {
+            stats.hidden = false;
+            this.input.keyboard.off('keydown-ESC', back);
         });
     }
 
-    createHeroCard(x, id) {
-        const hero = HEROES[id];
-        const alternate = ALTERNATES[id];
-        const frame = this.add.rectangle(x, 537, 450, 604, 0x0b1624, 0.94).setStrokeStyle(2, 0xb49052);
-        const plate = this.add.rectangle(x, 396, 426, 298, 0x172b38);
-        const art = this.add.image(x, 398, hero.texture);
-        art.setScale(282 / Math.max(art.width, art.height));
-        caption(this, x, 586, hero.name, 'bold 37px Georgia', '#fff0d9');
-        const skills = caption(this, x, 636, '', 'bold 22px Arial', '#eacc8b');
-        const hint = caption(this, x, 689, '', '22px Arial', '#d2e3e5', 415);
-        let choice = hero;
-        const choose = loadout => {
-            choice = loadout;
-            const accent = id === 'warrior' ? 0x43222b : 0x163833;
-            plate.setFillStyle(choice === hero ? 0x172b38 : accent);
-            const names = choice.skills.map(key => SKILL_DATA[key].name);
-            skills.setText([hero.maxHP + ' HP', ...names].join('   ·   '));
-            hint.setText(choice.style);
-        };
-        choose(hero);
-        if (alternate) {
-            const labels = {
-                warrior: ['Knight', 'Berserker'],
-                huntress: ['Huntress', 'Falconer'],
-                plague_doctor: ['Plaguebringer', 'Alchemist']
-            }[id];
-            for (const [offset, loadout] of [[-102, hero], [102, alternate]]) {
-                const label = labels[loadout === hero ? 0 : 1];
-                const button = action(this, x + offset, 784, 192, label, () => this.begin(id, loadout), true);
-                button.first.on('pointerover', () => choose(loadout)).on('pointerout', () => choose(hero));
-            }
-        } else {
-            action(this, x, 784, 396, 'Start run', () => this.begin(id, hero), true);
+    mainMenu() {
+        // Reports and Continue read the saved run while the menu is open.
+        if (runManager.selectedHeroId) runManager.resetRun();
+        backdrop(this, 0.18, ACTS[1]);
+        const tree = this.add.image(1420, 567, 'tex_corrupted_treant');
+        tree.setScale(1170 / Math.max(tree.width, tree.height));
+        const veil = this.add.graphics();
+        for (let i = 0; i < 80; i++) {
+            veil.fillStyle(0x040b17, 0.023).fillRect(0, 0, 1360 - i * 14, 1080);
+            veil.fillStyle(0x030916, 0.032).fillRect(0, 1080 - i * 3, 1920, i * 3);
         }
-        frame.setInteractive({ useHandCursor: true })
-            .on('pointerover', () => frame.setStrokeStyle(3, 0xffdd9b))
-            .on('pointerout', () => frame.setStrokeStyle(2, 0xb49052))
-            .on('pointerdown', () => this.begin(id, choice));
+        this.topBar = new TopBar(this, { menu: true });
+        const save = readRun();
+        const y = save ? 224 : 272;
+        const title = caption(this, 546, y, 'Rogue-Match', 'bold 108px Constantia', '#ffedca');
+        title.setShadow(1, 5, '#25181d', 4, true, true);
+        crest(this, 546, y + 88, 645);
+        let cursor = y + 216;
+        const option = (name, callback, detail = '') => {
+            const h = detail ? 126 : 78;
+            const selected = cursor === y + 216;
+            const root = this.add.container(210, cursor);
+            const light = this.add.graphics();
+            for (let i = 0; i < 40; i++) {
+                light.fillStyle(0xba7952, 0.007).fillRect(0, -h / 2, 680 - 16 * i, h);
+            }
+            light.fillStyle(0xd9ae6e).fillRect(0, -h / 2, 4, h);
+            const text = caption(this, 41, detail ? -23 : 0, name, 'bold 40px Constantia', '#f7e6c6', 600, 'left');
+            const hit = this.add.zone(332, 0, 664, h).setInteractive({ useHandCursor: true });
+            root.add([light, text, hit]);
+            if (detail) root.add(caption(this, 42, 26, detail, '25px Calibri', '#e3ded2', 639, 'left'));
+            const highlight = hover => {
+                text.setColor(hover || selected ? '#ffdb95' : '#f7e6c6');
+                light.setAlpha(hover ? 1 : 0);
+            };
+            highlight(false);
+            hit.on('pointerover', () => highlight(true)).on('pointerout', () => highlight(false));
+            hit.on('pointerdown', callback);
+            cursor += detail ? 121 : 82;
+        };
+        if (save) {
+            const hero = heroLabel(save.selectedHeroId, save.specialization);
+            const act = ACTS[save.currentActIndex];
+            option('Continue', () => this.resume(), `${hero}   ·   ${act.name}   ·   ${save.currentTier + 1} / ${act.length}`);
+        }
+        option('New run', () => this.scene.restart({ choose: true }));
+        option('Adventurer’s Guide', () => this.topBar.toggleGuide());
+        option('Run history', () => document.getElementById('open-stats').click());
+        option('Settings', () => this.topBar.toggleSettings());
     }
 
-    begin(id, loadout) {
+    resume() {
         if (!this.inputEnabled) return;
-        if (readRun() && !window.confirm('Start a new run and replace your saved run?')) return;
+        if (!restoreRun(runManager, readRun())) return this.scene.restart({});
         this.inputEnabled = false;
-        runManager.startNewRun(id, loadout.specialization);
         this.scene.start('MapScene');
+    }
+
+    chooseHero() {
+        backdrop(this, 0.44, ACTS[0]);
+        caption(this, 960, 82, 'N E W   R U N', 'bold 22px Calibri', '#e9bd7e');
+        caption(this, 960, 143, 'Choose your hero', 'bold 59px Constantia', '#fff0d6');
+        crest(this, 960, 205, 369);
+        panel(this, 1360, 509, 802, 506);
+        this.details = this.add.container(0, 0);
+        this.portrait = this.add.image(468, 450, 'huntress').setOrigin(0.5, 1);
+        this.choices = [];
+        Object.entries(HEROES).forEach(([id, hero], i) => {
+            const x = 686 + i * 274;
+            const art = this.add.image(x, 892, hero.texture);
+            art.setScale(134 / Math.max(art.width, art.height));
+            const label = caption(this, x, 986, hero.name, 'bold 26px Constantia', '#f6e8ca');
+            const underline = this.add.rectangle(x, 959, 152, 3, 0xe9bd7e);
+            const area = this.add.zone(x, 920, 252, 205).setInteractive({ useHandCursor: true });
+            area.on('pointerdown', () => this.selectHero(id, 0));
+            area.on('pointerover', () => label.setColor('#ffdb95'));
+            area.on('pointerout', () => label.setColor(this.heroId === id ? '#ffdb95' : '#f6e8ca'));
+            this.choices.push({ id, label, art, underline });
+        });
+        this.selectHero('huntress', 0);
+    }
+
+    selectHero(id, index) {
+        this.heroId = id;
+        const hero = HEROES[id];
+        const kit = index ? ALTERNATES[id] : hero;
+        this.portrait.setTexture(hero.texture).setY(728);
+        this.portrait.setScale(578 / Math.max(this.portrait.width, this.portrait.height));
+        for (const item of this.choices) {
+            item.label.setColor(item.id === id ? '#ffdb95' : '#f6e8ca');
+            item.underline.setVisible(item.id === id);
+            item.art.setAlpha(item.id === id ? 1 : 0.72);
+        }
+        const content = this.details;
+        content.removeAll(true);
+        const left = (y, value, font, color = '#f6e8ca') =>
+            caption(this, 1016, y, value, font, color, 680, 'left');
+        content.add([
+            left(325, hero.name, 'bold 46px Constantia'),
+            caption(this, 1640, 325, kit.maxHP + ' HP', 'bold 27px Calibri', '#e9bd7e'),
+            this.add.rectangle(1360, 434, 688, 1, 0x726444),
+            left(494, kit.skills.map(key => SKILL_DATA[key].name).join('   &   '), 'bold 32px Constantia'),
+            left(574, kit.style, '27px Calibri', '#dde2df'),
+            action(this, 1126, 692, 220, 'Back', () => this.scene.restart({})),
+            action(this, 1552, 692, 301, 'Begin run', () => this.begin(id, kit), true)
+        ]);
+        [hero, ALTERNATES[id]].forEach(({ styleName }, i) => {
+            const x = 1128 + 233 * i;
+            const tab = caption(this, x, 399, styleName, 'bold 26px Calibri', index === i ? '#ffdc94' : '#cad4da');
+            const area = this.add.zone(x, 400, 226, 60).setInteractive({ useHandCursor: true });
+            area.on('pointerdown', () => this.selectHero(id, i));
+            content.add([tab, area]);
+            if (index === i) content.add(this.add.rectangle(x, 433, 224, 3, 0xf6c776));
+        });
+    }
+
+    begin(id, kit) {
+        if (!this.inputEnabled || this.confirmation) return;
+        const save = readRun();
+        const start = () => {
+            if (!this.inputEnabled) return;
+            if (save && JSON.stringify(save) !== JSON.stringify(readRun())) {
+                // A second tab may have advanced the run while the dialog was open.
+                this.cancelOverwrite();
+                this.begin(id, kit);
+                return;
+            }
+            this.inputEnabled = false;
+            runManager.startNewRun(id, kit.specialization);
+            this.scene.start('MapScene');
+        };
+        if (!save) return start();
+        const current = heroLabel(save.selectedHeroId, save.specialization);
+        const room = ACTS[save.currentActIndex].name + '  ·  Room ' + (save.currentTier + 1);
+        this.confirmation = confirmPanel(this, 'Replace saved run?', current + '  ·  ' + room,
+            'Starting a new run will replace this save.', 'Start new run', () => this.cancelOverwrite(), start);
+    }
+
+    cancelOverwrite() {
+        this.confirmation?.destroy();
+        this.confirmation = null;
     }
 }

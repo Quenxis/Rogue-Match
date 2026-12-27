@@ -2,7 +2,7 @@ import { SIZE, TOOLS, newForge, placeTool, resolveForge, toolRange } from '../lo
 import { SPECIALS } from '../logic/SpecialGems.js';
 import { TopBar } from '../view/TopBar.js';
 import { LIGHT } from '../view/BattleStage.js';
-import { action, backdrop, caption } from '../view/RouteUI.js';
+import { action, backdrop, caption, panel } from '../view/RouteUI.js';
 
 const gold = '#ffdb8d';
 const pale = '#f9f0d7';
@@ -14,13 +14,7 @@ const x = i => 704 + i % SIZE * 128;
 const y = i => 320 + Math.floor(i / SIZE) * 128;
 
 function frame(scene, cx, width) {
-    scene.add.rectangle(cx, 576, width, 690, 0x0b1624, 0.96).setStrokeStyle(3, 0xbc8b50);
-    scene.add.rectangle(cx, 576, width - 18, 672, 0x142434, 0.25).setStrokeStyle(1, 0x6d5440);
-    for (const side of [-1, 1]) {
-        for (const cy of [240, 912]) {
-            scene.add.rectangle(cx + side * (width / 2 - 9), cy, 13, 13, 0xf3bd75).setAngle(45);
-        }
-    }
+    panel(scene, cx, 576, width, 690);
 }
 
 function crystal(scene, cx, cy) {

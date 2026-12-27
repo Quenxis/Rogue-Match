@@ -14,12 +14,59 @@ export class ShotPanel {
         this.combat = view.combatManager;
         this.grid = this.scene.gridLogic;
         this.board = this.scene.gridView;
+        this.view = view;
+        this.hud = view.hud;
         const { add, input } = this.scene;
         this.background = add.graphics().setDepth(10);
         this.ghosts = add.container(0, 0).setDepth(11);
         this.markers = add.container(0, 0).setDepth(13);
         this.lines = add.graphics().setDepth(12);
 
+        if (this.hud) this.createCompactPanel();
+        else this.createPanel();
+
+        const row = this.hud ? 974 : 949;
+        this.undo = this.button(this.hud ? 1110 : 1070, row, 114, 'Undo', () => this.back());
+        this.fire = this.button(this.hud ? 1280 : 1245, row, 202, 'Confirm shot', () => this.commit(this.ready));
+        this.action = add.text(this.hud ? 846 : 1175, this.hud ? row : 889, '', {
+            font: 'bold 20px Arial', color: '#ffe6ad', stroke: '#081017', strokeThickness: 4
+        }).setOrigin(0.5).setDepth(102);
+        this.action.setVisible(false);
+        this.fire.setVisible(false);
+        this.undo.setVisible(false);
+        this.preventMenu = e => e.preventDefault();
+        this.scene.game.canvas.addEventListener('contextmenu', this.preventMenu);
+        input.on('pointerdown', this.rightClick, this);
+        input.keyboard?.on('keydown', this.key, this);
+    }
+
+    createCompactPanel() {
+        const { hud } = this;
+        this.title = hud.text(0, 0, '', 'bold 23px Calibri');
+        this.toggle = this.button(128, 0, 122, '', () => this.toggleArrow());
+        this.toggle.getAt(0).setStrokeStyle().setAlpha(0.36);
+        this.toggle.caption.setFont('bold 20px Calibri');
+        this.drop = hud.art('drop', 43, 0, 26);
+        this.toggle.add(this.drop);
+        this.detail = hud.text(676, 177, '', 'bold 21px Calibri', '#a8efdb').setOrigin(0.5);
+        this.hint = hud.text(676, 205, '', '20px Calibri').setOrigin(0.5);
+        this.root = this.scene.add.container(284, 839, [
+            hud.art('quiver', -23, 0, 41).setAngle(-12), this.title, this.toggle, this.detail, this.hint
+        ]).setDepth(100);
+        const info = this.scene.add.rectangle(-1, 0, 120, 46, 0, 0).setInteractive();
+        info.on('pointerover', () => this.view.showTooltip(280, 795, this.quiverHint(), true));
+        info.on('pointerout', () => this.view.hideTooltip());
+        this.root.add(info);
+    }
+
+    quiverHint() {
+        const bank = this.combat.arrows === QUIVER.capacity ? 'Quiver full.'
+            : canBank(this.combat) ? 'End now to bank 1 arrow.' : 'Keep a base move to bank an arrow.';
+        return bank + '\nUse an arrow for a Mana discount or to extend Longshot to 4–5 spaces.';
+    }
+
+    createPanel() {
+        const { add } = this.scene;
         const box = add.graphics();
         box.fillStyle(0x0b1c23, 0.97).fillRoundedRect(0, 0, 490, 138, 12);
         box.lineStyle(2, 0xbd985c).strokeRoundedRect(0, 0, 490, 138, 12);
@@ -33,19 +80,6 @@ export class ShotPanel {
         this.root = add.container(52, 856, [
             box, this.title, ...this.arrows, this.toggle, this.detail, this.hint
         ]).setDepth(100);
-
-        this.undo = this.button(1070, 949, 114, 'Undo', () => this.back());
-        this.fire = this.button(1245, 949, 202, 'Confirm shot', () => this.commit(this.ready));
-        this.action = add.text(1175, 889, '', {
-            font: 'bold 20px Arial', color: '#ffe6ad', stroke: '#081017', strokeThickness: 4
-        }).setOrigin(0.5).setDepth(102);
-        this.action.setVisible(false);
-        this.fire.setVisible(false);
-        this.undo.setVisible(false);
-        this.preventMenu = e => e.preventDefault();
-        this.scene.game.canvas.addEventListener('contextmenu', this.preventMenu);
-        input.on('pointerdown', this.rightClick, this);
-        input.keyboard?.on('keydown', this.key, this);
     }
 
     button(x, y, width, text, click) {
@@ -77,15 +111,25 @@ export class ShotPanel {
         return isShot(this.combat.skillSystem.targetSkill);
     }
 
-    rightClick(pointer) {
-        if (pointer.button === 2) this.cancel();
+    blocked(over = []) {
+        const bar = this.scene.topBar;
+        const panels = [bar?.guideContainer, bar?.settingsContainer, bar?.masteryDeck];
+        // A click on a modal shade can close it before Phaser dispatches the scene event.
+        if (!this.scene.game.input.enabled || panels.some(panel => panel?.visible)) return true;
+        return over.some(target => {
+            for (let node = target; node; node = node.parentContainer) {
+                if (panels.includes(node)) return true;
+            }
+            return false;
+        });
+    }
+
+    rightClick(pointer, over) {
+        if (pointer.button === 2 && this.active && !this.blocked(over)) this.cancel();
     }
 
     key(event) {
-        if (!this.active || event.repeat || !this.combat.canInteract()) return;
-        const bar = this.scene.topBar;
-        if (bar?.guideContainer?.visible || bar?.settingsContainer?.visible || bar?.masteryDeck?.visible
-            || !this.scene.game.input.enabled) return;
+        if (!this.active || event.repeat || !this.combat.canInteract() || this.blocked()) return;
         if (event.key === 'Escape') this.cancel();
         if (event.key === 'Backspace') this.back();
         if (event.key === 'Enter' && this.ready) this.commit(this.ready);
@@ -115,11 +159,21 @@ export class ShotPanel {
 
     update() {
         const cm = this.combat;
-        this.title.setText(`Quiver  ${cm.arrows}/${QUIVER.capacity}`);
-        this.arrows.forEach((arrow, i) => arrow.setAlpha(i < cm.arrows ? 1 : 0.16));
         const free = cm.player.statusManager.getStack('FOCUS') >= 2;
-        this.toggle.caption.setText(!cm.arrows ? 'No arrows' : free ? 'Focus · Free'
-            : cm.useDiscount ? `✓  Save ${QUIVER.discount} Mana` : 'Discount off');
+        if (this.hud) {
+            this.hud.resources(this.view, this, this.previewPrice);
+            const save = cm.arrows && !free;
+            this.drop.setVisible(!!save);
+            this.toggle.caption.setX(save ? -12 : 0).setText(!cm.arrows ? 'No arrows' : free ? 'Focus · Free'
+                : `${cm.useDiscount ? '☑' : '☐'} Save ${QUIVER.discount}`);
+            this.detail.setVisible(this.active);
+            this.hint.setVisible(this.active);
+        } else {
+            this.title.setText(`Quiver  ${cm.arrows}/${QUIVER.capacity}`);
+            this.arrows.forEach((arrow, i) => arrow.setAlpha(i < cm.arrows ? 1 : 0.16));
+            this.toggle.caption.setText(!cm.arrows ? 'No arrows' : free ? 'Focus · Free'
+                : cm.useDiscount ? `✓  Save ${QUIVER.discount} Mana` : 'Discount off');
+        }
         this.toggle.setAlpha(cm.arrows && !free && !cm.turnState?.fired && cm.currentMoves ? 1 : 0.46);
         const skill = this.active ? cm.skillSystem.targetSkill : null;
         const state = [skill, cm.arrows, cm.useDiscount, cm.player.mana, cm.player.statusManager.getStack('FOCUS')];
@@ -141,7 +195,7 @@ export class ShotPanel {
             // Belt potions can change healing and damage without changing the shot price.
             this.draw();
         }
-        if (skill) return;
+        if (skill || this.hud) return;
         this.detail.setText(cm.turnState?.fired ? 'Shot used  ·  Ready next turn'
             : `Perfect Shot  ·  2 groups or 5+  ·  +${QUIVER.perfectDamage} pierce`);
         this.hint.setText(canBank(cm) ? 'End turn with a base move left to bank 1 arrow.'
@@ -236,7 +290,11 @@ export class ShotPanel {
         this.action.setVisible(active);
         this.fire.setVisible(active && !!this.ready);
         this.undo.setVisible(active && !!(this.first || this.start));
-        if (!active) return;
+        this.previewPrice = null;
+        if (!active) {
+            this.hud?.resources(this.view, this, null);
+            return;
+        }
 
         const long = this.skill === 'LONGSHOT';
         const finalPair = long || this.first;
@@ -245,9 +303,13 @@ export class ShotPanel {
             ? choices.find(({ pair }) => touches(pair, hover)) : null;
         const plan = this.ready ?? (finalPair && candidate?.shot);
         const price = plan || shotPrice(this.combat, this.skill);
+        this.previewPrice = price;
+        this.hud?.resources(this.view, this, price);
+        if (this.hud) this.view.skillButtons[this.skill].badgeText.setText(String(price.mana));
         const name = price.extended ? 'Extended Shot' : SKILL_DATA[this.skill].name;
         const arrow = price.arrow ? ' + 1 arrow' : '';
-        this.detail.setText(`${name}  ·  ${price.mana} Mana${arrow}  ·  1 move`);
+        const cancel = this.hud ? '  ·  Esc to cancel' : '';
+        this.detail.setText(`${name}  ·  ${price.mana} Mana${arrow}  ·  1 move${cancel}`);
         this.hint.setText(this.ready ? 'Confirm or undo the last swap. Esc cancels.'
             : long ? 'Green 2–3  ·  Orange 4–5  ·  Hover to preview'
             : 'Use four different cells to build one match of 4+.');

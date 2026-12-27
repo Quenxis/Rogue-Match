@@ -3,7 +3,7 @@
  * @description Manages all UI/Visuals for combat (Observer Pattern). Decoupled from logic.
  */
 
-import { isShot } from '../combat/Sharpshooter.js';
+import { isShot, shotPrice } from '../combat/Sharpshooter.js';
 import { ShotPanel } from './ShotPanel.js';
 import { ReservePanel } from './ReservePanel.js';
 import { animatePerfectShot } from './ShotArt.js';
@@ -47,6 +47,7 @@ const FOOTPRINTS = {
 export class CombatView {
     constructor(scene, combatManager) {
         this.scene = scene;
+        this.hud = scene.combatHud;
         this.combatManager = combatManager; // Command Pattern: Only for invoking actions!
 
         this.centerText = null;
@@ -394,22 +395,27 @@ export class CombatView {
     createTooltip() {
         this.tooltipContainer = this.scene.add.container(0, 0).setDepth(2000).setVisible(false);
         this.tooltipBg = this.scene.add.rectangle(0, 0, 200, 100, 0x000000, 0.9).setOrigin(0, 0);
+        if (this.hud) this.tooltipBg.setFillStyle(0x0b161f, 0.98).setStrokeStyle(2, 0x9d8b6a);
         this.tooltipContainer.add(this.tooltipBg);
     }
 
-    showTooltip(x, y, text, aboveIntent = false) {
+    clearTooltipContent() {
         this.tooltipSkill = null;
-        // Clear previous content (except BG)
-        this.tooltipContainer.each(child => {
+        for (const child of this.tooltipContainer.list.slice()) {
             if (child !== this.tooltipBg) child.destroy();
-        });
+        }
+    }
+
+    showTooltip(x, y, text, aboveIntent = false) {
+        this.clearTooltipContent();
 
         // Use Helper with Defaults but enforce wrapping
         const { width, height } = RichTextHelper.renderRichText(
             this.scene,
             this.tooltipContainer,
             text,
-            { maxWidth: aboveIntent ? 390 : 320 }
+            this.hud ? { maxWidth: 449, font: '21px Calibri', fontSize: '21px', lineHeight: 26, color: '#f4e9d8' }
+                : { maxWidth: aboveIntent ? 390 : 320 }
         );
 
         this.tooltipBg.setSize(width, height);
@@ -524,12 +530,17 @@ export class CombatView {
             this.hideTooltip();
             return;
         }
-        this.showTooltip(this.intentContainer.x, this.intentContainer.y, text, true);
+        if (this.hud && this.currentTechniqueTooltip) {
+            this.hud.showTechniqueTooltip(this);
+        } else {
+            this.showTooltip(this.intentContainer.x, this.intentContainer.y, text, true);
+        }
     }
 
     showTechnique(key, technique) {
         if (technique && !this.techniqueBadge) {
-            this.techniqueBadge = new TechniqueBadge(this.scene, this.intentContainer, icon => this.bindIntentTooltip(icon));
+            const parent = this.hud ? this.enemyHPBar.container : this.intentContainer;
+            this.techniqueBadge = new TechniqueBadge(this.scene, parent, icon => this.bindIntentTooltip(icon));
         }
         this.techniqueBadge?.update(key, technique);
         if (technique && !this.forestEffects) {
@@ -605,15 +616,14 @@ export class CombatView {
 
             // Icon (Larger)
             this.intentIcon = this.scene.add.image(0, 0, ASSETS.ICON_SWORD).setDisplaySize(48, 48).setOrigin(0.5);
-            this.intentIcon.setInteractive({ useHandCursor: true });
-
-            this.bindIntentTooltip(this.intentIcon);
 
             // Value Text (next to icon)
             this.intentText = this.scene.add.text(28, 0, '', {
                 font: 'bold 24px Arial', fill: '#ffffff', stroke: '#000000', strokeThickness: 4
             }).setOrigin(0, 0.5).setResolution(2);
 
+            if (this.hud) this.hud.setupIntent(this);
+            else this.bindIntentTooltip(this.intentIcon.setInteractive({ useHandCursor: true }));
             this.intentContainer.add([this.intentIcon, this.intentText]);
         }
         sprite.setDepth(100);
@@ -625,7 +635,8 @@ export class CombatView {
             this.enemyMotion = FighterMotion.create(this.scene, sprite);
         }
 
-        const barObj = this.createHealthBar(x, this.healthBarY, 250, 30, 0xff4444, isPlayer);
+        const barObj = this.hud ? this.hud.health(this, isPlayer)
+            : this.createHealthBar(x, this.healthBarY, 250, 30, 0xff4444, isPlayer);
 
         if (isPlayer) this.playerHPBar = barObj;
         else this.enemyHPBar = barObj;
@@ -656,12 +667,13 @@ export class CombatView {
             font: 'bold 24px Arial', fill: '#ffffff', stroke: '#000000', strokeThickness: 4
         }).setOrigin(0.5);
         this.actionBar.add([this.manaIcon, this.manaText]);
+        this.hud?.toolbar(this);
 
         // --- SPELL ICONS ---
         this.combatManager.player.skills.forEach((skillId, index) => {
             if (skillId === SKILLS.REFORGE) return;
             const xPos = 80 + (index * 170); // Dynamic Spacing (80, 250, 420...)
-            this.createSpellIcon(skillId, xPos, 0);
+            this.createSpellIcon(skillId, xPos, 0, index);
         });
     }
 
@@ -677,13 +689,13 @@ export class CombatView {
         const show = turn === ENTITIES.PLAYER && gem && !turnState.dieUsed
             && this.combatManager.canGainBonusMove() && runManager.hasRelic('gamblers_die');
         this.luckyGem?.setVisible(!!show);
-        this.luckyGem?.setY(this.shotPanel?.active ? 1038 : 918);
+        this.luckyGem?.setY(this.hud || this.shotPanel?.active ? 1038 : 918);
         if (!show) return;
 
         if (!this.luckyGem) {
             const add = this.scene.add;
             this.luckyTarget = add.image(0, 0, gem);
-            this.luckyGem = add.container(this.reservePanel ? 1370 : 1170, 918, [
+            this.luckyGem = add.container(this.hud || this.reservePanel ? 1370 : 1170, this.hud ? 1038 : 918, [
                 add.rectangle(0, 0, 218, 48, 0x091323, 0.88).setStrokeStyle(1, 0xb8915a),
                 add.text(-82, 0, RELICS.gamblers_die.icon, { font: '26px Arial' }).setOrigin(0.5),
                 this.luckyTarget.setPosition(-35, 0),
@@ -724,6 +736,7 @@ export class CombatView {
 
         this.endTurnBtn.on('pointerover', () => this.endTurnBtn.setTint(0xffcccc));
         this.endTurnBtn.on('pointerout', () => this.endTurnBtn.clearTint());
+        this.hud?.turns(this);
     }
 
     createHealthBar(x, y, width, height, color, isPlayer = false) {
@@ -767,7 +780,7 @@ export class CombatView {
         container.add([bg, fill, text, shieldRect, shieldIcon, shieldText, statusContainer]);
 
         return {
-            container, fill, text, maxWidth: width - 4, currentVal: -1,
+            container, bg, fill, text, maxWidth: width - 4, currentVal: -1,
             shieldRect, shieldIcon, shieldText, statusContainer
         };
     }
@@ -842,7 +855,7 @@ export class CombatView {
                 });
                 icon.on('pointerout', () => this.hideTooltip());
                 icon.on('pointermove', (pointer) => {
-                    if (this.tooltipContainer && this.tooltipContainer.visible) {
+                    if (!this.hud && this.tooltipContainer && this.tooltipContainer.visible) {
                         this.tooltipContainer.setPosition(pointer.x, pointer.y - 25);
                     }
                 });
@@ -902,8 +915,7 @@ export class CombatView {
                 if (!this.intentEmoji) {
                     this.intentEmoji = this.scene.add.text(0, -5, '', { fontSize: '48px' }).setOrigin(0.5);
                     this.intentContainer.add(this.intentEmoji);
-                    this.intentEmoji.setInteractive({ useHandCursor: true });
-                    this.bindIntentTooltip(this.intentEmoji);
+                    if (!this.hud) this.bindIntentTooltip(this.intentEmoji.setInteractive({ useHandCursor: true }));
                 }
 
                 if (intent.type === 'DEFEND' || intent.type === 'BLOCK') {
@@ -1002,6 +1014,7 @@ export class CombatView {
                     this.intentText.setText('');
                 }
 
+                this.hud?.intent(this, intent, technique);
                 const description = technique
                     ? `[c:#efadff]${technique.name}[/c]\n${technique.description}\n[c:#99e7ff]${technique.hint}[/c]`
                     : null;
@@ -1021,7 +1034,6 @@ export class CombatView {
 
         // --- ACTION BAR ---
         this.ragePanel?.update();
-        this.shotPanel?.update();
         this.reservePanel?.update();
         if (this.brewPanel && this.brewPanel.strength !== this.combatManager.brew) {
             this.brewPanel.update(this.combatManager.brew);
@@ -1054,7 +1066,7 @@ export class CombatView {
         if (this.movesText) {
             this.updateLuckyGem(turn);
             const bonus = this.combatManager.bonusMoves;
-            this.movesText.setText(`Moves: ${currentMoves}/${maxMoves + bonus}`);
+            if (!this.hud) this.movesText.setText(`Moves: ${currentMoves}/${maxMoves + bonus}`);
             this.bonusMovesText.setText(bonus ? `Bonus earned ${bonus}/${GAME_SETTINGS.MAX_BONUS_MOVES}` : '');
 
             // RELIC VISUAL: Crimson Hourglass Warning
@@ -1065,7 +1077,7 @@ export class CombatView {
                 // Trigger Warning State (Once)
                 if (!this.movesPulse) {
                     this.movesText.setColor('#d80909ff'); // White Core
-                    this.movesText.setFont('bold 32px Arial'); // Make it huge and bold
+                    this.movesText.setFont(this.hud ? 'bold 26px Arial' : 'bold 32px Arial');
                     this.movesText.setShadow(0, 0, '#000000', 0, false, false); // NO Shadow
 
                     this.movesPulse = this.scene.tweens.add({
@@ -1103,6 +1115,8 @@ export class CombatView {
                 }
             }
         }
+        if (this.shotPanel) this.shotPanel.update();
+        else if (this.movesText) this.hud?.resources(this);
         if (this.endTurnBtn) {
             const canEnd = this.combatManager.canInteract();
             this.updateEndTurnButton(canEnd);
@@ -1122,121 +1136,57 @@ export class CombatView {
     updateSkillButton(id, isEnabled, focusStacks = 0, metadata = {}) {
         const btn = this.skillButtons[id];
         if (!btn) return;
+        const { player, skillSystem, turnState } = this.combatManager;
+        const active = skillSystem.targetSkill === id;
+        const exit = id === SKILLS.ENRAGE && player.enraged;
+        const fired = isShot(id) && turnState?.fired;
+        const data = SKILL_DATA[id];
+        const cost = skillSystem.calculateCost(id);
+        const discounted = cost < data.cost;
+        btn.container.setData('enabled', isEnabled);
+        const cancel = active && !(this.hud && isShot(id));
+        btn.label?.setText(exit ? 'Exit Enrage' : fired ? 'Used' : cancel ? 'Cancel' : data.name);
+        btn.badge.setVisible(id !== SKILLS.ENRAGE);
+        btn.badgeText.setVisible(id !== SKILLS.ENRAGE);
+        btn.badgeText.setText(String(cost));
+        btn.badgeText.setColor(discounted && !isShot(id) ? '#95ebc5' : this.hud ? '#e1c8ff' : '#ffffff');
 
-        const exit = id === SKILLS.ENRAGE && this.combatManager.player.enraged;
-        if (id === SKILLS.ENRAGE || id === SKILLS.BLOOD_LEAP) {
-            const cancel = this.combatManager.skillSystem.targetSkill === id;
-            btn.label?.setText(exit ? 'Exit Enrage' : cancel ? 'Cancel' : SKILL_DATA[id].name);
-            btn.badge.setVisible(id === SKILLS.BLOOD_LEAP);
-            btn.badgeText.setVisible(id === SKILLS.BLOOD_LEAP);
-        }
+        if (this.hud) this.hud.refreshSkill(btn, active, isEnabled);
+        else btn.icon.setTint(isEnabled ? 0xffffff : 0x555555);
 
-        if (isShot(id)) {
-            const active = this.combatManager.skillSystem.targetSkill === id;
-            const used = this.combatManager.turnState?.fired;
-            btn.label?.setText(used ? 'Used' : active ? 'Cancel' : SKILL_DATA[id].name);
-        }
-        const finalCost = this.combatManager.skillSystem.calculateCost(id);
-        const isDiscounted = !exit && finalCost < SKILL_DATA[id].cost;
-        if (btn.pulseTween && !(isEnabled && isDiscounted)) {
+        const showDiscount = isEnabled && discounted && !(this.hud && isShot(id));
+        if (showDiscount && !btn.pulseTween) {
+            btn.pulseTween = this.scene.tweens.add({
+                targets: btn.badgeText, scale: 1.2, duration: 600, yoyo: true, repeat: -1
+            });
+        } else if (!showDiscount && btn.pulseTween) {
             btn.pulseTween.stop();
             btn.pulseTween = null;
             btn.badgeText.setScale(1);
         }
 
-        btn.container.setData('enabled', isEnabled);
-
-        if (isEnabled) {
-            // ACTIVE STATE: Full color, interactive
-            btn.container.setAlpha(1);
-            btn.container.setScale(1);
-            btn.bg.setInteractive({ useHandCursor: true });
-
-            // Restore Original Look
-            btn.icon.setTint(0xffffff); // Clear tint
-            btn.disabledOverlay.setAlpha(0);
-
-            if (isDiscounted && !btn.pulseTween) {
-                btn.pulseTween = this.scene.tweens.add({
-                    targets: btn.badgeText,
-                    scale: { from: 1, to: 1.2 },
-                    duration: 600,
-                    yoyo: true,
-                    repeat: -1
-                });
-            }
-
-            // BONUS CONDITION VISUAL (Gold Aura)
-            if (metadata.bonusConditionMet) {
-                // Ensure Texture Exists
-                this.createGoldGlowTexture();
-
-                if (!btn.bonusGlow) {
-                    // Create Sprite behind the icon (index 0 usually, or specifically behind btn.icon)
-                    // Container children: [bg, icon, badge...]
-                    // We want it behind the icon but above bg? Or just behind everything?
-                    // bg is at 0. Let's put it at 1 (above bg).
-                    btn.bonusGlow = this.scene.add.image(0, 0, 'gold_glow');
-                    btn.bonusGlow.setBlendMode(Phaser.BlendModes.ADD);
-                    btn.bonusGlow.setScale(1.2);
-                    btn.bonusGlow.setAlpha(0.6);
-
-                    // Specific position manipulation inside container
-                    // But 'addAt' is safer if we knew index. Simple 'add' puts it on top.
-                    // Let's use sendToBack then moveUp
-                    btn.container.add(btn.bonusGlow);
-                    btn.container.sendToBack(btn.bonusGlow);
-                    // If bg is also at back, we might want to check z-order, but usually fine.
-
-                    btn.bonusTween = this.scene.tweens.add({
-                        targets: btn.bonusGlow,
-                        scale: { from: 1.2, to: 1.5 },
-                        alpha: { from: 1.0, to: 0.5 }, // Stronger Pulse
-                        duration: 1000,
-                        yoyo: true,
-                        repeat: -1,
-                        ease: 'Sine.easeInOut'
-                    });
-                }
-            } else {
-                // Cleanup if condition lost
-                if (btn.bonusGlow) {
-                    if (btn.bonusTween) btn.bonusTween.stop();
-                    btn.bonusTween = null;
-                    btn.bonusGlow.destroy();
-                    btn.bonusGlow = null;
-                }
-            }
-        } else {
-            // DISABLED STATE: Grayscale/Darkened, BUT INTERACTIVE for Tooltip
-            btn.container.setAlpha(1);
-            btn.container.setScale(1);
-
-            // Cleanup Bonus Glow if it exists (e.g. became disabled while glowing)
-            if (btn.bonusGlow) {
-                if (btn.bonusTween) btn.bonusTween.stop();
-                btn.bonusTween = null;
-                btn.bonusGlow.destroy();
-                btn.bonusGlow = null;
-            }
-
-            // Dim and Grayscale Effect
-            btn.icon.setTint(0x555555);
-            btn.disabledOverlay.setAlpha(0); // Overlay not needed if we tint icon directly
-        }
-        // Update Badge Text
-        btn.badgeText.setText(`${finalCost}`);
-
-        // Update Text Color based on discount status (even if disabled, show "price")
-        if (isDiscounted) {
-            btn.badgeText.setColor('#00ff00');
-        } else {
-            btn.badgeText.setColor('#ffffff');
+        // Outbreak can grant an extra move while the enemy has enough Toxin.
+        if (isEnabled && metadata.bonusConditionMet) {
+            if (btn.bonusGlow) return;
+            this.createGoldGlowTexture();
+            btn.bonusGlow = this.scene.add.image(btn.icon.x, 0, 'gold_glow');
+            btn.bonusGlow.setBlendMode(Phaser.BlendModes.ADD);
+            btn.container.addAt(btn.bonusGlow, 0);
+            btn.bonusTween = this.scene.tweens.add({
+                targets: btn.bonusGlow, scale: this.hud ? { from: 0.6, to: 0.8 } : { from: 1.2, to: 1.5 },
+                alpha: { from: 1, to: 0.5 }, duration: 1000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut'
+            });
+        } else if (btn.bonusGlow) {
+            btn.bonusTween.stop();
+            btn.bonusTween = null;
+            btn.bonusGlow.destroy();
+            btn.bonusGlow = null;
         }
     }
 
     updateEndTurnButton(isEnabled) {
         if (!this.endTurnBtn) return;
+        this.hud?.endPlate.setAlpha(isEnabled ? 1 : 0.55);
         if (isEnabled) {
             this.endTurnBtn.setAlpha(1).setInteractive();
         } else {
@@ -1298,6 +1248,13 @@ export class CombatView {
         const cost = skills.calculateCost(skillId);
         let text = RichTextHelper.getSkillTooltipText({ ...data, cost });
         if (isShot(skillId)) {
+            if (this.hud) {
+                const price = shotPrice(this.combatManager, skillId);
+                const arrow = price.arrow ? '  ·  1 arrow' : '';
+                const status = this.combatManager.turnState?.fired ? 'Ready next turn'
+                    : `${price.mana} Mana${arrow}  ·  1 move`;
+                text = `[c:#dfc4ff]${status}[/c]\n${data.desc}`;
+            }
             text += `\nPerfect Shot · Two groups or a ${QUIVER.perfectSize}+ add ${QUIVER.perfectDamage} piercing damage.`;
             if (!this.combatManager.turnState?.fired && this.combatManager.player.mana >= cost
                 && this.combatManager.currentMoves && this.combatManager.canInteract() && !skills.canUseSkill(skillId)) {
@@ -1316,12 +1273,23 @@ export class CombatView {
         }
         const { tx, ty } = this.skillButtons[skillId].container.getWorldTransformMatrix();
         this.showTooltip(tx, ty - 80, text, isShot(skillId) || skillId === SKILLS.ENRAGE || skillId === SKILLS.HUNT);
+        if (this.hud && this.tooltipContainer) {
+            // Leave targeting hints, status counters and the board unobstructed.
+            const bottom = isShot(skillId) ? 1054 : 728;
+            const right = isShot(skillId) ? 682 : 525;
+            this.tooltipContainer.setPosition(right - this.tooltipBg.width, bottom - this.tooltipBg.height);
+        }
         this.tooltipSkill = skillId;
     }
 
-    createSpellIcon(skillId, x, y) {
+    createSpellIcon(skillId, x, y, index) {
         const data = SKILL_DATA[skillId];
         if (!data) return;
+        if (this.hud) {
+            const single = this.combatManager.player.skills.length === 1;
+            this.bindSkill(skillId, this.hud.skill(skillId, index, single));
+            return;
+        }
 
         const size = 130; // Increased size (Requested "trochu zvětšit")
         const container = this.scene.add.container(x, y);
@@ -1386,21 +1354,26 @@ export class CombatView {
         }).setOrigin(0.5);
 
         container.add([badge, badgeText]);
+        this.bindSkill(skillId, { container, bg, disabledOverlay, icon, badge, badgeText, label });
+    }
 
+    bindSkill(skillId, button) {
+        const { bg, container } = button;
+        const berserker = skillId === SKILLS.BLOOD_LEAP || skillId === SKILLS.ENRAGE;
         if (this.actionBar) {
             this.actionBar.add(container);
         }
 
         // Tooltip
         bg.on('pointerover', () => {
-            this.scene.tweens.add({ targets: container, scale: 1.1, duration: 100 });
+            if (!this.hud) this.scene.tweens.add({ targets: container, scale: 1.1, duration: 100 });
             if (berserker) this.ragePanel?.preview(skillId);
             this.showSkillTooltip(skillId);
         });
 
         // FIX: Hover Out Animation
         bg.on('pointerout', () => {
-            this.scene.tweens.add({ targets: container, scale: 1, duration: 100 });
+            if (!this.hud) this.scene.tweens.add({ targets: container, scale: 1, duration: 100 });
             if (berserker) this.ragePanel?.preview(null);
             this.hideTooltip();
         });
@@ -1420,8 +1393,7 @@ export class CombatView {
         });
 
         container.setData('skillId', skillId);
-        container.setData('originalColor', data.color);
-        const button = { container, bg, disabledOverlay, icon, badge, badgeText, label };
+        container.setData('originalColor', SKILL_DATA[skillId].color);
         this.skillButtons[skillId] = button;
     }
 

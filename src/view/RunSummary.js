@@ -2,7 +2,7 @@ import { totals } from '../core/RunStats.js';
 import { ACTS } from '../data/acts.js';
 import { ENEMIES } from '../data/enemies.js';
 import { HEROES, heroLabel } from '../data/heroes.js';
-import { action, backdrop, caption } from './RouteUI.js';
+import { action, backdrop, caption, crest } from './RouteUI.js';
 
 // Capture the last room before reset. Victory has already advanced past the boss.
 export function showRunResult(scene, run) {
@@ -25,30 +25,25 @@ export function showRunResult(scene, run) {
 
 export function drawRunSummary(scene, result) {
     const { victory, hero, specialization, act, room, enemy, gold, fights, rounds, dealt, taken } = result;
-    const x = scene.scale.width / 2;
+    const x = 1326;
     const region = ACTS[act];
-    backdrop(scene, 0.62, region);
-    scene.add.rectangle(x, 530, 1060, 770, 0x0b1624, 0.96).setStrokeStyle(2, 0xb49052);
+    backdrop(scene, 0.53, region);
     const color = victory ? '#ffda88' : '#ffa293';
-    caption(scene, x, 226, victory ? 'Victory' : 'Defeat', 'bold 68px Georgia', color);
-    caption(scene, x, 303, `Act ${act + 1}   ·   ${region.name}   ·   Room ${room}`, '25px Arial', '#bfd8dc');
-    const portrait = scene.add.image(x, 431, HEROES[hero].texture);
-    portrait.setScale(188 / Math.max(portrait.width, portrait.height));
-    caption(scene, x, 555, heroLabel(hero, specialization), 'bold 34px Georgia', '#fff0d9');
+    const portrait = scene.add.image(412, 725, HEROES[hero].texture).setOrigin(0.5, 1);
+    portrait.setScale(578 / Math.max(portrait.width, portrait.height));
+    caption(scene, x, 256, heroLabel(hero, specialization), 'bold 31px Constantia', '#ffedca');
+    caption(scene, x, 339, victory ? 'Victory' : 'Defeat', 'bold 74px Constantia', color);
+    crest(scene, x, 419, 415);
+    caption(scene, x, 478, `Act ${act + 1}   ·   ${region.name}   ·   Room ${room}`, '25px Calibri', '#dde5e2');
     const opponent = ENEMIES[enemy]?.name;
     const ending = opponent ? `${victory ? 'Defeated' : 'Fell to'} ${opponent}` : 'Fell during an event';
-    caption(scene, x, 603, ending, '25px Arial', color);
-
-    scene.add.rectangle(x, 643, 912, 2, 0x43505b);
+    caption(scene, x, 533, ending, '28px Calibri', color);
     const values = [['FIGHTS', fights], ['ROUNDS', rounds], ['DEALT', dealt], ['TAKEN', taken], ['GOLD', gold]];
     values.forEach(([label, number], i) => {
-        const left = x + (i - 2) * 182;
-        caption(scene, left, 682, label, 'bold 20px Arial', '#adcbcf');
-        caption(scene, left, 726, String(number), 'bold 34px Georgia', '#fff0d9');
+        const left = x + (i - 2) * 157;
+        caption(scene, left, 632, label, 'bold 22px Calibri', '#c4d4de');
+        caption(scene, left, 682, String(number), 'bold 38px Constantia', '#fff0d9');
     });
-
-    action(scene, x - 185, 805, 340, 'View report', () => document.getElementById('open-stats').click());
-    action(scene, x + 185, 805, 340, 'Choose hero  ›', () => scene.scene.restart({}), true);
-    caption(scene, x, 872, 'Use Copy report to share your battle results with your feedback.',
-        '21px Arial', '#adcbcf');
+    action(scene, x - 178, 803, 310, 'View report', () => document.getElementById('open-stats').click());
+    action(scene, x + 178, 803, 310, 'Main menu', () => scene.scene.restart({}), true);
 }

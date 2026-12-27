@@ -23,8 +23,8 @@ export function gemBagView(scene, bag, offers, onFinish, cancelLabel = 'Keep my 
         root.add(image.setScale(size / Math.max(image.width, image.height)));
     };
     const frame = (x, y, width, height) => {
-        const box = scene.add.rectangle(x, y, width, height, 0x122336, 0.97);
-        root.add(box.setStrokeStyle(2, 0x435d75));
+        const box = scene.add.rectangle(x, y, width, height, 0x0d1b27, 0.97);
+        root.add(box.setStrokeStyle(2, 0x8c795c));
         return box;
     };
     let selected;
@@ -37,8 +37,8 @@ export function gemBagView(scene, bag, offers, onFinish, cancelLabel = 'Keep my 
             const active = selected === type;
             const box = frame(x, 450, 374, 148);
             const paint = hover => {
-                box.setFillStyle(active ? 0x18443f : hover ? 0x243b52 : 0x122336);
-                box.setStrokeStyle(active ? 3 : 2, active ? 0x89ebc3 : hover ? 0xf6d395 : 0x48677f);
+                box.setFillStyle(active ? 0x413526 : hover ? 0x243b52 : 0x0d1b27);
+                box.setStrokeStyle(active ? 3 : 2, active ? 0xffdb95 : hover ? 0xf6d395 : 0x8c795c);
             };
             paint(false);
             box.setInteractive({ useHandCursor: true })
@@ -64,7 +64,7 @@ export function gemBagView(scene, bag, offers, onFinish, cancelLabel = 'Keep my 
             const active = type === selected;
             const eligible = canTrade(bag, selected, type, enchanted);
             const box = frame(x, 707, 192, hasEnchanted ? 202 : 182);
-            if (active) box.setStrokeStyle(2, 0x89ebc3).setFillStyle(0x18443f);
+            if (active) box.setStrokeStyle(2, 0xffdb95).setFillStyle(0x413526);
             const offset = hasEnchanted ? 16 : 0;
             icon(x, 664 - offset, type, 67);
             label(x, 726 - offset, gemNames[type], 'bold 24px Georgia', cream);
@@ -85,7 +85,7 @@ export function gemBagView(scene, bag, offers, onFinish, cancelLabel = 'Keep my 
                     hint.setText(trade).setColor(amber);
                 })
                 .on('pointerout', () => {
-                    box.setStrokeStyle(2, 0x435d75).setFillStyle(0x122336);
+                    box.setStrokeStyle(2, 0x8c795c).setFillStyle(0x0d1b27);
                     hint.setText(help).setColor(muted);
                 })
                 .on('pointerdown', () => {

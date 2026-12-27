@@ -4,7 +4,7 @@ import { clearRun } from '../core/RunSave.js';
 import { RELICS } from '../data/relics.js';
 import { TopBar } from '../view/TopBar.js';
 import { drawEventEmblem } from '../view/EventEmblems.js';
-import { action, backdrop, caption, effectText } from '../view/RouteUI.js';
+import { action, backdrop, caption, effectText, panel } from '../view/RouteUI.js';
 import {
     eventsForAct, inspectOption, resolveOption, tradeableRelics, trainableMasteries
 } from '../logic/RouteOffers.js';
@@ -33,7 +33,7 @@ export class EventScene extends Phaser.Scene {
     }
 
     create() {
-        backdrop(this);
+        backdrop(this, 0.53);
         this.topBar = new TopBar(this);
         if (!this.event) {
             caption(this, 960, 450, 'This event could not load.', 'bold 34px Georgia', '#fff1d7');
@@ -51,9 +51,8 @@ export class EventScene extends Phaser.Scene {
         }
         caption(this, 960, 146, runManager.currentAct.name.toUpperCase(), 'bold 22px Arial', '#e4be7e');
         caption(this, 960, 222, title, 'bold 61px Georgia', '#fff1d7');
+        panel(this, 470, 615, 620, 592);
         const art = this.add.graphics();
-        art.fillStyle(0x0b1825, 0.92).fillRoundedRect(160, 319, 620, 592, 24);
-        art.lineStyle(2, 0xba975e, 0.8).strokeRoundedRect(160, 319, 620, 592, 24);
         const center = 470;
         const y = 503;
         art.fillStyle(0x213644, 0.65).fillCircle(center, y, 122);
@@ -123,7 +122,7 @@ export class EventScene extends Phaser.Scene {
         options.forEach((option, i) => {
             const check = inspectOption(runManager, option.effects, this.relicId, this.potionIndex, this.selectedId);
             const disabled = !!check.blocked;
-            const base = disabled ? 0x141d29 : check.lethal ? 0x492327 : 0x142738;
+            const base = disabled ? 0x141d29 : check.lethal ? 0x492327 : 0x10212e;
             const bg = this.add.rectangle(0, 0, 900, 108, base)
                 .setStrokeStyle(2, disabled ? 0x3c4651 : check.lethal ? 0xc65356 : 0x536e7d);
             if (!disabled) {
@@ -132,7 +131,7 @@ export class EventScene extends Phaser.Scene {
                     .on('pointerout', () => bg.setFillStyle(base))
                     .on('pointerdown', () => this.selectOption(option));
             }
-            const title = caption(this, -407, -21, option.text, 'bold 27px Arial', '#ffedca', 795, 'left');
+            const title = caption(this, -407, -21, option.text, 'bold 27px Constantia', '#ffedca', 795, 'left');
             const details = check.changes.join('   ·   ') || (disabled ? 'Unavailable' : 'Leave without a reward');
             const warning = check.blocked || (check.lethal ? 'FATAL' : '');
             const summary = warning ? `${details}   ·   ${warning}` : details;

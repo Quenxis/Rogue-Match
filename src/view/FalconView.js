@@ -1,3 +1,4 @@
+import { panel } from './RouteUI.js';
 import { PREY, SKILLS } from '../core/Constants.js';
 import { canTarget } from '../combat/Falconer.js';
 import { drawMarkLight, swoop } from './FalconFlight.js';
@@ -30,19 +31,18 @@ export class FalconView {
         this.light = scene.add.graphics().setDepth(116);
         this.lights = new Map();
         this.marks = scene.add.graphics().setDepth(16);
-        const frame = scene.add.graphics();
-        frame.fillStyle(ink, 0.95).fillRoundedRect(0, 0, 458, 127, 14);
-        frame.lineStyle(2, 0xaa8255).strokeRoundedRect(0, 0, 458, 127, 14);
-        claws(frame, 34, 29);
-        this.panel = scene.add.container(73, 862, [frame]).setDepth(100);
+        const frame = panel(scene, 229, 61, 458, 122);
+        const mark = scene.add.graphics();
+        claws(mark, 34, 29);
+        this.panel = scene.add.container(73, 917, [frame, mark]).setDepth(100);
         const line = (x, y, font, color) => {
             const text = scene.add.text(x, y, '', { font, color }).setOrigin(0, 0.5).setResolution(2);
             this.panel.add(text);
             return text;
         };
-        this.title = line(61, 29, 'bold 24px Georgia', '#ffe4b2');
-        this.hint = line(20, 70, '22px Arial', '#edf4f9');
-        this.detail = line(20, 101, '19px Arial', '#e4c799');
+        this.title = line(61, 29, 'bold 23px Constantia', '#ffe4b2');
+        this.hint = line(20, 67, '23px Calibri', '#edf4f9');
+        this.detail = line(20, 96, '21px Calibri', '#e4c799');
         const skills = scene.combatManager.skillSystem;
         skills.onDive = target => {
             this.flight = null;

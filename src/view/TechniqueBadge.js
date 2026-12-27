@@ -6,9 +6,10 @@ export class TechniqueBadge {
         this.scene = scene;
         this.root = scene.add.container(-51, 0);
         parent.add(this.root);
+        const strip = !!scene.combatHud;
         this.root.setInteractive({
-            hitArea: new Phaser.Geom.Circle(0, 0, 24),
-            hitAreaCallback: Phaser.Geom.Circle.Contains,
+            hitArea: strip ? new Phaser.Geom.Rectangle(-30, -30, 60, 60) : new Phaser.Geom.Circle(0, 0, 24),
+            hitAreaCallback: strip ? Phaser.Geom.Rectangle.Contains : Phaser.Geom.Circle.Contains,
             useHandCursor: true
         });
         bindTooltip(this.root);

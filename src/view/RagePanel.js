@@ -1,3 +1,4 @@
+import { panel } from './RouteUI.js';
 import { BLOODSTONE, SKILL_DATA } from '../core/Constants.js';
 import { destinations, nextTiles, pathCost, rage, sameCell } from '../combat/Berserker.js';
 import { previewPath, stepMatches } from '../combat/MatchPreview.js';
@@ -8,17 +9,17 @@ export class RagePanel {
     constructor(scene) {
         this.scene = scene;
         const { add, input } = scene;
-        const box = add.rectangle(0, 0, 458, 127, 0x190f17, 0.96).setOrigin(0).setStrokeStyle(2, 0xab5644);
+        const box = panel(scene, 229, 65, 458, 130);
         this.meter = add.graphics();
         this.overlay = add.graphics().setDepth(16);
         this.halo = add.graphics().setDepth(0.9);
         this.pulse = scene.tweens.add({
             targets: this.halo, alpha: 0.48, duration: 720, ease: 'Sine.InOut', repeat: -1, yoyo: true
         });
-        this.title = add.text(18, 10, '', { font: 'bold 25px Georgia', color: '#ffd7a3' });
-        this.detail = add.text(18, 65, '', { font: 'bold 21px Arial', color: '#ffc0a3' });
-        this.hint = add.text(18, 94, '', { font: '18px Arial', color: '#f4e3d6' });
-        this.root = add.container(70, 859, [box, this.meter, this.title, this.detail, this.hint]).setDepth(100);
+        this.title = add.text(18, 10, '', { font: 'bold 23px Constantia', color: '#ffd7a3' });
+        this.detail = add.text(18, 65, '', { font: 'bold 21px Calibri', color: '#ffc0a3' });
+        this.hint = add.text(18, 92, '', { font: '20px Calibri', color: '#f4e3d6' });
+        this.root = add.container(70, 917, [box, this.meter, this.title, this.detail, this.hint]).setDepth(100);
         this.contextMenu = event => event.preventDefault();
         scene.game.canvas.addEventListener('contextmenu', this.contextMenu);
         input.keyboard?.on('keydown-ESC', this.cancel, this);

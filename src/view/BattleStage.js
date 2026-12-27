@@ -13,8 +13,10 @@ export function paintBackdrop(scene, key) {
         [WALL, source.width - 2 * WALL, WALL, width - 2 * WALL],
         [source.width - WALL, WALL, width - WALL, WALL]
     ];
+    // The top strip is transparent in every scene. Keep platforms at their combat coordinates.
     const rows = [
-        [0, WATER, TOP, WATER],
+        [0, 60, 0, TOP + 60],
+        [60, WATER - 60, TOP + 60, WATER - 60],
         [WATER, source.height - WATER, TOP + WATER, height - TOP - WATER]
     ];
     for (const [sx, sw, x, w] of columns) {

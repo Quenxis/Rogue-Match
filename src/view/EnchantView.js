@@ -23,8 +23,8 @@ function offerCard(scene, x, run, type, count, choose) {
     const current = run.enchanted[type];
     const gain = Math.min(count, total - current);
     const card = scene.add.container(x, 0);
-    const frame = scene.add.rectangle(0, 611, 456, 550, 0x102032, 0.98).setStrokeStyle(2, 0x50687c);
-    const button = scene.add.rectangle(0, 837, 380, 58, 0x214249).setStrokeStyle(1, 0x79c6be);
+    const frame = scene.add.rectangle(0, 611, 456, 550, 0x0d1b27, 0.98).setStrokeStyle(2, 0x8c795c);
+    const button = scene.add.rectangle(0, 837, 380, 58, 0x413526).setStrokeStyle(1, 0xe9bd7e);
     const effect = caption(scene, 0, 660, description, '24px Arial', muted, 404);
     if (effect.height > 100) effect.setScale(100 / effect.height);
     card.add([
@@ -55,8 +55,8 @@ function offerCard(scene, x, run, type, count, choose) {
             button.setFillStyle(0x30675f);
         })
         .on('pointerout', () => {
-            frame.setFillStyle(0x102032, 0.98).setStrokeStyle(2, 0x50687c);
-            button.setFillStyle(0x214249);
+            frame.setFillStyle(0x0d1b27, 0.98).setStrokeStyle(2, 0x8c795c);
+            button.setFillStyle(0x413526);
         })
         .on('pointerdown', () => choose(type));
     return card;

@@ -1,4 +1,4 @@
-import { backdrop } from '../view/RouteUI.js';
+import { backdrop, action } from '../view/RouteUI.js';
 import { runManager } from '../core/RunManager.js';
 import { rewardService, REWARD_TYPES } from '../logic/RewardService.js';
 import { RELICS } from '../data/relics.js';
@@ -37,6 +37,7 @@ export class RewardScene extends Phaser.Scene {
         this.acceptChoiceAt = 0;
         this.goldAdded = false;
         this.rewardCards = [];
+        this.takeButton = null;
         this.subtitleText = null;
     }
 
@@ -44,7 +45,7 @@ export class RewardScene extends Phaser.Scene {
         const centerX = this.scale.width / 2;
 
         const { height } = this.scale;
-        backdrop(this, 0.61);
+        backdrop(this, 0.51);
 
         // Add base gold immediately
         if (!this.goldAdded && !this.treasure && !this.debugBag && !this.debugEnchant && !this.forgeCount) {
@@ -56,7 +57,7 @@ export class RewardScene extends Phaser.Scene {
         if (this.enchantCount) {
             const subtitle = this.debugEnchant ? 'Dev Menu   ·   Free enchantment'
                 : this.forgeCount ? 'Gem Workshop' : `Victory   ·   +${this.baseGold} Gold`;
-            this.add.text(centerX, 142, subtitle, { font: 'bold 26px Arial', color: '#f3cd85' }).setOrigin(0.5);
+            this.add.text(centerX, 142, subtitle, { font: 'bold 26px Calibri', color: '#f3cd85' }).setOrigin(0.5);
             enchantView(this, runManager, this.enchantCount, this.debugEnchant, changed => {
                 if (changed) this.time.delayedCall(950, () => this.finishRewards());
                 else this.finishRewards();
@@ -65,9 +66,9 @@ export class RewardScene extends Phaser.Scene {
         }
         if (this.bagReward) {
             const subtitle = this.debugBag ? 'Dev Menu   ·   Free exchange' : `Victory   ·   +${this.baseGold} Gold`;
-            this.add.text(centerX, 155, subtitle, { font: 'bold 26px Arial', color: '#f3cd85' }).setOrigin(0.5);
+            this.add.text(centerX, 155, subtitle, { font: 'bold 26px Calibri', color: '#f3cd85' }).setOrigin(0.5);
             this.add.text(centerX, 232, 'Reshape your Gem Bag', {
-                font: 'bold 58px Georgia', color: '#fff2d6'
+                font: 'bold 58px Constantia', color: '#fff2d6'
             }).setOrigin(0.5);
             const bag = runManager.gemBag;
             gemBagView(this, bag, offerGems(bag), message => {
@@ -77,28 +78,25 @@ export class RewardScene extends Phaser.Scene {
             return;
         }
         this.add.text(centerX, 131, this.treasure ? 'T R E A S U R E' : 'V I C T O R Y', {
-            font: 'bold 26px Arial', color: '#f3cd85'
+            font: 'bold 26px Calibri', color: '#f3cd85'
         }).setOrigin(0.5);
         this.subtitleText = this.add.text(centerX, 203, '', {
-            font: 'bold 58px Georgia', color: '#fff2d6'
+            font: 'bold 58px Constantia', color: '#fff2d6'
         }).setOrigin(0.5);
         if (!this.treasure) {
             this.add.image(centerX - 101, 273, 'COIN').setDisplaySize(36, 36);
             this.add.text(centerX + 21, 273, `+${this.baseGold} Gold collected`, {
-                font: '24px Arial', color: '#ffe49c'
+                font: '24px Calibri', color: '#ffe49c'
             }).setOrigin(0.5);
         }
-        const build = this.add.text(centerX, height - 108, '📖   View your build', {
-            font: 'bold 24px Arial', color: '#f4ddac', backgroundColor: '#192a35', padding: { x: 30, y: 15 }
-        }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-        build.on('pointerover', () => build.setBackgroundColor('#2c4551'));
-        build.on('pointerout', () => build.setBackgroundColor('#192a35'));
-        build.on('pointerdown', () => this.topBar.toggleMasteryDeck());
+        action(this, centerX - 312, height - 108, 233, 'Your build', () => this.topBar.toggleMasteryDeck());
 
         this.renderCurrentStage();
     }
 
     clearRewardCards() {
+        this.takeButton?.destroy();
+        this.takeButton = null;
         if (this.rewardCards && this.rewardCards.length > 0) {
             this.rewardCards.forEach(card => {
                 if (card && card.destroy) card.destroy();
@@ -112,8 +110,8 @@ export class RewardScene extends Phaser.Scene {
         this.hasChosen = false;
 
         const centerX = this.scale.width / 2;
-        const startY = this.scale.height * 0.565;
-        const gapX = 442;
+        const startY = this.scale.height * 0.57;
+        const gapX = 504;
 
         const choices = this.stage === 'RELIC' ? this.specialChoices
             : this.stage === 'SUPPLIES' ? rewardService.generateSupplies() : rewardService.generateRewards(this.tier);
@@ -127,17 +125,29 @@ export class RewardScene extends Phaser.Scene {
 
         const startX = centerX - ((choices.length - 1) * gapX) / 2;
         if (this.stage === 'RELIC' && choices.some(choice => choice.type === 'RELIC')) {
-            const skip = this.add.text(centerX + 410, this.scale.height - 108, 'Skip relic  ›', {
-                font: 'bold 23px Arial', color: '#c4d4de', backgroundColor: '#142130', padding: { x: 26, y: 15 }
+            const skip = this.add.text(centerX + 492, this.scale.height - 108, 'Skip relic  ›', {
+                font: 'bold 23px Calibri', color: '#c4d4de', backgroundColor: '#142130', padding: { x: 26, y: 15 }
             }).setOrigin(0.5).setInteractive({ useHandCursor: true });
             skip.on('pointerover', () => skip.setColor('#ffe6ae'));
             skip.on('pointerout', () => skip.setColor('#c4d4de'));
             skip.on('pointerdown', () => this.handleChoice({ type: 'SKIP_RELIC' }));
             this.rewardCards.push(skip);
         }
-        choices.forEach((choice, index) => {
-            this.createRewardCard(startX + (index * gapX), startY, choice);
-        });
+        const cards = choices.map((choice, i) => this.createRewardCard(startX + i * gapX, startY, choice));
+        const select = index => {
+            if (this.hasChosen || this.time.now < this.acceptChoiceAt) return;
+            cards.forEach((card, i) => card.selection.setVisible(index === i));
+            const choice = choices[index];
+            const data = cards[index].trait;
+            this.takeButton?.destroy();
+            const name = data.name ?? data.title;
+            this.takeButton = action(this, centerX + 75, this.scale.height - 108, 470, 'Take ' + name,
+                () => this.handleChoice(choice), true);
+        };
+        cards.forEach((card, i) => card.bg.on('pointerdown', () => select(i)));
+        // Store the active confirmation separately: it can be replaced as often as the player likes.
+        this.takeButton = action(this, centerX + 75, this.scale.height - 108, 470, 'Choose a card', null);
+        if (choices.length === 1 && this.time.now >= this.acceptChoiceAt) select(0);
     }
 
     createRewardCard(x, y, choice) {
@@ -146,8 +156,7 @@ export class RewardScene extends Phaser.Scene {
         if (choice.type === 'RELIC') {
             const relic = RELICS[choice.id];
             cardData = {
-                type: 'SHIELD',
-                icon: relic?.icon,
+                relicId: choice.id,
                 name: relic ? relic.name : choice.id,
                 rarity: relic?.major ? 'MAJOR RELIC' : 'RELIC',
                 description: relic ? relic.description : ''
@@ -165,7 +174,7 @@ export class RewardScene extends Phaser.Scene {
         }
 
         cardData.note = getRewardNote(choice);
-        const card = new MasteryCard(this, x, y, cardData, 404, 540);
+        const card = new MasteryCard(this, x, y, cardData, 458, 570);
         this.add.existing(card);
         this.rewardCards.push(card);
 
@@ -176,10 +185,8 @@ export class RewardScene extends Phaser.Scene {
             .on('pointerout', () => {
                 this.tweens.killTweensOf(card);
                 this.tweens.add({ targets: card, scale: 1.0, duration: 100 });
-            })
-            .on('pointerdown', () => {
-                this.handleChoice(choice);
             });
+        return card;
     }
 
     handleChoice(choice) {

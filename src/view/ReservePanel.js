@@ -1,3 +1,4 @@
+import { panel } from './RouteUI.js';
 import { EQUIPMENT, exchangeReserve, reserveReady } from '../combat/Knight.js';
 import { previewExchange } from '../combat/MatchPreview.js';
 
@@ -12,11 +13,9 @@ export class ReservePanel {
         this.combat = view.combatManager;
         this.board = this.scene.gridView;
         const { add, input } = this.scene;
-        this.root = add.container(661, 864).setDepth(101);
-        const frame = add.graphics();
-        frame.fillStyle(0x07121d, 0.96).fillRoundedRect(0, 0, 580, 164, 16);
-        frame.lineStyle(2, 0xbb945c).strokeRoundedRect(0, 0, 580, 164, 16);
-        frame.lineStyle(1, 0x526071).lineBetween(255, 14, 255, 113).lineBetween(16, 123, 564, 123);
+        this.root = add.container(670, 862).setDepth(101);
+        const frame = panel(this.scene, 290, 82, 580, 164);
+        frame.lineStyle(1, 0x726444).lineBetween(-35, -68, -35, 31).lineBetween(-274, 41, 274, 41);
         this.root.add(frame);
         const label = (x, y, font, color, value = '') => {
             const text = add.text(x, y, value, { font, color }).setResolution(2).setOrigin(0.5);
@@ -31,12 +30,12 @@ export class ReservePanel {
         this.slot = socket(65, 62, 92);
         this.gem = fit(add.image(65, 62, this.combat.reserve), 80);
         this.root.add(this.gem);
-        label(181, 33, 'bold 25px Georgia', '#ffe1a3', 'Reserve');
-        this.status = label(181, 67, 'bold 20px Arial', '#8ff4dc');
-        this.price = label(181, 94, '18px Arial', '#d2deed');
-        label(347, 27, 'bold 25px Georgia', '#ffe1a3', 'Reforge');
-        this.cost = label(488, 28, 'bold 21px Arial', '#94dfff');
-        this.hint = label(290, 143, '19px Arial', '#e3ecef');
+        label(181, 33, 'bold 23px Constantia', '#ffe1a3', 'Reserve');
+        this.status = label(181, 67, 'bold 20px Calibri', '#8ff4dc');
+        this.price = label(181, 94, '18px Calibri', '#d2deed');
+        label(347, 27, 'bold 23px Constantia', '#ffe1a3', 'Reforge');
+        this.cost = label(488, 28, 'bold 21px Calibri', '#e1c8ff');
+        this.hint = label(290, 143, '20px Calibri', '#e3ecef');
         this.buttons = EQUIPMENT.map((type, i) => {
             const x = 326 + 91 * i;
             const button = socket(x, 81, 65);
@@ -113,7 +112,7 @@ export class ReservePanel {
             .setFillStyle(this.active ? 0x245d57 : 0x162938);
         this.status.setText(this.active && ready ? 'Selected' : name(reserve));
         this.price.setText(turnState?.exchanged || !currentMoves ? 'Next turn' : '1 move');
-        this.cost.setText(cost ? cost + ' Mana' : 'Free').setColor(affordable ? '#96edff' : '#9aafc9');
+        this.cost.setText(cost ? cost + ' Mana' : 'Free').setColor(affordable ? '#e1c8ff' : '#9aafc9');
         for (const { type, button, icon } of this.buttons) {
             const enabled = affordable && type !== reserve;
             button.setStrokeStyle(2, enabled ? this.hover === type ? mint : gold : 0x465269);

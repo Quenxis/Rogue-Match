@@ -1,4 +1,4 @@
-import { backdrop, caption } from '../view/RouteUI.js';
+import { backdrop, caption, crest } from '../view/RouteUI.js';
 import { showRunResult } from '../view/RunSummary.js';
 import { runManager } from '../core/RunManager.js';
 import { saveRun } from '../core/RunSave.js';
@@ -11,16 +11,18 @@ import { GAME_SETTINGS, POTION_DATA } from '../core/Constants.js';
 import { ACTS } from '../data/acts.js';
 
 const rooms = {
-    BATTLE: { name: 'Battle', icon: '⚔️', color: 0x5c5c5c },
-    ELITE: { name: 'Elite', icon: '😈', color: 0xa03000, radius: 20 },
-    EVENT: { name: 'Event', icon: '❓', color: 0x6a0dad },
-    SHOP: { name: 'Shop', icon: '💰', color: 0xc5a000 },
-    TREASURE: { name: 'Treasure', icon: '💎', color: 0x4682b4 },
-    VAULT: { name: 'Vault', icon: '🔐', color: 0x156c63 },
-    GEMSMITH: { name: 'Gemsmith', icon: '⚒️', color: 0x994b1b },
-    REST: { name: 'Camp', icon: '🔥', color: 0xff4500, radius: 20 },
-    BOSS: { name: 'Boss', icon: '💀', color: 0x8b0000, radius: 24 }
+    BATTLE: 'Battle', ELITE: 'Elite', EVENT: 'Event', SHOP: 'Shop', TREASURE: 'Treasure',
+    VAULT: 'Vault', GEMSMITH: 'Gemsmith', REST: 'Camp', BOSS: 'Boss', COMPLETED: 'Done'
 };
+
+function marker(scene, type, x, y, size, lit) {
+    if (lit && type === 'SHOP') return scene.topBar.hud.art('gold', x, y, size);
+    const index = Object.keys(rooms).indexOf(type);
+    const frame = type + (lit ? '_lit' : '');
+    const sheet = scene.textures.get('room_marks');
+    if (!sheet.has(frame)) sheet.add(frame, 0, index * 128, lit ? 128 : 0, 128, 128);
+    return scene.add.image(x, y, 'room_marks', frame).setDisplaySize(size, size);
+}
 
 export class MapScene extends Phaser.Scene {
     constructor() {
@@ -67,7 +69,7 @@ export class MapScene extends Phaser.Scene {
         const centerX = this.scale.width / 2;
         const centerY = this.scale.height / 2;
 
-        backdrop(this, 0.65);
+        backdrop(this, 0.49);
         this.drawRouteGuide(centerX);
         this.saveLabel = this.add.text(mapWidth / 2, mapHeight - 32, '', {
             font: 'bold 19px Arial', stroke: '#09151c', strokeThickness: 4
@@ -89,9 +91,9 @@ export class MapScene extends Phaser.Scene {
 
             // Leave room for the route header and legend, including the outer selection rings.
             const count = tierNodes.length;
-            const fixedGapY = (mapHeight - 300) / 5;
+            const fixedGapY = Math.min(163, 495 / Math.max(1, count - 1));
             const totalHeight = (count - 1) * fixedGapY;
-            const startY = centerY - (totalHeight / 2);
+            const startY = centerY + 36 - (totalHeight / 2);
 
             const x = startX + (tierIndex * gapX);
 
@@ -110,7 +112,7 @@ export class MapScene extends Phaser.Scene {
         // DRAW LINES (Dashed & Offset)
         const graphics = this.add.graphics();
         const lineThickness = 3;
-        const lineColor = 0xe4cc99;
+        const lineColor = 0xafc3bb;
         const dashLength = 10;
         const gapLength = 8;
         const nodeRadius = 22 * GAME_SETTINGS.MAP_SCALE; // Avg radius to offset
@@ -136,7 +138,14 @@ export class MapScene extends Phaser.Scene {
 
                             // Draw Dashed Line manually
                             const dist = Phaser.Math.Distance.Between(x1, y1, x2, y2);
+                            const next = tiers[tierIndex + 1][nextIndex];
+                            const taken = node.status === 'COMPLETED' && next.status === 'COMPLETED';
+                            const live = node.status === 'COMPLETED' && next.status === 'AVAILABLE';
                             const steps = dist / (dashLength + gapLength);
+                            if (taken) {
+                                graphics.lineStyle(4, 0x95d3c4).lineBetween(x1, y1, x2, y2);
+                                return;
+                            }
 
                             for (let i = 0; i < steps; i++) {
                                 const t1 = i / steps;
@@ -147,7 +156,7 @@ export class MapScene extends Phaser.Scene {
                                 const lx2 = Phaser.Math.Linear(x1, x2, t2);
                                 const ly2 = Phaser.Math.Linear(y1, y2, t2);
 
-                                graphics.lineStyle(lineThickness, lineColor, 0.6);
+                                graphics.lineStyle(lineThickness, live ? 0xffce81 : lineColor, live ? 1 : 0.52);
                                 graphics.beginPath();
                                 graphics.moveTo(lx1, ly1);
                                 graphics.lineTo(lx2, ly2);
@@ -178,7 +187,7 @@ export class MapScene extends Phaser.Scene {
         // Phaser reuses scene data on the next start without a payload.
         data.vaultReward = 0;
         const { width, height } = this.scale;
-        const receipt = this.add.text(width / 2, height - 106, `Vault   +${amount} Gold`, {
+        const receipt = this.add.text(width / 2, height - 64, `Vault   +${amount} Gold`, {
             font: 'bold 30px Georgia', color: '#ffdf90', backgroundColor: '#0b1927',
             padding: { x: 28, y: 12 }
         }).setOrigin(0.5).setDepth(6);
@@ -189,62 +198,35 @@ export class MapScene extends Phaser.Scene {
     }
 
     drawRouteGuide(x) {
-        const act = runManager.currentActIndex + 1;
         const room = runManager.currentTier + 1;
-        const progress = `Act ${act} / ${ACTS.length}     ·     Room ${room} / ${runManager.map.length}`;
-        caption(this, x, 124, progress, 'bold 34px Georgia', '#ffe4aa');
-        caption(this, x, 174, 'Choose a glowing room to continue', '25px Arial', '#d2e3e5');
-
-        const types = Object.values(rooms);
-        this.add.rectangle(x, 879, 1730, 72, 0x0b1624, 0.9).setStrokeStyle(1, 0x796646);
-        types.forEach(({ icon, color, name }, index) => {
-            const left = x + (index - (types.length - 1) / 2) * 190 - 64;
-            this.add.circle(left, 879, 21, color).setStrokeStyle(2, 0xba9d76);
-            caption(this, left, 879, icon, '23px Arial', '#ffffff');
-            caption(this, left + 34, 879, name, 'bold 23px Arial', '#e3eff0', undefined, 'left');
+        caption(this, x, 111, `R O O M   ${room}   /   ${runManager.map.length}`, 'bold 22px Calibri', '#e9bd7e');
+        caption(this, x, 171, 'Choose your path', 'bold 56px Constantia', '#fff0d6');
+        crest(this, x, 223);
+        const types = Object.keys(rooms).filter(id => id !== 'COMPLETED');
+        types.forEach((type, i) => {
+            const left = x + (i - 4) * 177 - 52;
+            marker(this, type, left, 942, 42, type === 'BOSS');
+            caption(this, left + 31, 942, rooms[type], '25px Calibri', '#f6e8ca', undefined, 'left');
         });
     }
 
     drawNode(x, y, node) {
-        const room = rooms[node.type] ?? rooms.BATTLE;
-        const color = node.status === 'COMPLETED' ? 0x333333 : room.color;
-        const label = room.icon;
-        const radius = (room.radius ?? 18) * GAME_SETTINGS.MAP_SCALE;
-        const fontSize = Math.floor((node.type === 'BOSS' ? 24 : 20) * GAME_SETTINGS.MAP_SCALE) + 'px';
         const available = node.status === 'AVAILABLE' && node.tier === runManager.currentTier;
-
-        // Container
-        const container = this.add.container(x, y);
-
-        // Glow for Available (Strict: Current Tier Only)
+        const done = node.status === 'COMPLETED';
+        const boss = node.type === 'BOSS';
+        const radius = boss ? 46 : available ? 37 : 32;
+        const fill = done ? 0x254341 : boss ? 0x2d192b : 0x0d1a26;
+        const edge = done ? 0x95d3c4 : boss ? 0xd27580 : 0x837962;
         if (available) {
-            const glow = this.add.circle(0, 0, radius + 5, 0xffffff, 0.4);
-            this.tweens.add({
-                targets: glow,
-                scale: 1.2,
-                alpha: 0,
-                duration: 1000,
-                repeat: -1
-            });
-            const ring = this.add.circle(0, 0, radius + 8).setStrokeStyle(3, 0xffda85);
-            container.add([glow, ring]);
+            const glow = this.add.circle(x, y, radius + 7, 0xfdd174, 0.26);
+            this.tweens.add({ targets: glow, scale: 1.38, alpha: 0, duration: 1600, repeat: -1 });
+            this.add.circle(x, y, radius + 7).setStrokeStyle(3, 0xffda85);
         }
-
-        const circle = this.add.circle(0, 0, radius, color);
-        circle.setStrokeStyle(3, available ? 0xffecb2 : 0xba9d76);
-
-        const text = this.add.text(0, 0, label, {
-            fontSize: fontSize,
-            fontFamily: 'Arial'
-        }).setOrigin(0.5);
-
-        // Alpha for Locked or "Past Available" to push them back visually
-        if (node.status === 'LOCKED' || (node.status === 'AVAILABLE' && node.tier !== runManager.currentTier)) {
-            circle.setAlpha(0.78);
-            text.setAlpha(0.85);
-        }
-
-        container.add([circle, text]);
+        const circle = this.add.circle(x, y, radius, fill).setStrokeStyle(2, available ? 0xffda85 : edge);
+        const type = done ? 'COMPLETED' : node.type;
+        const icon = marker(this, type, x, y, radius * (available || boss ? 1.8 : 1.26), !done && (available || boss));
+        if (done) icon.setTint(0x9fe5d4);
+        else if (!available && !boss) icon.setAlpha(node.tier < runManager.currentTier ? 0.4 : 0.87);
 
         // Interaction: STRICT (Current Tier Only)
         if (available) {
@@ -312,6 +294,7 @@ export class MapScene extends Phaser.Scene {
 
     saveCheckpoint() {
         const saved = saveRun(runManager);
+        this.checkpointSaved = saved;
         this.saveLabel.setText(saved ? '✓  Run saved' : 'Could not save this run')
             .setColor(saved ? '#c1e6d1' : '#ffba85');
         this.tweens.killTweensOf(this.saveLabel);

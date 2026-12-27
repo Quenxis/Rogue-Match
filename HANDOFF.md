@@ -4,12 +4,16 @@
 
 **Rogue-Match** is a single-player turn-based Match-3 roguelike built with **Phaser 3** (`3.80.1` via CDN) and **vanilla ES6 JavaScript modules** (`src/`). Players select a hero, navigate a 12-tier branching map across two acts, fight enemies by matching gems on an 8x8 board, cast mana-based hero skills, and collect passive Relics and Match Mastery traits.
 
-## Next chapter — UI review
+## Desktop UI playtest — v0.4.148
 
-The hero identity chapter closes at **v0.4.133** on local `dev`. Start the next thread on
-`codex/ui-rework` in the same workspace. Read the [UI brief](docs/UI_REWORK.md) and
-[owner decision](docs/DECISIONS.md#ui-review-after-hero-identity) after checking `git status --short --branch`.
-Start with a team audit of the live game. The owner will choose the art direction before production.
+Local `main` holds the stable pre-rework build **v0.4.133**. Local `dev` includes **v0.4.148**.
+Start follow-up work from `dev` in this workspace. Integrate changes into `dev` after approval.
+The [desktop playtest](docs/UI_REWORK.md#playable-pilot) opens on the Treant title screen.
+All six styles and legacy Guardian saves share the compact combat HUD, intent display, move counter,
+skill area, header, build book, guide, settings, map and rooms. Keep board art and transparency unchanged.
+Choose New run → Huntress → Falconer to check Hunt, Talon Strike and Marked Prey. Knight keeps reserve
+dragging and Reforge controls below the board. The gear opens Settings → Main menu.
+Continue restores the last map checkpoint. Leaving a room discards progress since that checkpoint.
 
 ## Current State
 

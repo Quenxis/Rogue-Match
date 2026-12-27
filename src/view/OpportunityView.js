@@ -72,7 +72,7 @@ export class OpportunityView {
 
     create(state) {
         const color = colors[state.kind];
-        const root = this.root = this.scene.add.container(32, 90).setDepth(15);
+        const root = this.root = this.scene.add.container(32, this.scene.combatHud ? 145 : 90).setDepth(15);
         const frame = this.scene.add.graphics();
         frame.fillStyle(ink, 0.95).fillRoundedRect(0, 0, 498, 146, 16);
         frame.lineStyle(2, color, 0.8).strokeRoundedRect(0, 0, 498, 146, 16);

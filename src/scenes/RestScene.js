@@ -1,4 +1,4 @@
-import { action, backdrop } from '../view/RouteUI.js';
+import { action, backdrop, panel } from '../view/RouteUI.js';
 import { offerGems } from '../logic/GemBag.js';
 import { gemBagView } from '../view/GemBagView.js';
 import { runManager } from '../core/RunManager.js';
@@ -22,9 +22,9 @@ export class RestScene extends Phaser.Scene {
         this.topBar = new TopBar(this);
         this.topBar.setTitle('Rest Site');
 
-        backdrop(this);
+        backdrop(this, 0.51);
         this.options = this.add.container(0, 0);
-        const title = this.label(960, 133, 'At the Campfire', 56, '#ffe2ac', 'Georgia');
+        const title = this.label(960, 133, 'At the Campfire', 56, '#ffe2ac', 'Constantia');
         this.options.add([title, this.label(960, 198, 'Choose one camp action before the boss.', 25)]);
         this.bagOffers = null;
         if (!runManager.campBagUsed) {
@@ -32,10 +32,9 @@ export class RestScene extends Phaser.Scene {
                 this.openBag();
             }, true));
         }
-        this.options.add(this.add.rectangle(455, 598, 530, 666, 0x1d141c, 0.96).setStrokeStyle(2, 0x966041));
-        this.options.add(this.add.rectangle(1240, 598, 978, 666, 0x101928, 0.97).setStrokeStyle(2, 0x637b98));
-        this.options.add(this.label(455, 325, 'Recover', 36, '#ffc986', 'Georgia'));
-        this.options.add(this.label(1240, 325, 'Train a Mastery', 36, '#bde7ff', 'Georgia'));
+        this.options.add(panel(this, 1240, 598, 978, 666));
+        this.options.add(this.label(455, 325, 'Recover', 36, '#ffc986', 'Constantia'));
+        this.options.add(this.label(1240, 325, 'Train a Mastery', 36, '#bde7ff', 'Constantia'));
         this.options.add(createCampfire(this, 455, 653));
 
         this.ids = [...runManager.matchMasteries].filter(id => masteryManager.nextRank(id));
@@ -56,15 +55,15 @@ export class RestScene extends Phaser.Scene {
         this.options.add(this.label(455, 744, `${hp} HP`, 30, '#afefba'));
         this.options.add(this.label(455, 894, 'Restore up to 30% of max HP.', 20, '#d6b7a5'));
         if (heal > 0) {
-            this.restBtn = this.createButton(455, 828, `REST   +${heal} HP`, 0x21644b, () => this.handleRest(heal));
+            this.restBtn = this.createButton(455, 828, `REST   +${heal} HP`, 0x3f3026, () => this.handleRest(heal));
         } else if (this.ids.length) {
             this.restBtn = this.label(455, 828, 'Already at full health', 24, '#c2aaa5');
         } else {
-            this.restBtn = this.createButton(455, 828, 'CONTINUE', 0x43526d, () => this.handleContinue());
+            this.restBtn = this.createButton(455, 828, 'CONTINUE', 0x3f3026, () => this.handleContinue());
         }
     }
 
-    label(x, y, text, size, color = '#ebedf1', family = 'Arial') {
+    label(x, y, text, size, color = '#ebedf1', family = 'Calibri') {
         return this.add.text(x, y, text, { font: `${size}px ${family}`, color }).setOrigin(0.5).setResolution(2);
     }
 
@@ -85,7 +84,7 @@ export class RestScene extends Phaser.Scene {
             const icon = this.add.image(823, y, trait.type).setDisplaySize(44, 44);
             const name = this.label(858, y, trait.name, 23).setOrigin(0, 0.5);
             if (name.width > 266) name.setScale(266 / name.width);
-            const rank = this.label(1157, y, RANKS[trait.rank], 22, '#ffdc9c', 'Georgia');
+            const rank = this.label(1157, y, RANKS[trait.rank], 22, '#ffdc9c', 'Constantia');
             this.list.add([row, icon, name, rank]);
         });
         const pages = Math.ceil(this.ids.length / PAGE_SIZE);
@@ -114,7 +113,7 @@ export class RestScene extends Phaser.Scene {
         }
         this.preview.removeAll(true);
         const current = masteryManager.getTrait(id);
-        this.preview.add(this.label(1460, 422, next.name, 30, '#ffde9a', 'Georgia'));
+        this.preview.add(this.label(1460, 422, next.name, 30, '#ffde9a', 'Constantia'));
         this.showRank(current, 492, '#b5c3d6');
         this.showRank(next, 650, '#9df2c8');
         this.preview.add(this.createButton(1460, 828, `UPGRADE TO ${RANKS[next.rank]}`, 0x255780, () => {
@@ -133,7 +132,7 @@ export class RestScene extends Phaser.Scene {
     createButton(x, y, label, color, callback) {
         const container = this.add.container(x, y);
         const bg = this.add.rectangle(0, 0, 320, 66, color).setStrokeStyle(2, 0xebcf9e);
-        const text = this.add.text(0, 0, label, { font: 'bold 23px Arial', color: '#ffffff' }).setOrigin(0.5);
+        const text = this.add.text(0, 0, label, { font: 'bold 24px Constantia', color: '#ffffff' }).setOrigin(0.5);
         bg.setInteractive({ useHandCursor: true })
             .on('pointerdown', () => {
                 if (this.actionPending) return;
@@ -157,7 +156,7 @@ export class RestScene extends Phaser.Scene {
         if (this.hasActed || this.actionPending || runManager.campBagUsed) return;
         this.options.setVisible(false);
         this.restBtn.setVisible(false);
-        const title = this.label(960, 171, 'Reshape your Gem Bag', 54, '#ffe2ac', 'Georgia');
+        const title = this.label(960, 171, 'Reshape your Gem Bag', 54, '#ffe2ac', 'Constantia');
         const note = this.label(960, 241, 'Trading replaces rest or training. Only one camp trade per run.', 25);
         this.bagOffers ??= offerGems(runManager.gemBag);
         const panel = gemBagView(this, runManager.gemBag, this.bagOffers, message => {

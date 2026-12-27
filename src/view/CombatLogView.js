@@ -27,9 +27,11 @@ export class CombatLogView {
 
         // Load Settings FIRST to apply position/font
         this.loadSettings();
+        // Keep the movable log clear of the shared controls.
+        this.minY = 78;
 
         // Container
-        this.container = this.scene.add.container(this.savedX, this.savedY);
+        this.container = this.scene.add.container(this.savedX, Math.max(this.minY, this.savedY));
         this.container.setDepth(2000); // Higher depth to stay on top of other UI
 
         // 1. Background
@@ -74,7 +76,7 @@ export class CombatLogView {
             this.container.y += (pointer.y - pointer.prevPosition.y);
 
             // Constrain Y to not go off-top (prevent getting stuck under browser/game frame)
-            if (this.container.y < 0) this.container.y = 0;
+            if (this.container.y < this.minY) this.container.y = this.minY;
 
             // Optional: Constrain X well?
             // Let's safe-guard against losing it.
@@ -85,6 +87,7 @@ export class CombatLogView {
             if (this.container.x < -this.width + 20) this.container.x = -this.width + 20;
             if (this.container.x > gameW - 20) this.container.x = gameW - 20;
             if (this.container.y > gameH - 30) this.container.y = gameH - 30;
+            this.savedY = this.container.y;
         });
 
         this.headerBg.on('dragend', () => this.saveSettings());
@@ -226,7 +229,8 @@ export class CombatLogView {
 
         // Toggle Visibility Setting
         this.toggleVisibilityBind = (isVisible) => {
-            this.container.setVisible(isVisible);
+            this.shortcut?.setVisible(isVisible);
+            this.container.setVisible(isVisible && (!this.shortcut || this.isExpanded));
         };
         EventBus.on('settings:toggle_combat_log', this.toggleVisibilityBind);
     }
@@ -256,6 +260,7 @@ export class CombatLogView {
 
     toggleExpand() {
         this.isExpanded = !this.isExpanded;
+        if (this.shortcut) this.container.setVisible(this.isExpanded && this.shortcut.visible);
         this.btnToggle.setText(this.isExpanded ? '[-]' : '[+]');
 
         if (this.isExpanded) {
@@ -393,7 +398,7 @@ export class CombatLogView {
             width: this.width,
             height: this.maxHeight,
             x: this.container.x,
-            y: this.container.y,
+            y: this.savedY,
             fontSize: this.fontSize,
             isLocked: this.isLocked
         };

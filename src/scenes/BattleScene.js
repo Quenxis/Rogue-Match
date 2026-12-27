@@ -16,6 +16,7 @@ import { AssetFactory } from '../view/AssetFactory.js';
 import { GridView } from '../view/GridView.js';
 import { CombatManager } from '../combat/CombatManager.js';
 import { CombatView } from '../view/CombatView.js';
+import { CombatHud } from '../view/CombatHud.js';
 import { OpportunityView } from '../view/OpportunityView.js';
 import { FalconView } from '../view/FalconView.js';
 import { preloadFalcon } from '../view/TalonStrikePreview.js';
@@ -48,6 +49,7 @@ export class BattleScene extends Phaser.Scene {
         audioManager.playBGM('bgm_main', this);
 
         const act = runManager.currentAct;
+        this.combatHud = CombatHud.create(this);
         const bgKey = act?.background ?? 'bg_gaol';
         if (bgKey === 'bg_gaol') {
             this.backdrop = new GaolView(this, bgKey);
@@ -77,7 +79,7 @@ export class BattleScene extends Phaser.Scene {
         // 3b. Initialize Combat Log View (Top Right Side)
         const logWidth = 350; // Wider log
         const logX = this.scale.width - logWidth - 20;
-        const logY = 50; // TopBar Height (glued to bottom)
+        const logY = 50; // Shared saved position across hero kits.
         this.logView = new CombatLogView(this, logX, logY, logWidth, 400);
 
         // 3c. Initialize Top Bar

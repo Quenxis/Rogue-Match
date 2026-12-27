@@ -3,6 +3,7 @@ import { previewShot } from '../src/combat/MatchPreview.js';
 import { projectedBoard, shotOptions, shotPrice } from '../src/combat/Sharpshooter.js';
 import { runManager as run } from '../src/core/RunManager.js';
 import { ShotPanel } from '../src/view/ShotPanel.js';
+import { simpleShotDamage } from '../src/view/MatchPreviewView.js';
 import { shotGrid } from './shotGrid.js';
 
 describe('Huntress shots', () => {
@@ -32,6 +33,21 @@ describe('Huntress shots', () => {
         grid.destroy();
         run.resetRun();
         vi.restoreAllMocks();
+    });
+
+    it('only collapses a shot preview when the full result is one HP loss and the quoted price', () => {
+        start([['BOW', 'BOW', 'SHIELD', 'COIN', 'BOW']]);
+        cm.enemy.currentIntent = { type: 'ATTACK', value: 5 };
+        const plan = plans(long)[0];
+        const preview = previewShot(cm, grid, plan);
+        expect(simpleShotDamage(preview)).toBe(3);
+        expect(simpleShotDamage({ ...preview, perfectShot: true })).toBeNull();
+        expect(simpleShotDamage({ ...preview, technique: 'Countered' })).toBeNull();
+        expect(simpleShotDamage({ ...preview, moves: 1 })).toBeNull();
+        expect(simpleShotDamage({ ...preview, player: { mana: -plan.mana, block: 1 } })).toBeNull();
+        expect(simpleShotDamage({ ...preview, player: { mana: 1 } })).toBeNull();
+        expect(simpleShotDamage({ ...preview, enemy: { currentHP: -1, block: -2 } })).toBeNull();
+        expect(simpleShotDamage({ setup: true })).toBeNull();
     });
 
     it('never spends a resource while aiming, cancelling or rejecting a stale target', () => {
@@ -204,7 +220,7 @@ describe('Huntress shots', () => {
         const panel = Object.assign(Object.create(ShotPanel.prototype), {
             scene: { topBar: {}, game: { input: { enabled: true } } },
             combat: cm, title: display, arrows: [], toggle: { ...display, caption: display },
-            draw: vi.fn(), commit: vi.fn()
+            draw: vi.fn(), commit: vi.fn(), cancel: vi.fn()
         });
         panel.update();
         panel.ready = five();
@@ -216,12 +232,20 @@ describe('Huntress shots', () => {
         for (const name of ['guideContainer', 'settingsContainer', 'masteryDeck']) {
             panel.scene.topBar = { [name]: { visible: true } };
             panel.key({ key: 'Enter' });
+            panel.rightClick({ button: 2 });
+            panel.scene.topBar[name].visible = false;
+            panel.rightClick({ button: 2 }, [{ parentContainer: panel.scene.topBar[name] }]);
+            const content = { parentContainer: panel.scene.topBar[name] };
+            panel.rightClick({ button: 2 }, [{ parentContainer: content }]);
         }
         panel.scene.topBar = {};
         panel.scene.game.input.enabled = false;
         panel.key({ key: 'Enter' });
         expect(panel.commit).not.toHaveBeenCalled();
+        expect(panel.cancel).not.toHaveBeenCalled();
         panel.scene.game.input.enabled = true;
+        panel.rightClick({ button: 2 });
+        expect(panel.cancel).toHaveBeenCalledOnce();
         panel.key({ key: 'Enter' });
         expect(panel.commit).toHaveBeenCalledWith(plan);
     });

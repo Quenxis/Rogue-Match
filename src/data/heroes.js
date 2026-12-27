@@ -2,6 +2,7 @@ export const HEROES = {
     'warrior': {
         name: 'Warrior',
         specialization: 'knight',
+        styleName: 'Knight',
         style: 'Swap your reserve into a match. Keep the gem you replace or reforge it into a weapon or shield.',
         texture: 'hero_sprite', // Must match ASSETS.HERO key in BootScene
         maxHP: 80,
@@ -12,6 +13,7 @@ export const HEROES = {
     },
     'huntress': {
         name: 'Huntress',
+        styleName: 'Huntress',
         style: 'Line up distant swaps or plan two at once. Make two matches or a 5+ for a Perfect Shot.',
         texture: 'huntress',
         maxHP: 70,
@@ -22,6 +24,7 @@ export const HEROES = {
     },
     'plague_doctor': {
         name: 'Plague Doctor',
+        styleName: 'Plaguebringer',
         style: 'Potions apply Toxin instead of healing. Extract it to recover HP.',
         maxHP: 65,
         gold: 10,
@@ -35,6 +38,7 @@ export const HEROES = {
 export const BERSERKER = {
     ...HEROES.warrior,
     specialization: 'berserker',
+    styleName: 'Berserker',
     style: 'Move your Bloodstone for HP. Chain Swords and Bows in Enrage. Each attack costs more blood.',
     skills: ['BLOOD_LEAP', 'ENRAGE'],
     startingRelics: ['blood_oath']
@@ -45,6 +49,7 @@ export const ALTERNATES = {
     huntress: {
         ...HEROES.huntress,
         specialization: 'falconer',
+        styleName: 'Falconer',
         style: 'Hunt marked gems across turns. Catch three for a bonus attack.',
         skills: ['HUNT', 'TALON_STRIKE'],
         startingRelics: ['marked_prey']
@@ -52,6 +57,7 @@ export const ALTERNATES = {
     plague_doctor: {
         ...HEROES.plague_doctor,
         specialization: 'alchemist',
+        styleName: 'Alchemist',
         style: 'Match Potions to prepare a brew. Your next match chooses its effect.',
         skills: ['DISTILL', 'OVERCHARGE'],
         startingRelics: ['experimental_formula']
@@ -62,6 +68,7 @@ export const ALTERNATES = {
 const legacyGuardian = {
     ...HEROES.warrior,
     specialization: 'guardian',
+    styleName: 'Guardian',
     style: 'Keep half your Block each turn. Spend Block to hit back.',
     skills: ['SHIELD_SLAM'],
     startingRelics: ['enduring_guard']

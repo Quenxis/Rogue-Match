@@ -6,6 +6,16 @@ import { runManager } from '../core/RunManager.js';
 const label = key => key === 'currentHP' ? 'HP' : key[0].toUpperCase() + key.slice(1).toLowerCase().replace('_', ' ');
 const amounts = changes => Object.entries(changes).map(([key, n]) => `${n > 0 ? '+' : '−'}${Math.abs(n)} ${label(key)}`);
 
+// Keep the full breakdown for anything beyond the shot cost and one direct HP loss.
+export function simpleShotDamage(result) {
+    if (!result.shot || result.groups.length !== 1 || result.perfectShot || result.moves || result.interest
+        || result.possibleCrit || result.randomConversion || result.technique || result.opportunity
+        || result.notes.length || result.sources.length || result.special.blasts.length || result.special.unlocks.length
+        || Object.keys(result.player).some(key => key !== 'mana')
+        || (result.player.mana ?? 0) !== -result.shot.mana || Object.keys(result.enemy).length !== 1) return null;
+    return result.enemy.currentHP < 0 ? -result.enemy.currentHP : null;
+}
+
 export class MatchPreviewView {
     constructor(view) {
         this.view = view;
@@ -34,7 +44,7 @@ export class MatchPreviewView {
             if (!item?.special && !item?.infected) return;
             const spec = item.special ? SPECIALS[item.type]
                 : { name: 'Infected', description: 'Clear this gem to apply 2 Toxin.', color: 0xbdee6a };
-            const top = scene.opportunityView?.visible ? 272 : 101;
+            const top = (scene.opportunityView?.visible ? 272 : 101) + (scene.combatHud ? 55 : 0);
             this.root = scene.add.container(0, 0).setDepth(180);
             const title = scene.add.text(58, top + 16, spec.name, { font: 'bold 28px Georgia', color: '#ffe6ad' });
             const compass = item.special && ['SWORD', 'MANA'].includes(item.type)
@@ -61,9 +71,22 @@ export class MatchPreviewView {
         this.root = scene.add.container(0, 0).setDepth(180);
         const frame = scene.add.graphics();
         this.root.add(frame);
+        const damage = scene.combatHud && simpleShotDamage(result);
+        if (damage) {
+            const row = result.matches.reduce((sum, tile) => sum + tile.r, 0) / result.matches.length;
+            const y = Math.max(175, Math.min(689, this.view.getY(row)));
+            scene.combatHud.damagePreview(this.root, y, damage);
+        } else {
+            this.drawSummary(frame, result);
+        }
+        if (!result.setup) this.drawHighlights(frame, result);
+    }
+
+    drawSummary(frame, result) {
+        const scene = this.scene;
         const width = 498;
         const x = 56;
-        const top = scene.opportunityView?.visible ? 278 : 116;
+        const top = (scene.opportunityView?.visible ? 278 : 116) + (scene.combatHud ? 55 : 0);
         let y = top;
         const text = (left, top, value, size, color, wrap, bold = true) => {
             const line = scene.add.text(left, top, value, {
@@ -150,7 +173,10 @@ export class MatchPreviewView {
         }
         frame.fillStyle(0x0b141f, 0.96).fillRoundedRect(x - 24, top - 24, width, y - top + 42, 16);
         frame.lineStyle(2, 0xb8915a, 0.85).strokeRoundedRect(x - 24, top - 24, width, y - top + 42, 16);
+    }
 
+    drawHighlights(frame, result) {
+        const { blasts, unlocks } = result.special;
         // A planned shot shows the gems at their destinations, including collateral.
         const position = tile => result.shot
             ? { x: this.view.getX(tile.c), y: this.view.getY(tile.r) }

@@ -1,7 +1,7 @@
 import { runManager } from '../core/RunManager.js';
 import { SIZE, FULL_BONUS, SEAL_GOLD, newVault, hasVaultMove, vaultGold, vaultMove } from '../logic/Vault.js';
 import { TopBar } from '../view/TopBar.js';
-import { action, backdrop, caption } from '../view/RouteUI.js';
+import { action, backdrop, caption, panel } from '../view/RouteUI.js';
 import { treasureChest } from '../view/TreasureChest.js';
 
 const x = i => 429 + (i % SIZE) * 112;
@@ -27,8 +27,8 @@ export class VaultScene extends Phaser.Scene {
         caption(this, 960, 125, 'The Vault', 'bold 54px Georgia', pale);
         caption(this, 960, 190, 'Swap neighbors to make a line of 3 or more across each gold seal.',
             '26px Arial', '#cedde6');
-        this.add.rectangle(709, 585, 698, 698, 0x091320, 0.97).setStrokeStyle(2, 0xc3a16a);
-        this.add.rectangle(1340, 585, 484, 698, 0x0b1927, 0.96).setStrokeStyle(2, 0x61798b);
+        panel(this, 709, 585, 698, 698);
+        panel(this, 1340, 585, 484, 698);
         this.open = treasureChest(this, 1340, 408, runManager.currentActIndex === 1, 0.6);
         this.info = caption(this, 1340, 287, '', 'bold 26px Arial', pale);
         this.reward = caption(this, 1340, 559, '', 'bold 36px Georgia', gold);
@@ -47,7 +47,7 @@ export class VaultScene extends Phaser.Scene {
         });
         this.gems = this.state.board.map((key, i) => this.add.image(x(i), y(i), key).setDisplaySize(78, 78));
         this.marks = this.state.seals.map(i => ({
-            i, icon: caption(this, x(i) + 35, y(i) + 32, '🔒', '25px "Segoe UI Emoji"', pale)
+            i, icon: this.add.image(x(i) + 35, y(i) + 32, 'lock').setDisplaySize(36, 36)
         }));
         this.buttons = this.add.container(0, 0);
         this.refresh();

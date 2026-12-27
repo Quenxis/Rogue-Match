@@ -1,3 +1,4 @@
+import { HudArt } from '../view/HudArt.js';
 /**
  * @file BootScene.js
  * @description Preloader scene for loading assets before the game starts.
@@ -14,7 +15,8 @@ export class BootScene extends Phaser.Scene {
     }
 
     preload() {
-        // Load global assets here
+        HudArt.preload(this);
+        this.load.svg('room_marks', 'assets/ui/rooms.svg');
         this.load.json('events', 'src/data/events.json');
         this.load.image('hero_sprite', 'assets/entities/warrior.png');
         this.load.image('tex_enemy_placeholder', 'assets/entities/enemy.png');
