@@ -1,3 +1,4 @@
+import { primaryAction } from '../view/PointerInput.js';
 import { SIZE, TOOLS, newForge, placeTool, resolveForge, toolRange } from '../logic/Gemsmith.js';
 import { SPECIALS } from '../logic/SpecialGems.js';
 import { TopBar } from '../view/TopBar.js';
@@ -70,7 +71,7 @@ export class GemsmithScene extends Phaser.Scene {
                 tile.setInteractive({ useHandCursor: true })
                     .on('pointerover', () => this.preview(i))
                     .on('pointerout', () => this.preview())
-                    .on('pointerdown', () => this.place(i));
+                    .on('pointerdown', primaryAction(() => this.place(i)));
             }
             return tile;
         });
@@ -84,7 +85,7 @@ export class GemsmithScene extends Phaser.Scene {
         this.cards = TOOLS.map((type, i) => {
             const cy = 450 + i * 139;
             const card = this.add.rectangle(375, cy, 354, 118, 0x192b3a)
-                .setInteractive({ useHandCursor: true }).on('pointerdown', () => this.choose(type));
+                .setInteractive({ useHandCursor: true }).on('pointerdown', primaryAction(() => this.choose(type)));
             this.add.image(253, cy, 'enchanted_' + type).setDisplaySize(80, 80);
             const label = (dy, value, font, color) => caption(this, 308, cy + dy, value, font, color, 236, 'left');
             label(-17, SPECIALS[type].name, 'bold 25px Arial', pale);

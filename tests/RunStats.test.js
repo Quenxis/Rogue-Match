@@ -91,6 +91,7 @@ describe('Local combat records', () => {
         showRunResult({ scene }, run);
         expect(scene.start).toHaveBeenCalledWith('HeroSelectScene', {
             summary: expect.objectContaining({
+                report: expect.objectContaining({ outcome, battles: [expect.objectContaining({ dealt: 11 })] }),
                 victory: outcome === 'Victory', hero: 'warrior', specialization: 'berserker',
                 act: 1, room, enemy: 'corrupted_treant', fights: 1, rounds: 1, dealt: 11
             })
@@ -98,6 +99,19 @@ describe('Local combat records', () => {
         expect(run.selectedHeroId).toBeNull();
         expect(run.battles).toHaveLength(0);
         expect(recentRuns()[0]).toMatchObject({ outcome, battles: [expect.objectContaining({ dealt: 11 })] });
+    });
+
+    it('captures the result independently of a failed history write and a surviving save', () => {
+        expect(saveRun(run)).toBe(true);
+        vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => { throw new Error('quota'); });
+        run.startNewRun('warrior');
+        clearRun(run, 'Event defeat');
+        const scene = { start: vi.fn() };
+        showRunResult({ scene }, run);
+        expect(readRun().selectedHeroId).toBe('huntress');
+        expect(scene.start.mock.calls[0][1].summary.report).toMatchObject({
+            hero: 'warrior', outcome: 'Event defeat', battles: []
+        });
     });
 
     it('keeps the Warrior style for finished run comparisons', () => {

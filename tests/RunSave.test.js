@@ -21,6 +21,30 @@ describe('Map checkpoints', () => {
         run.resetRun();
     });
 
+    it.each([null, 'newer'])('guards a failed replacement if another tab leaves %s', value => {
+        expect(saveRun(run)).toBe(true);
+        const confirmed = raw;
+        run.startNewRun('warrior');
+        run.expectedCheckpoint = confirmed;
+        vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => { throw new Error('quota'); });
+        expect(saveRun(run)).toBe(false);
+        raw = value;
+        expect(saveRun(run)).toBe(false);
+        clearRun(run);
+        expect(raw).toBe(value);
+        raw = confirmed;
+        expect(saveRun(run)).toBe(true);
+        expect(readRun().selectedHeroId).toBe('warrior');
+    });
+
+    it('remembers an empty slot across a failed first write', () => {
+        vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => { throw new Error('quota'); });
+        expect(saveRun(run)).toBe(false);
+        raw = 'another tab';
+        expect(saveRun(run)).toBe(false);
+        expect(raw).toBe('another tab');
+    });
+
     it('loads legacy rewards and keeps retired relics active without offering them again', () => {
         for (const id of ['golden_idol', 'cracked_shield', 'greed_pact', 'crimson_hourglass']) run.addRelic(id);
         expect(saveRun(run)).toBe(true);

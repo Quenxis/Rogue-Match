@@ -121,6 +121,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     handleVictory(data) {
+        if (data.combat !== this.combatManager || data.combat.isDestroyed) return;
         if (!this.combatManager.skillSystem.diving) this.falconView?.victory();
         const node = runManager.currentNode;
         const plan = rewardService.victoryPlan(
@@ -129,6 +130,7 @@ export class BattleScene extends Phaser.Scene {
         finishBattle(runManager, data.combat, plan.victory ? 'Victory' : null);
         // Wait a moment for animations
         this.time.delayedCall(1000, () => {
+            if (data.combat !== this.combatManager || data.combat.isDestroyed) return;
             console.log(`[BattleScene] Victory! Node: ${node ? node.id : 'null'} Type: ${node ? node.type : 'N/A'}`);
 
 
@@ -161,9 +163,12 @@ export class BattleScene extends Phaser.Scene {
     }
 
     handleDefeat(data) {
+        if (data.combat !== this.combatManager || data.combat.isDestroyed) return;
         finishBattle(runManager, data.combat, 'Defeat');
         // Wait a moment for death animation
-        this.time.delayedCall(1500, () => showRunResult(this, runManager));
+        this.time.delayedCall(1500, () => {
+            if (data.combat === this.combatManager && !data.combat.isDestroyed) showRunResult(this, runManager);
+        });
     }
 
     shutdown() {

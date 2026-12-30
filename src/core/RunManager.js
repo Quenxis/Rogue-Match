@@ -31,6 +31,7 @@ export class RunManager {
 
     resetRun() {
         this.lastCheckpoint = null;
+        this.expectedCheckpoint = undefined;
         this.battles = [];
         this.relicStats = {};
         this.opportunities = [];

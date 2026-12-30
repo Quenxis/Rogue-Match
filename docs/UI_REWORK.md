@@ -48,9 +48,13 @@ skill tray when Reforge is equipped. Keep the name, HP, Mana, status row and mov
   alternate tiles are outside the pilot. Use the environments and enemy silhouettes for visual reference.
 - Compare Huntress and Dire Wolf at 1920 × 1080 with a dungeon encounter at 1280 × 800.
   Mana, arrows and the discount sit under player HP. The enemy action and value sit above the fighter.
+  Player statuses such as Thorns align to the right of Mana. If the quiver occupies that space,
+  start the icons on the next row. Hovering a status shows its tooltip above HP.
   The scroll opens the combat log when enabled. The move count and End Turn remain at bottom right.
 - As of v0.4.142, show only the board sword or shield and the action value above the enemy.
   Keep the full hover area invisible, without a backdrop or underline. Technique icons sit below enemy HP.
+  Enemy statuses share this row, following the active technique or shuffle icon. Wrap excess icons
+  below the row. Show status tooltips above enemy HP to keep the counters and End Turn visible.
   Hover either the action or the technique row to see the same explanation and current value.
   During Blood Hunt, spending the final move activates the fang and updates the attack total.
   During Soul Roots, framed gems are outstanding matches. Each one cleared reduces the next Heart Pulse

@@ -1,4 +1,4 @@
-import { QUIVER } from '../core/Constants.js';
+import { QUIVER, SKILL_DATA } from '../core/Constants.js';
 import { previewSwap, previewStrike } from '../combat/MatchPreview.js';
 import { SPECIALS } from '../logic/SpecialGems.js';
 import { runManager } from '../core/RunManager.js';
@@ -8,7 +8,8 @@ const amounts = changes => Object.entries(changes).map(([key, n]) => `${n > 0 ? 
 
 // Keep the full breakdown for anything beyond the shot cost and one direct HP loss.
 export function simpleShotDamage(result) {
-    if (!result.shot || result.groups.length !== 1 || result.perfectShot || result.moves || result.interest
+    if (!result.shot || result.excessMana || result.budget?.length
+        || result.groups.length !== 1 || result.perfectShot || result.moves || result.interest
         || result.possibleCrit || result.randomConversion || result.technique || result.opportunity
         || result.notes.length || result.sources.length || result.special.blasts.length || result.special.unlocks.length
         || Object.keys(result.player).some(key => key !== 'mana')
@@ -140,6 +141,12 @@ export class MatchPreviewView {
             }
         }
         const player = amounts(result.player);
+        if (result.manaStored || result.excessMana) {
+            const mana = '+' + result.manaStored + ' Mana → ' + result.manaAfter;
+            const index = Object.keys(result.player).indexOf('mana');
+            if (index < 0) player.push(mana);
+            else player[index] = mana;
+        }
         if (result.moves) player.push(`+${result.moves} move${result.moves === 1 ? '' : 's'}`);
         if (result.interest) player.push(`+${result.interest}% interest`);
         const enemy = amounts(result.enemy);
@@ -149,6 +156,13 @@ export class MatchPreviewView {
             y += text(x + 95, y, items.join('  ·  '), 24, '#fff8ec', width - 138) + 10;
         };
         row('YOU', player, '#7ce5cf');
+        if (result.excessMana) {
+            y += text(x, y, 'Over Mana cap   ·   ' + result.excessMana, 22, '#ffda91', 450) + 10;
+        }
+        if (result.budget?.length) {
+            const prices = result.budget.map(({ id, cost }) => SKILL_DATA[id].name + ' (' + cost + ')');
+            y += text(x, y, 'Mana covers   ·   ' + prices.join('  /  '), 22, '#97dfff', 450) + 10;
+        }
         row('ENEMY', enemy, '#ff978b');
         if (!player.length && !enemy.length && !result.notes.length) {
             y += text(x, y, 'No stat change', 23, '#dadbd9', 440) + 10;

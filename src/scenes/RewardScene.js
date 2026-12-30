@@ -1,3 +1,4 @@
+import { primaryAction } from '../view/PointerInput.js';
 import { backdrop, action } from '../view/RouteUI.js';
 import { runManager } from '../core/RunManager.js';
 import { rewardService, REWARD_TYPES } from '../logic/RewardService.js';
@@ -130,7 +131,7 @@ export class RewardScene extends Phaser.Scene {
             }).setOrigin(0.5).setInteractive({ useHandCursor: true });
             skip.on('pointerover', () => skip.setColor('#ffe6ae'));
             skip.on('pointerout', () => skip.setColor('#c4d4de'));
-            skip.on('pointerdown', () => this.handleChoice({ type: 'SKIP_RELIC' }));
+            skip.on('pointerdown', primaryAction(() => this.handleChoice({ type: 'SKIP_RELIC' })));
             this.rewardCards.push(skip);
         }
         const cards = choices.map((choice, i) => this.createRewardCard(startX + i * gapX, startY, choice));
@@ -144,7 +145,7 @@ export class RewardScene extends Phaser.Scene {
             this.takeButton = action(this, centerX + 75, this.scale.height - 108, 470, 'Take ' + name,
                 () => this.handleChoice(choice), true);
         };
-        cards.forEach((card, i) => card.bg.on('pointerdown', () => select(i)));
+        cards.forEach((card, i) => card.bg.on('pointerdown', primaryAction(() => select(i))));
         // Store the active confirmation separately: it can be replaced as often as the player likes.
         this.takeButton = action(this, centerX + 75, this.scale.height - 108, 470, 'Choose a card', null);
         if (choices.length === 1 && this.time.now >= this.acceptChoiceAt) select(0);

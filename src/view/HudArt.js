@@ -1,3 +1,4 @@
+import { primaryAction } from './PointerInput.js';
 import { relicArt } from './RelicArt.js';
 import { ASSETS } from '../core/Constants.js';
 import { runManager } from '../core/RunManager.js';
@@ -75,7 +76,7 @@ export class HudArt {
             return;
         }
         log.shortcut = this.control('scroll', 1803).setInteractive({ useHandCursor: true });
-        log.shortcut.on('pointerdown', () => log.toggleExpand());
+        log.shortcut.on('pointerdown', primaryAction(() => log.toggleExpand()));
         bar.container.add(log.shortcut);
         log.shortcut.setVisible(log.container.visible);
         log.container.setVisible(log.shortcut.visible && log.isExpanded);

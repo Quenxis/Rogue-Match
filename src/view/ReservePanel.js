@@ -1,3 +1,4 @@
+import { primaryPress } from './PointerInput.js';
 import { panel } from './RouteUI.js';
 import { EQUIPMENT, exchangeReserve, reserveReady } from '../combat/Knight.js';
 import { previewExchange } from '../combat/MatchPreview.js';
@@ -47,7 +48,7 @@ export class ReservePanel {
             return { type, button, icon };
         });
         this.slot.on('pointerdown', pointer => {
-            if (pointer.button === 2 || !this.ready() || this.drag) return;
+            if (!primaryPress(pointer) || !this.ready() || this.drag) return;
             this.drag = pointer;
             this.toggleOff = this.active;
             this.select();
@@ -136,7 +137,7 @@ export class ReservePanel {
     }
 
     beginForge(pointer, type) {
-        if (pointer.button === 2 || this.drag || type === this.combat.reserve || !this.canForge()) return;
+        if (!primaryPress(pointer) || this.drag || type === this.combat.reserve || !this.canForge()) return;
         this.drag = pointer;
         this.weapon = type;
         this.select();
@@ -182,7 +183,7 @@ export class ReservePanel {
 
     down(pointer) {
         if (!this.active) return;
-        if (pointer.button === 2) return this.cancel();
+        if (!primaryPress(pointer)) return this.cancel();
         if (this.drag || this.root.getBounds().contains(pointer.x, pointer.y)) return;
         if (!this.ready() || !this.cell(pointer)) return this.cancel();
         this.drag = pointer;
@@ -226,7 +227,7 @@ export class ReservePanel {
     release(pointer) {
         if (!this.active || pointer !== this.drag) return;
         this.drag = null;
-        if (pointer.button === 2 || this.blocked()) return this.cancel();
+        if (!primaryPress(pointer) || this.blocked()) return this.cancel();
         const target = this.cell(pointer);
         if (!target) {
             if (this.weapon) {

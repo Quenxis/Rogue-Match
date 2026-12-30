@@ -5,7 +5,7 @@ import { GridData } from '../src/logic/GridData.js';
 import { GridItem } from '../src/logic/GridDetails.js';
 import { runManager } from '../src/core/RunManager.js';
 import { EventBus } from '../src/core/EventBus.js';
-import { EVENTS } from '../src/core/Constants.js';
+import { ENTITIES, EVENTS } from '../src/core/Constants.js';
 
 let combat;
 let grid;
@@ -309,6 +309,33 @@ describe('Cursed Forest', () => {
         expect(combat.getTechnique().value).toBe(12);
         combat.executeEnemyIntent();
         expect(combat.player.currentHP).toBe(combat.player.maxHP - 12);
+    });
+
+    it.each([false, true])('continues after lethal bleed only with a Feather (%s)', revive => {
+        start('wolf');
+        if (revive) runManager.addRelic('phoenix_feather');
+        combat.player.currentHP = 1;
+        combat.player.statusManager.applyStack('BLEED', 2);
+        const announce = vi.fn();
+        EventBus.on(EVENTS.TURN_START, announce);
+        try {
+            combat.startPlayerTurn();
+            expect(combat.turn).toBe(revive ? ENTITIES.PLAYER : ENTITIES.ENDED);
+            expect(announce).toHaveBeenCalledTimes(revive ? 1 : 0);
+            expect(runManager.hasRelic('phoenix_feather')).toBe(false);
+        } finally {
+            EventBus.off(EVENTS.TURN_START, announce);
+        }
+    });
+
+    it('does not queue an enemy action after lethal bleed', () => {
+        const enemy = start('wolf');
+        enemy.currentHP = 1;
+        enemy.statusManager.applyStack('BLEED', 2);
+        combat.scene.time.delayedCall.mockClear();
+        combat.endTurn();
+        expect(combat.turn).toBe(ENTITIES.ENDED);
+        expect(combat.scene.time.delayedCall).not.toHaveBeenCalled();
     });
 
     it('checks remaining moves at execution, including a bonus move, Strength and Weakness', () => {

@@ -1,3 +1,4 @@
+import { primaryAction } from './PointerInput.js';
 import { panel } from './RouteUI.js';
 import { atlas } from './HudArt.js';
 import { relicArt } from './RelicArt.js';
@@ -51,7 +52,7 @@ export class MasteryDeckOverlay extends Phaser.GameObjects.Container {
         if (active) rect.setStrokeStyle(2, 0xcda760);
         rect.on('pointerover', () => rect.setFillStyle(0x304b60));
         rect.on('pointerout', () => rect.setFillStyle(base));
-        rect.on('pointerdown', onClick);
+        rect.on('pointerdown', primaryAction(onClick));
         this.content.add(rect);
     }
 

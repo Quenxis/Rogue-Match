@@ -1,3 +1,4 @@
+import { primaryAction } from './PointerInput.js';
 import { GaolView } from './GaolView.js';
 import { GroveView } from './GroveView.js';
 import { runManager } from '../core/RunManager.js';
@@ -66,7 +67,7 @@ export function action(scene, x, y, width, label, onClick, active = false) {
         bg.setInteractive({ useHandCursor: true })
             .on('pointerover', () => bg.setFillStyle(active ? 0x68472a : 0x253d48, active ? 0.54 : 1))
             .on('pointerout', () => bg.setFillStyle(base, active ? 0 : 1))
-            .on('pointerdown', onClick);
+            .on('pointerdown', primaryAction(onClick));
     }
     const text = caption(scene, 0, 0, label, 'bold 24px Constantia', onClick ? '#ffe4ab' : '#90a0ad');
     if (text.width > width - 18) text.setScale((width - 18) / text.width);

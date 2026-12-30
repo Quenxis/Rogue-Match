@@ -16,6 +16,102 @@ const { CombatView } = await import('../src/view/CombatView.js');
 const { CombatLogView } = await import('../src/view/CombatLogView.js');
 const { TopBar } = await import('../src/view/TopBar.js');
 
+describe('Board drag', () => {
+    function prepare() {
+        const view = Object.create(GridView.prototype);
+        const gem = col => ({
+            active: true, setAlpha: vi.fn(),
+            getData: key => key === 'row' ? 0 : col
+        });
+        const sprites = [gem(0), gem(1), gem(2)];
+        const pointer = { button: 0 };
+        const grid = {
+            getItemAt: (_, c) => ({ id: c }),
+            canExchange: (r, c, r2, c2) => c2 === 1,
+            swapItems: vi.fn().mockResolvedValue(true)
+        };
+        view.matchPreview = { clear: vi.fn() };
+        view.sprites = sprites;
+        view.setInteractionLock = vi.fn();
+        view.scene = { gridLogic: grid, combatManager: { canInteract: () => true, skillSystem: {} } };
+        view.handleInput(sprites[0], pointer);
+        return { view, pointer, sprites, grid };
+    }
+
+    it('cancels on blur or turn end and removes input listeners', () => {
+        const events = { on: vi.fn(), off: vi.fn() };
+        const ownerDocument = { addEventListener: vi.fn(), removeEventListener: vi.fn() };
+        const canvas = { ownerDocument };
+        const scene = {
+            game: { events, canvas }, input: { on: vi.fn(), off: vi.fn() },
+            add: { container: () => ({ setDepth() {}, destroy() {} }) }
+        };
+        const view = new GridView(scene, 0, 0);
+        const blur = events.on.mock.calls.find(([key]) => key === 'blur')[1];
+        const outsideRelease = ownerDocument.addEventListener.mock.calls[0][1];
+        for (const cancel of [blur, () => EventBus.emit(EVENTS.TURN_END, {}), () => outsideRelease({ target: {} })]) {
+            view.drag = { pointer: {} };
+            view.selectedTile = { sprite: { active: true, setAlpha: vi.fn() } };
+            outsideRelease({ target: canvas });
+            expect(view.drag).not.toBeNull();
+            cancel();
+            expect(view.drag).toBeNull();
+            expect(view.selectedTile).toBeNull();
+        }
+        view.destroy();
+        expect(ownerDocument.removeEventListener).toHaveBeenCalledWith('mouseup', outsideRelease, true);
+        expect(events.off).toHaveBeenCalledWith('blur', blur);
+        expect(EventBus.events[EVENTS.TURN_END]).not.toContain(blur);
+        expect(scene.input.off.mock.calls).toEqual(scene.input.on.mock.calls);
+    });
+
+    it.each(['tap', 'drag'])('makes one swap attempt via %s', mode => {
+        const { view, pointer, sprites, grid } = prepare();
+        view.releaseGem({}, [sprites[1]]);
+        expect(grid.swapItems).not.toHaveBeenCalled();
+        if (mode === 'tap') {
+            view.releaseGem(pointer, [sprites[0]]);
+            view.handleInput(sprites[1], pointer);
+        }
+        view.releaseGem(pointer, [sprites[1]]);
+        view.releaseGem(pointer, [sprites[1]]);
+        expect(grid.swapItems).toHaveBeenCalledExactlyOnceWith(0, 0, 0, 1);
+    });
+
+    it.each(['outside', 'far', 'stale', 'reserve', 'skill', 'cascade', 'middle', 'cancel'])(
+        'guards a %s release', mode => {
+            const { view, pointer, sprites, grid } = prepare();
+            if (mode === 'stale') sprites[0].active = false;
+            if (mode === 'reserve') view.scene.combatView = { reservePanel: { active: true } };
+            if (mode === 'skill') view.scene.combatManager.skillSystem.targetSkill = 'LONGSHOT';
+            if (mode === 'cascade') grid.pendingResolution = Promise.resolve();
+            if (mode === 'middle') pointer.button = 1;
+            if (mode === 'cancel') pointer.event = { type: 'touchcancel' };
+            if (mode === 'outside') view.cancelDrag(pointer);
+            else view.releaseGem(pointer, [sprites[mode === 'far' ? 2 : 1]]);
+            expect(grid.swapItems).not.toHaveBeenCalled();
+            expect(view.selectedTile).toBeNull();
+            expect(view.drag).toBeNull();
+        });
+});
+
+describe('Late swap settlement', () => {
+    it.each(['destroyed', 'replaced', 'live'])('guards the %s grid', async mode => {
+        const view = Object.create(GridView.prototype);
+        const grid = { swapItems: vi.fn().mockResolvedValue(mode !== 'live') };
+        view.scene = { gridLogic: grid };
+        view.matchPreview = { clear: vi.fn() };
+        view.setInteractionLock = vi.fn();
+        view.selectedTile = { r: 0, c: 1, sprite: { setAlpha: vi.fn() } };
+        view.handleInput({ getData: () => 0 });
+        expect(grid.swapItems).toHaveBeenCalledOnce();
+        if (mode === 'destroyed') grid.isDestroyed = true;
+        if (mode === 'replaced') view.scene.gridLogic = {};
+        await Promise.resolve();
+        expect(view.setInteractionLock.mock.calls).toEqual(mode === 'live' ? [[true], [false]] : [[true]]);
+    });
+});
+
 describe('Enemy intent hover', () => {
     it('keeps the technique text on its own badge when moving directly to the attack', () => {
         const view = Object.create(CombatView.prototype);

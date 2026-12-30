@@ -1,3 +1,4 @@
+import { primaryAction } from '../view/PointerInput.js';
 import { runManager } from '../core/RunManager.js';
 import { SIZE, FULL_BONUS, SEAL_GOLD, newVault, hasVaultMove, vaultGold, vaultMove } from '../logic/Vault.js';
 import { TopBar } from '../view/TopBar.js';
@@ -40,7 +41,7 @@ export class VaultScene extends Phaser.Scene {
         this.cells = this.state.board.map((_, i) => {
             const tile = this.add.rectangle(x(i), y(i), 106, 106, 0x162638, 0.99);
             tile.setInteractive({ useHandCursor: true })
-                .on('pointerdown', () => this.select(i))
+                .on('pointerdown', primaryAction(() => this.select(i)))
                 .on('pointerover', () => this.highlight(i))
                 .on('pointerout', () => this.highlight());
             return tile;

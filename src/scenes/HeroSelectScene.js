@@ -1,10 +1,11 @@
+import { primaryAction } from '../view/PointerInput.js';
 import { action, backdrop, caption, confirmPanel, crest, panel } from '../view/RouteUI.js';
 import { TopBar } from '../view/TopBar.js';
 import { drawRunSummary } from '../view/RunSummary.js';
 import { SKILL_DATA } from '../core/Constants.js';
 import { HEROES, ALTERNATES, heroLabel } from '../data/heroes.js';
 import { runManager } from '../core/RunManager.js';
-import { readRun, restoreRun } from '../core/RunSave.js';
+import { readRun, readSlot, restoreRun } from '../core/RunSave.js';
 import { ACTS } from '../data/acts.js';
 
 export class HeroSelectScene extends Phaser.Scene {
@@ -82,7 +83,7 @@ export class HeroSelectScene extends Phaser.Scene {
             };
             highlight(false);
             hit.on('pointerover', () => highlight(true)).on('pointerout', () => highlight(false));
-            hit.on('pointerdown', callback);
+            hit.on('pointerdown', primaryAction(callback));
             cursor += detail ? 121 : 82;
         };
         if (save) {
@@ -119,7 +120,7 @@ export class HeroSelectScene extends Phaser.Scene {
             const label = caption(this, x, 986, hero.name, 'bold 26px Constantia', '#f6e8ca');
             const underline = this.add.rectangle(x, 959, 152, 3, 0xe9bd7e);
             const area = this.add.zone(x, 920, 252, 205).setInteractive({ useHandCursor: true });
-            area.on('pointerdown', () => this.selectHero(id, 0));
+            area.on('pointerdown', primaryAction(() => this.selectHero(id, 0)));
             area.on('pointerover', () => label.setColor('#ffdb95'));
             area.on('pointerout', () => label.setColor(this.heroId === id ? '#ffdb95' : '#f6e8ca'));
             this.choices.push({ id, label, art, underline });
@@ -155,7 +156,7 @@ export class HeroSelectScene extends Phaser.Scene {
             const x = 1128 + 233 * i;
             const tab = caption(this, x, 399, styleName, 'bold 26px Calibri', index === i ? '#ffdc94' : '#cad4da');
             const area = this.add.zone(x, 400, 226, 60).setInteractive({ useHandCursor: true });
-            area.on('pointerdown', () => this.selectHero(id, i));
+            area.on('pointerdown', primaryAction(() => this.selectHero(id, i)));
             content.add([tab, area]);
             if (index === i) content.add(this.add.rectangle(x, 433, 224, 3, 0xf6c776));
         });
@@ -163,10 +164,10 @@ export class HeroSelectScene extends Phaser.Scene {
 
     begin(id, kit) {
         if (!this.inputEnabled || this.confirmation) return;
-        const save = readRun();
+        const { save, raw } = readSlot();
         const start = () => {
             if (!this.inputEnabled) return;
-            if (save && JSON.stringify(save) !== JSON.stringify(readRun())) {
+            if (save && raw !== readSlot().raw) {
                 // A second tab may have advanced the run while the dialog was open.
                 this.cancelOverwrite();
                 this.begin(id, kit);
@@ -174,6 +175,7 @@ export class HeroSelectScene extends Phaser.Scene {
             }
             this.inputEnabled = false;
             runManager.startNewRun(id, kit.specialization);
+            runManager.expectedCheckpoint = raw;
             this.scene.start('MapScene');
         };
         if (!save) return start();

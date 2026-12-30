@@ -194,6 +194,13 @@ describe('The Dark Dungeon', () => {
             expect(enemy.currentHP).toBe(finalHP);
             expect(enemy.getStrength()).toBe(count <= 6 ? 0 : 12);
             expect(enemy.statusManager.getStack(count === 6 ? 'VULNERABLE' : 'STRENGTH')).toBeGreaterThan(0);
+            if (count > 6) {
+                expect(enemy.statusManager.getStack('STRENGTH')).toBe(2);
+                enemy.statusManager.onTurnEnd();
+                expect(enemy.getStrength()).toBe(12);
+                enemy.statusManager.onTurnEnd();
+                expect(enemy.getStrength()).toBe(0);
+            }
         } finally {
             EventBus.off('enemy:mana_devour', finish);
         }

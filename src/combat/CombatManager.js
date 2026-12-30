@@ -212,6 +212,7 @@ export class CombatManager {
     }
 
     emitState() {
+        if (this.isDestroyed) return;
         // Sync to global
         runManager.player.currentHP = this.player.currentHP;
         runManager.player.gold = this.player.gold;
@@ -752,6 +753,7 @@ export class CombatManager {
 
         // Status Effects (Turn Start for Enemy: Bleed/Regen)
         this.enemy.statusManager.onTurnStart();
+        if (this.turn === ENTITIES.ENDED) return;
 
         this.emitState();
         logManager.log("-- ENEMY TURN --", 'turn');
@@ -795,6 +797,7 @@ export class CombatManager {
             // But the double animation issue was specifically for ATTACK.
 
             this.executeEnemyIntent();
+            if (this.turn === ENTITIES.ENDED) return;
 
             if (this.player.isDead) {
                 this.checkWinCondition();
@@ -1010,8 +1013,7 @@ export class CombatManager {
 
                                 // 2. Apply Strength
                                 const strStacks = devConfig.strengthStacks || 3;
-                                // Apply +1 silent (decay compensation) + Visible Stacks
-                                this.enemy.statusManager.applyStack(STATUS_TYPES.STRENGTH, 1, true);
+                                // The animation resumes after this turn's Strength decay.
                                 this.enemy.statusManager.applyStack(STATUS_TYPES.STRENGTH, strStacks);
                             }
                         })();
@@ -1073,6 +1075,7 @@ export class CombatManager {
 
         // Status Effects (Turn Start)
         this.player.statusManager.onTurnStart();
+        if (this.turn === ENTITIES.ENDED) return;
 
         if (window.grid) window.grid.setFastForward(false);
 

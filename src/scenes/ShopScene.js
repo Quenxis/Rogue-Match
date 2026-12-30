@@ -1,3 +1,4 @@
+import { primaryPress } from '../view/PointerInput.js';
 import { relicArt } from '../view/RelicArt.js';
 import { atlas } from '../view/HudArt.js';
 import { TopBar } from '../view/TopBar.js';
@@ -111,7 +112,8 @@ export class ShopScene extends Phaser.Scene {
         this.items.add([row, this.icon(item, x - 254, y, 48), name, price.setOrigin(1, 0.5)]);
         row.on('pointerover', () => row.setStrokeStyle(1, 0xd7b576));
         row.on('pointerout', () => row.setStrokeStyle(item.id === this.selectedId ? 1 : 0, 0xb79761));
-        row.on('pointerdown', () => {
+        row.on('pointerdown', pointer => {
+            if (!primaryPress(pointer)) return;
             this.selectedId = item.id;
             this.pendingSale = null;
             this.refresh();

@@ -3,6 +3,7 @@
  * @description Manages all UI/Visuals for combat (Observer Pattern). Decoupled from logic.
  */
 
+import { primaryPress } from './PointerInput.js';
 import { isShot, shotPrice } from '../combat/Sharpshooter.js';
 import { ShotPanel } from './ShotPanel.js';
 import { ReservePanel } from './ReservePanel.js';
@@ -401,6 +402,7 @@ export class CombatView {
 
     clearTooltipContent() {
         this.tooltipSkill = null;
+        this.tooltipStatus = null;
         for (const child of this.tooltipContainer.list.slice()) {
             if (child !== this.tooltipBg) child.destroy();
         }
@@ -455,6 +457,7 @@ export class CombatView {
 
     hideTooltip() {
         this.tooltipSkill = null;
+        this.tooltipStatus = null;
         if (this.tooltipContainer) {
             this.tooltipContainer.setVisible(false);
         }
@@ -727,8 +730,7 @@ export class CombatView {
             .setResolution(2)
             .setInteractive({ useHandCursor: true })
             .on('pointerdown', pointer => {
-                const aiming = this.ragePanel?.targeting || this.shotPanel?.active || this.reservePanel?.active;
-                if (pointer?.button === 2 && aiming) return;
+                if (!primaryPress(pointer)) return;
                 this.reservePanel?.cancel();
                 this.combatManager.endTurn();
             })
@@ -818,25 +820,15 @@ export class CombatView {
 
         // --- STATUS ICONS ---
         if (bar.statusContainer && statusManager) {
+            // Removing a hovered icon during turn resolution does not fire pointerout.
+            if (this.tooltipStatus?.parentContainer === bar.statusContainer) this.hideTooltip();
             bar.statusContainer.removeAll(true);
 
-            // Get simplified items { icon, text } from helper
-            // We need to adapt getStatusItems to return data, not just text strings if we want custom rendering
-            // For now, let's parse the Emoji text or update getStatusItems. 
-            // Better: update getStatusItems below to return objects.
-
             const items = this.getStatusItemsData(statusManager);
-            // console.log(`[CombatView] updating status for ${bar === this.playerHPBar ? 'Player' : 'Enemy'}. Items:`, items);
-
-            let xPos = -130; // Left align relative to center (width increased)
-            const yPos = 5;
-            const spacing = 50; // Increased Status Spacing
-
-            if (items.length > 0) {
-                // console.log(`[CombatView] Rendering ${items.length} status icons.`);
-            }
-
-            items.forEach(item => {
+            items.forEach((item, index) => {
+                const { x: xPos, y: yPos } = !this.hud ? { x: -130 + index * 50, y: 5 }
+                    : bar === this.enemyHPBar ? this.hud.enemyStatusPosition(this, index)
+                        : this.hud.playerStatusPosition(index, !!this.shotPanel);
                 // Icon (Emoji or Sprite)
                 const icon = this.scene.add.text(xPos, yPos, item.icon, { font: '28px Verdana' }).setOrigin(0, 0.5);
 
@@ -851,9 +843,17 @@ export class CombatView {
 
                 // Tooltip on hover
                 icon.on('pointerover', (pointer) => {
-                    this.showTooltip(pointer.x, pointer.y, item.tooltip || item.icon);
+                    const text = item.tooltip || item.icon;
+                    if (this.hud) {
+                        this.showTooltip(bar.container.x, bar.container.y - 20, text, true);
+                    } else {
+                        this.showTooltip(pointer.x, pointer.y, text);
+                    }
+                    this.tooltipStatus = icon;
                 });
-                icon.on('pointerout', () => this.hideTooltip());
+                icon.on('pointerout', () => {
+                    if (this.tooltipStatus === icon) this.hideTooltip();
+                });
                 icon.on('pointermove', (pointer) => {
                     if (!this.hud && this.tooltipContainer && this.tooltipContainer.visible) {
                         this.tooltipContainer.setPosition(pointer.x, pointer.y - 25);
@@ -869,8 +869,6 @@ export class CombatView {
                     }).setOrigin(0.5);
                     bar.statusContainer.add(counter);
                 }
-
-                xPos += spacing;
             });
         }
     }
@@ -893,11 +891,6 @@ export class CombatView {
         // --- PLAYER HUD ---
         if (this.playerHPBar) {
             this.updateHealthBar(this.playerHPBar, player.currentHP, player.maxHP, player.block, player.statusManager);
-        }
-
-        // --- ENEMY HUD ---
-        if (this.enemyHPBar) {
-            this.updateHealthBar(this.enemyHPBar, enemy.currentHP, enemy.maxHP, enemy.block, enemy.statusManager);
         }
 
         // --- ENEMY INTENT ---
@@ -1030,6 +1023,11 @@ export class CombatView {
                 this.refreshIntentTooltip();
                 this.intentContainer.setVisible(false);
             }
+        }
+
+        // Position statuses after the current intent has laid out its technique icons.
+        if (this.enemyHPBar) {
+            this.updateHealthBar(this.enemyHPBar, enemy.currentHP, enemy.maxHP, enemy.block, enemy.statusManager);
         }
 
         // --- ACTION BAR ---
@@ -1380,7 +1378,7 @@ export class CombatView {
 
         // Click
         bg.on('pointerdown', pointer => {
-            if ((berserker || isShot(skillId)) && pointer?.button === 2) return;
+            if (!primaryPress(pointer)) return;
             if (!container.getData('enabled')) return; // Ignore clicks if disabled
 
             this.scene.tweens.add({ targets: container, scale: 0.9, duration: 50, yoyo: true });

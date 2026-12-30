@@ -4,6 +4,7 @@
  * @dependencies Phaser, EventBus, GridData
  */
 
+import { primaryPress } from './PointerInput.js';
 import { EventBus } from '../core/EventBus.js';
 import { EVENTS, ENTITIES, GAME_SETTINGS, GEM_DROP, GRID_SETTLE_MS } from '../core/Constants.js';
 import { MatchPreviewView } from './MatchPreviewView.js';
@@ -46,6 +47,16 @@ export class GridView {
         // Better to create mask in createGridVisuals.
 
         this.bindEvents();
+        scene.input.on('pointerup', this.releaseGem, this);
+        scene.input.on('pointerupoutside', this.cancelDrag, this);
+        // DOM controls (Run stats) stop mouseup before Phaser receives pointerupoutside.
+        this.outsideRelease = event => {
+            if (this.drag && !this.drag.pointer.wasTouch && event.target !== scene.game.canvas) this.clearSelection();
+        };
+        scene.game.canvas.ownerDocument.addEventListener('mouseup', this.outsideRelease, true);
+        this.endSelection = () => this.clearSelection();
+        scene.game.events.on('blur', this.endSelection);
+        EventBus.on(EVENTS.TURN_END, this.endSelection);
     }
 
     bindEvents() {
@@ -69,6 +80,15 @@ export class GridView {
     }
 
     destroy() {
+        this.destroyed = true;
+        this.drag = null;
+        this.scene?.input?.off('pointerup', this.releaseGem, this);
+        this.scene?.input?.off('pointerupoutside', this.cancelDrag, this);
+        if (this.endSelection) {
+            this.scene.game.canvas.ownerDocument.removeEventListener('mouseup', this.outsideRelease, true);
+            this.scene.game.events.off('blur', this.endSelection);
+            EventBus.off(EVENTS.TURN_END, this.endSelection);
+        }
         this.matchPreview?.clear();
         EventBus.off(EVENTS.GRID_CREATED, this.createGridVisualsBind);
         EventBus.off(EVENTS.ITEM_SWAPPED, this.animateSwapBind);
@@ -95,6 +115,7 @@ export class GridView {
     }
 
     createGridVisuals({ grid, rows, cols }) {
+        this.clearSelection();
         this.rows = rows;
         this.cols = cols;
 
@@ -214,7 +235,10 @@ export class GridView {
         sprite.setData('row', row);
         sprite.setData('col', col);
         sprite.setData('id', id);
-        sprite.on('pointerdown', pointer => this.handleInput(sprite, pointer));
+        sprite.on('pointerdown', pointer => {
+            if (this.drag && this.drag.pointer !== pointer) return;
+            this.handleInput(sprite, pointer);
+        });
         sprite.on('pointerover', () => {
             if (this.scene.combatView?.reservePanel?.active) return;
             const panel = this.scene.combatView?.shotPanel;
@@ -328,17 +352,45 @@ export class GridView {
         return this.offsetY + row * this.tileSize;
     }
 
+    cancelDrag(pointer) {
+        if (this.drag?.pointer === pointer) this.clearSelection();
+    }
+
+    releaseGem(pointer, over = []) {
+        if (!this.drag || this.drag.pointer !== pointer) return;
+        const { tile } = this.drag;
+        this.drag = null;
+        if (this.selectedTile !== tile) return;
+        const { gridLogic: grid, combatView: hud, combatManager: combat } = this.scene;
+        const target = over[0];
+        if (!primaryPress(pointer) || pointer.event?.type === 'touchcancel' || this.isInputLocked
+            || grid.pendingResolution || !combat.canInteract() || combat.skillSystem.targetSkill
+            || hud?.shotPanel?.active || hud?.reservePanel?.active || hud?.ragePanel?.targeting
+            || !tile.sprite.active || grid.getItemAt(tile.r, tile.c)?.id !== tile.sprite.getData('id')) {
+            return this.clearSelection();
+        }
+        if (target === tile.sprite) return; // A tap keeps the selection for a second click.
+        if (!target?.active || !Object.values(this.sprites).includes(target)) return this.clearSelection();
+        const r = target.getData('row');
+        const c = target.getData('col');
+        if (grid.getItemAt(r, c)?.id !== target.getData('id') || !grid.canExchange(tile.r, tile.c, r, c)) {
+            return this.clearSelection();
+        }
+        this.handleInput(target, pointer);
+    }
+
     clearSelection() {
+        this.drag = null;
         this.matchPreview.clear();
         if (this.selectedTile?.sprite.active) this.selectedTile.sprite.setAlpha(1);
         this.selectedTile = null;
     }
 
     handleInput(sprite, pointer) {
-        if (pointer?.button === 2 || this.scene.combatView?.shotPanel?.ready) return;
+        if (!primaryPress(pointer) || this.scene.combatView?.shotPanel?.ready) return;
         if (this.scene.combatView?.reservePanel?.active) return;
         this.matchPreview.clear();
-        if (this.isInputLocked) {
+        if (this.isInputLocked || this.scene.gridLogic.pendingResolution) {
             console.log('Input ignored: Locked');
             return;
         }
@@ -401,79 +453,25 @@ export class GridView {
             return; // Stop processing if no moves
         }
 
-        // READ FRESH COORDINATES
         const r = sprite.getData('row');
         const c = sprite.getData('col');
-        const id = sprite.getData('id');
-
-        // console.log(`Clicked Item: ID=${id}, Row = ${r}, Col = ${c}, Type = ${sprite.texture.key} `);
-
-        if (!this.selectedTile) {
-            // Select First
+        const first = this.selectedTile;
+        if (first) this.clearSelection();
+        if (first?.sprite === sprite) return;
+        if (!first || first.sprite.active === false || Math.abs(first.r - r) + Math.abs(first.c - c) !== 1) {
             this.selectedTile = { r, c, sprite };
-            sprite.setAlpha(0.6); // Visual feedback
-            // console.log('Selected FIRST tile');
-        } else {
-            // Select Second
-            const first = this.selectedTile;
-            // console.log(`Selected SECOND tile.First = ${first.r},${first.c} Second = ${r},${c} `);
-
-            // If clicked same tile, deselect
-            if (first.sprite === sprite) {
-                console.log('Deselected (Sample Tile)');
-                this.selectedTile = null;
-                sprite.setAlpha(1);
-                return;
-            }
-
-            this.selectedTile = null;
-            first.sprite.setAlpha(1); // Reset feedback
-
-            // Check adjacency
-            const dist = Math.abs(first.r - r) + Math.abs(first.c - c);
-            if (dist === 1) {
-                // Execute Swap Logic
-                // console.log('Valid Swap. Executing...');
-                this.setInteractionLock(true);
-
-                // CRITICAL FIX: Handle synchronous rejection (Lock) or Async success
-                window.grid.swapItems(first.r, first.c, r, c).then(success => {
-                    if (!success) {
-                        console.log('Swap Rejected by Logic (e.g. Locked). Unlocking Input.');
-                        this.setInteractionLock(false);
-                        this.selectedTile = null; // Clear selection
-                    } else {
-                        // Success! (Match or Phantom Swap)
-                        // Ensure input is unlocked eventually.
-                        // For Matches, Refill event unlocks it normally.
-                        // For Phantom Swap, no event unlocks it, so we must do it here.
-                        // Safe to call redundantly.
-                        if (window.grid.isPhantomAction) {
-                            // Optimization: Only if we marked it? No, just unlock.
-                            // But we need to wait for animation if logic was instant.
-                            // Logic (GridData) handles delay now?
-                            this.setInteractionLock(false);
-                            this.selectedTile = null;
-                        } else {
-                            // Standard match flow handles unlocking via Refill/Gravity events.
-                            // BUT purely relying on events is risky if events fail/lag.
-                            // Let's rely on Events for standard flow to ensure sync with animations.
-                            // If we unlock here immediately for matches, we might unlock prematurely while cascading?
-                            // swapItems returns AFTER cascade completely finishes.
-                            // So it IS safe to unlock here.
-                            // swapItems returns AFTER cascade completely finishes.
-                            // So it IS safe to unlock here.
-                            this.setInteractionLock(false);
-                            this.selectedTile = null;
-                        }
-                    }
-                });
-            } else {
-                // Clicked far away, select new
-                this.selectedTile = { r, c, sprite };
-                sprite.setAlpha(0.6);
-            }
+            this.drag = { pointer, tile: this.selectedTile };
+            sprite.setAlpha(0.6);
+            return;
         }
+
+        this.setInteractionLock(true);
+        const grid = this.scene.gridLogic;
+        grid.swapItems(first.r, first.c, r, c).then(() => {
+            // A lethal swap may settle after shutdown or during the next battle.
+            if (this.destroyed || grid.isDestroyed || this.scene.gridLogic !== grid) return;
+            this.setInteractionLock(false);
+        });
     }
 
     setInteractionLock(isLocked) {

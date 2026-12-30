@@ -187,8 +187,10 @@ export function installRunStats(game) {
     }
     dialog.addEventListener('keydown', event => event.stopPropagation());
     dialog.querySelector('#close-stats').onclick = () => dialog.close();
-    open.onclick = () => {
-        const runs = reports();
+    open.onclick = () => show(reports());
+    game.events.on('report:result', report => show([report]));
+
+    function show(runs) {
         select.replaceChildren();
         select.hidden = !runs.length;
         runs.forEach((run, i) => select.add(new Option(`${i + 1}. ${title(run)}`, String(i))));
@@ -198,5 +200,5 @@ export function installRunStats(game) {
         const enabled = game.input.enabled;
         game.input.enabled = false;
         dialog.onclose = () => { game.input.enabled = enabled; };
-    };
+    }
 }

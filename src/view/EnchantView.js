@@ -1,3 +1,4 @@
+import { primaryAction } from './PointerInput.js';
 import { gemNames } from '../logic/BuildGuide.js';
 import { SPECIALS, enchantOffers, enchant } from '../logic/SpecialGems.js';
 import { action, caption } from './RouteUI.js';
@@ -58,7 +59,7 @@ function offerCard(scene, x, run, type, count, choose) {
             frame.setFillStyle(0x0d1b27, 0.98).setStrokeStyle(2, 0x8c795c);
             button.setFillStyle(0x413526);
         })
-        .on('pointerdown', () => choose(type));
+        .on('pointerdown', primaryAction(() => choose(type)));
     return card;
 }
 

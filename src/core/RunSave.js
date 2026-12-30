@@ -67,10 +67,14 @@ export function saveRun(run) {
     try {
         if (!valid(save)) return false;
         // A newer checkpoint (or a defeat) in another tab takes precedence over this session.
-        if (run.lastCheckpoint !== null && localStorage.getItem(KEY) !== run.lastCheckpoint) return false;
+        const current = localStorage.getItem(KEY);
+        // Keep the original value across failed writes. null means the slot was empty.
+        if (run.lastCheckpoint === null && run.expectedCheckpoint === undefined) run.expectedCheckpoint = current;
+        if (current !== (run.lastCheckpoint ?? run.expectedCheckpoint)) return false;
         const raw = JSON.stringify(save);
         localStorage.setItem(KEY, raw);
         run.lastCheckpoint = raw;
+        run.expectedCheckpoint = undefined;
         return true;
     } catch {
         return false;
@@ -78,15 +82,20 @@ export function saveRun(run) {
 }
 
 export function readRun() {
+    return readSlot().save;
+}
+
+// The confirmation applies to the exact contents observed before entering the map.
+export function readSlot() {
+    let raw = null;
     try {
-        const raw = localStorage.getItem(KEY);
-        if (!raw) return null;
-        const save = JSON.parse(raw);
-        if (valid(save)) return save;
+        raw = localStorage.getItem(KEY);
+        const save = raw && JSON.parse(raw);
+        if (save && valid(save)) return { raw, save };
     } catch {
         // Broken data or denied storage must not block hero selection.
     }
-    return null;
+    return { raw, save: null };
 }
 
 export function restoreRun(run, save) {

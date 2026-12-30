@@ -148,14 +148,17 @@ export function recentRuns() {
     return [];
 }
 
+export function runReport(run) {
+    return {
+        hero: run.selectedHeroId, specialization: run.specialization, outcome: run.runOutcome,
+        battles: run.battles, relicStats: run.relicStats
+    };
+}
+
 export function archiveRun(run, outcome) {
     if (run.runOutcome || !outcomes.includes(outcome)) return;
     run.runOutcome = outcome;
-    const report = {
-        hero: run.selectedHeroId, specialization: run.specialization, outcome,
-        battles: run.battles, relicStats: run.relicStats
-    };
-    const history = [report, ...recentRuns()].slice(0, limit);
+    const history = [runReport(run), ...recentRuns()].slice(0, limit);
     try {
         localStorage.setItem(HISTORY, JSON.stringify(history));
         memory = undefined;

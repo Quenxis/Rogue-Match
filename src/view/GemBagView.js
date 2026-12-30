@@ -1,3 +1,4 @@
+import { primaryPress } from './PointerInput.js';
 import { runManager } from '../core/RunManager.js';
 import { bagTypes, BAG_MIN, BAG_MAX, BAG_SIZE, canTrade, tradeGem } from '../logic/GemBag.js';
 import { gemNames } from '../logic/BuildGuide.js';
@@ -44,7 +45,8 @@ export function gemBagView(scene, bag, offers, onFinish, cancelLabel = 'Keep my 
             box.setInteractive({ useHandCursor: true })
                 .on('pointerover', () => paint(true))
                 .on('pointerout', () => paint(false))
-                .on('pointerdown', () => {
+                .on('pointerdown', pointer => {
+                    if (!primaryPress(pointer)) return;
                     if (done || active) return;
                     selected = type;
                     draw();
@@ -88,7 +90,8 @@ export function gemBagView(scene, bag, offers, onFinish, cancelLabel = 'Keep my 
                     box.setStrokeStyle(2, 0x8c795c).setFillStyle(0x0d1b27);
                     hint.setText(help).setColor(muted);
                 })
-                .on('pointerdown', () => {
+                .on('pointerdown', pointer => {
+                    if (!primaryPress(pointer)) return;
                     if (done || !tradeGem(bag, offers, selected, type, enchanted)) return;
                     done = true;
                     const message = `+1 ${gemNames[selected]}   ·   −1 ${gemNames[type]}`;

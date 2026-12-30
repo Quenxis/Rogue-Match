@@ -16,7 +16,13 @@ export class SettingsManager {
     load() {
         try {
             const data = localStorage.getItem(this.STORAGE_KEY);
-            return data ? JSON.parse(data) : {};
+            const values = data ? JSON.parse(data) : {};
+            if (!values || typeof values !== 'object' || Array.isArray(values)) return {};
+            if (!Number.isFinite(values.volume) || values.volume < 0 || values.volume > 1) delete values.volume;
+            for (const key of ['muted', 'autoEndTurn', 'showCombatLog']) {
+                if (typeof values[key] !== 'boolean') delete values[key];
+            }
+            return values;
         } catch (e) {
             console.warn('SettingsManager: Failed to load settings from localStorage.', e);
             return {};

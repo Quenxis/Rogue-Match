@@ -1,3 +1,4 @@
+import { primaryPress } from './PointerInput.js';
 import { QUIVER, SKILL_DATA } from '../core/Constants.js';
 import { canBank, isShot, sameGem, shotOptions, shotPrice, touches } from '../combat/Sharpshooter.js';
 import { previewShot } from '../combat/MatchPreview.js';
@@ -92,7 +93,7 @@ export class ShotPanel {
         bg.on('pointerover', () => bg.setFillStyle(0x28625a));
         bg.on('pointerout', () => bg.setFillStyle(0x163f3d));
         bg.on('pointerdown', pointer => {
-            if (pointer.button !== 2 && this.combat.canInteract()) click();
+            if (primaryPress(pointer) && this.combat.canInteract()) click();
         });
         return button;
     }
@@ -125,7 +126,7 @@ export class ShotPanel {
     }
 
     rightClick(pointer, over) {
-        if (pointer.button === 2 && this.active && !this.blocked(over)) this.cancel();
+        if (!primaryPress(pointer) && pointer.button === 2 && this.active && !this.blocked(over)) this.cancel();
     }
 
     key(event) {

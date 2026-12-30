@@ -122,9 +122,13 @@ describe('Enchanting gems', () => {
         const finish = vi.fn();
         gemBagView(scene, runManager.gemBag, ['MANA', 'SHIELD', 'COIN'], finish);
         const [selectMana] = clicks.splice(0);
+        selectMana({ button: 2 });
+        expect(clicks).toHaveLength(0);
         selectMana();
         expect(labels).toContain('All enchanted');
         // The first eligible gem after the three offer buttons is Shield, skipping Sword.
+        clicks[3]({ button: 1 });
+        expect(finish).not.toHaveBeenCalled();
         clicks[3]();
         expect(runManager.gemBag.SWORD).toBe(6);
         expect(runManager.gemBag.SHIELD).toBe(5);

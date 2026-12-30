@@ -263,6 +263,80 @@ describe('Guide and combat HUD', () => {
         expect(view.intentText.text).toBe('10');
     });
 
+    it('keeps player statuses beside Mana under HP and wraps without covering projected costs', () => {
+        const hud = new CombatHud(sceneStub());
+        const positions = Array.from({ length: 12 }, (_, i) => hud.playerStatusPosition(i));
+        expect(positions[0]).toEqual({ x: 126, y: 38 });
+        expect(positions[3]).toEqual({ x: -24, y: 38 });
+        expect(positions[4]).toEqual({ x: 126, y: 84 });
+        expect(positions[10]).toEqual({ x: 126, y: 130 });
+        expect(positions.every(p => p.x >= -166 && p.x + 38 <= 166)).toBe(true);
+        expect(hud.playerStatusPosition(0, true)).toEqual({ x: -160, y: 88 });
+        expect(hud.playerStatusPosition(6, true)).toEqual({ x: -160, y: 134 });
+    });
+
+    it('aligns enemy statuses below HP and clears the live technique and shuffle hit areas', () => {
+        const hud = new CombatHud(sceneStub());
+        const root = { visible: false, x: -140, input: { hitArea: { x: -30, width: 230 } } };
+        const view = {
+            enemyHPBar: { maxWidth: 336 }, techniqueBadge: { root }, intentContainer: { visible: true }
+        };
+        const position = i => hud.enemyStatusPosition(view, i);
+        expect(position(0)).toEqual({ x: -160, y: 42 });
+        root.visible = true;
+        expect(position(0)).toEqual({ x: 68, y: 42 });
+        expect(position(2)).toEqual({ x: -160, y: 88 });
+        root.visible = false;
+        hud.shuffle = { visible: true };
+        expect(position(0)).toEqual({ x: -98, y: 42 });
+        view.intentContainer.visible = false;
+        expect(position(0)).toEqual({ x: -160, y: 42 });
+
+        // The live HP fill is inset by two pixels on each side of the 336 px frame.
+        view.enemyHPBar.maxWidth = 332;
+        expect(position(0)).toEqual({ x: -158, y: 42 });
+        view.intentContainer.visible = true;
+        expect(position(0)).toEqual({ x: -96, y: 42 });
+        root.visible = true;
+        expect(position(0)).toEqual({ x: 68, y: 42 });
+        expect(position(2)).toEqual({ x: -158, y: 88 });
+    });
+
+    it('closes the hovered status on expiry without hiding a newer tooltip', () => {
+        const scene = sceneStub();
+        const view = Object.assign(Object.create(CombatView.prototype), {
+            scene, hud: new CombatHud(scene), tooltipContainer: { list: [], setVisible: vi.fn(), setPosition: vi.fn() },
+            tooltipBg: display()
+        });
+        vi.spyOn(RichTextHelper, 'renderRichText').mockReturnValue({ width: 200, height: 80 });
+        const statusContainer = {
+            removeAll() { this.icon = null; },
+            add(child) {
+                child.parentContainer = this;
+                if (child.handlers.pointerover) this.icon = child;
+            }
+        };
+        const bar = {
+            container: { x: 286, y: 801 }, statusContainer, currentVal: 80, text: display(),
+            shieldRect: display(), shieldIcon: display(), shieldText: display()
+        };
+        const draw = stacks => view.updateHealthBar(bar, 80, 80, 0, {
+            getStack: type => type === STATUS_TYPES.THORNS ? stacks : 0
+        });
+        draw(1);
+        statusContainer.icon.handlers.pointerover();
+        expect(view.tooltipContainer.setVisible).toHaveBeenLastCalledWith(true);
+        draw(0);
+        expect(view.tooltipContainer.setVisible).toHaveBeenLastCalledWith(false);
+
+        draw(1);
+        statusContainer.icon.handlers.pointerover();
+        view.showTooltip(300, 400, 'Attack');
+        statusContainer.icon.handlers.pointerout();
+        draw(0);
+        expect(view.tooltipContainer.setVisible).toHaveBeenLastCalledWith(true);
+    });
+
     it('offers the same potions as the combat data', () => {
         runManager.startNewRun();
         const shop = new ShopScene();

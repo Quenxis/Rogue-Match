@@ -1,3 +1,4 @@
+import { primaryPress } from '../view/PointerInput.js';
 import { backdrop, caption, crest } from '../view/RouteUI.js';
 import { showRunResult } from '../view/RunSummary.js';
 import { runManager } from '../core/RunManager.js';
@@ -257,7 +258,8 @@ export class MapScene extends Phaser.Scene {
                 circle.on('pointerover', () => this.topBar.showTooltip(left, y - 135, hint));
                 circle.on('pointerout', () => this.topBar.hideTooltip());
             }
-            circle.on('pointerdown', () => {
+            circle.on('pointerdown', pointer => {
+                if (!primaryPress(pointer)) return;
                 this.handleNodeClick(node);
             });
         }

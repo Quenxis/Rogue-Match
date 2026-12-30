@@ -138,6 +138,8 @@ describe('RestScene double-click guard (B14)', () => {
         scene.tweens = { add: vi.fn() };
 
         scene.createButton(0, 0, 'REST', 0x228822, vi.fn());
+        handlers.pointerdown({ button: 2 });
+        expect(bg.disableInteractive).not.toHaveBeenCalled();
         handlers.pointerdown();
 
         expect(bg.disableInteractive).toHaveBeenCalledTimes(1);

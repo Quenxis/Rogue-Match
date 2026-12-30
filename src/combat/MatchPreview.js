@@ -1,6 +1,7 @@
 import { CombatManager } from './CombatManager.js';
 import { payShot, projectedBoard, shotSwap } from './Sharpshooter.js';
 import { rage, planPath } from './Berserker.js';
+import { RECIPES } from './Alchemy.js';
 import { RelicSystem } from './RelicSystem.js';
 import { EventBusImpl } from '../core/EventBus.js';
 import { EVENTS, GEM_TYPES, STATUS_TYPES } from '../core/Constants.js';
@@ -43,10 +44,21 @@ class PreviewCombat extends CombatManager {
         copyStats(combat.player, this.player, this);
         copyStats(combat.enemy, this.enemy, this);
         this.arrows = combat.arrows;
+        this.useDiscount = combat.useDiscount;
         this.player.hpLost = combat.player.hpLost;
         this.player.rageSpentAt = combat.player.rageSpentAt;
         this.player.enrageDepth = combat.player.enrageDepth;
         this.player.mana = combat.player.mana;
+        this.manaStored = 0;
+        this.excessMana = 0;
+        const gain = this.player.addMana.bind(this.player);
+        this.player.addMana = amount => {
+            const before = this.player.mana;
+            gain(amount);
+            const stored = this.player.mana - before;
+            this.manaStored += stored;
+            this.excessMana += amount - stored;
+        };
         this.player.gold = combat.player.gold;
         this.player.strength = combat.player.strength;
         const intent = combat.enemy.currentIntent;
@@ -84,6 +96,10 @@ class PreviewCombat extends CombatManager {
         this.events.emit(EVENTS.MATCHES_FOUND, {
             matches, removed, special, path, directSwap: !!swap, swap, beforeGravity: () => { this.randomConversion = true; }
         });
+        // Arcane Elixir caps its bonus before it reaches addMana.
+        if (this.brewResult?.type === 'MANA' && this.brew === 0) {
+            this.excessMana += RECIPES.MANA.amount * combat.brew - this.brewResult.amount;
+        }
         relics.destroy();
     }
 
@@ -103,6 +119,18 @@ class PreviewCombat extends CombatManager {
             this.sources.add(RELICS.phoenix_feather.name);
         }
     }
+}
+
+// Compare Mana prices only. Moves, targets and once-per-turn limits still govern casting.
+function newlyFunded(combat, preview) {
+    if (preview.player.isDead || preview.enemy.isDead) return [];
+    const skills = [];
+    for (const id of combat.player.skills) {
+        if (combat.player.mana >= combat.skillSystem.calculateCost(id)) continue;
+        const cost = preview.skillSystem.calculateCost(id);
+        if (preview.player.mana >= cost) skills.push({ id, cost });
+    }
+    return skills;
 }
 
 function changes(from, to) {
@@ -232,6 +260,10 @@ function previewWave(combat, tiles, matches, cleared, swap, removed = null, path
         groups, matches, removed, rageChange, special, notes,
         perfectShot: !!swap?.shot && !!preview.turnState.perfectShot,
         recipe: preview.brewResult?.type,
+        budget: newlyFunded(combat, preview),
+        manaAfter: preview.player.mana,
+        manaStored: preview.manaStored,
+        excessMana: preview.excessMana,
         player: changes(combat.player, preview.player),
         enemy: changes(combat.enemy, preview.enemy),
         moves: preview.bonusMoves - combat.bonusMoves,

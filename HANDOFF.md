@@ -4,9 +4,11 @@
 
 **Rogue-Match** is a single-player turn-based Match-3 roguelike built with **Phaser 3** (`3.80.1` via CDN) and **vanilla ES6 JavaScript modules** (`src/`). Players select a hero, navigate a 12-tier branching map across two acts, fight enemies by matching gems on an 8x8 board, cast mana-based hero skills, and collect passive Relics and Match Mastery traits.
 
-## Desktop UI playtest — v0.4.148
+## Stability and controls — v0.4.153
 
-Local `main` holds the stable pre-rework build **v0.4.133**. Local `dev` includes **v0.4.148**.
+Local `main` holds the stable pre-rework build **v0.4.133**. Local `dev` includes **v0.4.153**.
+See the [Phase 1 handoff](docs/PHASE_1_HANDOFF.md) for drag swaps, first-wave Mana previews, save and combat
+guards, pilot fixes 01 and 02, and the pending Sound Design conflict in `GridView.destroy()`.
 Start follow-up work from `dev` in this workspace. Integrate changes into `dev` after approval.
 The [desktop playtest](docs/UI_REWORK.md#playable-pilot) opens on the Treant title screen.
 All six styles and legacy Guardian saves share the compact combat HUD, intent display, move counter,

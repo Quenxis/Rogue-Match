@@ -1,4 +1,5 @@
 
+import { primaryAction } from './PointerInput.js';
 import { EventBus } from '../core/EventBus.js';
 import { settingsManager } from '../core/SettingsManager.js';
 
@@ -169,7 +170,7 @@ export class CombatLogView {
         })
             .setOrigin(1, 0) // Anchor Right
             .setInteractive({ useHandCursor: true })
-            .on('pointerdown', callback)
+            .on('pointerdown', primaryAction(callback))
             .on('pointerover', () => btn.setColor('#ffffff'))
             .on('pointerout', () => btn.setColor('#cccccc'));
         return btn;
@@ -402,30 +403,28 @@ export class CombatLogView {
             fontSize: this.fontSize,
             isLocked: this.isLocked
         };
-        localStorage.setItem('rogue_match_log_settings', JSON.stringify(settings));
+        try {
+            localStorage.setItem('rogue_match_log_settings', JSON.stringify(settings));
+        } catch {
+            // Keep the live log usable even when persistence is denied.
+        }
     }
 
     loadSettings() {
         try {
-            const raw = localStorage.getItem('rogue_match_log_settings');
-            if (raw) {
-                const s = JSON.parse(raw);
-                if (s.width) this.width = s.width;
-                if (s.height) this.maxHeight = s.height;
-                if (s.x !== undefined) this.savedX = s.x;
-                if (s.y !== undefined) this.savedY = s.y;
-                if (s.fontSize) this.fontSize = s.fontSize;
-                if (s.isLocked !== undefined) this.isLocked = s.isLocked;
-
-                this.isExpanded = !!s.expanded;
-                if (this.isExpanded) {
-                    this.currentHeight = this.maxHeight;
-                } else {
-                    this.currentHeight = this.minHeight;
-                }
-            }
-        } catch (e) {
-            console.error('Log Settings Load Error', e);
+            const s = JSON.parse(localStorage.getItem('rogue_match_log_settings'));
+            if (!s || typeof s !== 'object' || Array.isArray(s)) return;
+            const valid = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
+            if (valid(s.width, 250, 600)) this.width = s.width;
+            if (valid(s.height, 100, 800)) this.maxHeight = s.height;
+            if (valid(s.x, -this.width + 20, this.scene.scale.width - 20)) this.savedX = s.x;
+            if (valid(s.y, 0, this.scene.scale.height - 30)) this.savedY = s.y;
+            if (valid(s.fontSize, 10, 24)) this.fontSize = s.fontSize;
+            if (typeof s.isLocked === 'boolean') this.isLocked = s.isLocked;
+            this.isExpanded = s.expanded === true;
+            this.currentHeight = this.isExpanded ? this.maxHeight : this.minHeight;
+        } catch {
+            // Missing storage or invalid JSON leaves the default layout intact.
         }
     }
 

@@ -1,3 +1,4 @@
+import { primaryAction, primaryPress } from '../view/PointerInput.js';
 import { action, backdrop, panel } from '../view/RouteUI.js';
 import { offerGems } from '../logic/GemBag.js';
 import { gemBagView } from '../view/GemBagView.js';
@@ -77,7 +78,7 @@ export class RestScene extends Phaser.Scene {
             const trait = masteryManager.getTrait(id);
             const y = 422 + index * 71;
             const row = this.add.rectangle(991, y, 409, 62, 0x1a283b).setInteractive({ useHandCursor: true });
-            row.on('pointerdown', () => this.selectMastery(id));
+            row.on('pointerdown', primaryAction(() => this.selectMastery(id)));
             row.on('pointerover', () => row.setStrokeStyle(2, 0xffdd9d));
             row.on('pointerout', () => row.setStrokeStyle(2, this.selectedId === id ? 0x94dafe : 0x34445b));
             this.rows.push({ id, row });
@@ -92,7 +93,8 @@ export class RestScene extends Phaser.Scene {
             this.list.add(this.label(991, 850, `${page + 1} / ${pages}`, 23));
             for (const step of [-1, 1]) {
                 const arrow = this.label(991 + step * 138, 850, step < 0 ? '‹  Prev' : 'Next  ›', 24, '#a8dafa');
-                arrow.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+                arrow.setInteractive({ useHandCursor: true }).on('pointerdown', pointer => {
+                    if (!primaryPress(pointer)) return;
                     if (!this.actionPending) this.showPage((page + step + pages) % pages);
                 });
                 this.list.add(arrow);
@@ -134,7 +136,8 @@ export class RestScene extends Phaser.Scene {
         const bg = this.add.rectangle(0, 0, 320, 66, color).setStrokeStyle(2, 0xebcf9e);
         const text = this.add.text(0, 0, label, { font: 'bold 24px Constantia', color: '#ffffff' }).setOrigin(0.5);
         bg.setInteractive({ useHandCursor: true })
-            .on('pointerdown', () => {
+            .on('pointerdown', pointer => {
+                if (!primaryPress(pointer)) return;
                 if (this.actionPending) return;
                 this.actionPending = true;
                 bg.disableInteractive();

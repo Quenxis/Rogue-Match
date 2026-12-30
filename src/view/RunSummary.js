@@ -1,4 +1,4 @@
-import { totals } from '../core/RunStats.js';
+import { runReport, totals } from '../core/RunStats.js';
 import { ACTS } from '../data/acts.js';
 import { ENEMIES } from '../data/enemies.js';
 import { HEROES, heroLabel } from '../data/heroes.js';
@@ -9,6 +9,7 @@ export function showRunResult(scene, run) {
     const victory = run.runOutcome === 'Victory';
     const last = run.battles.at(-1);
     const summary = {
+        report: runReport(run),
         victory,
         hero: run.selectedHeroId,
         specialization: run.specialization,
@@ -44,6 +45,6 @@ export function drawRunSummary(scene, result) {
         caption(scene, left, 632, label, 'bold 22px Calibri', '#c4d4de');
         caption(scene, left, 682, String(number), 'bold 38px Constantia', '#fff0d9');
     });
-    action(scene, x - 178, 803, 310, 'View report', () => document.getElementById('open-stats').click());
+    action(scene, x - 178, 803, 310, 'View report', () => scene.game.events.emit('report:result', result.report));
     action(scene, x + 178, 803, 310, 'Main menu', () => scene.scene.restart({}), true);
 }

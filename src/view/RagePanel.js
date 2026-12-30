@@ -1,3 +1,4 @@
+import { primaryPress } from './PointerInput.js';
 import { panel } from './RouteUI.js';
 import { BLOODSTONE, SKILL_DATA } from '../core/Constants.js';
 import { destinations, nextTiles, pathCost, rage, sameCell } from '../combat/Berserker.js';
@@ -50,7 +51,7 @@ export class RagePanel {
     }
 
     rightClick(pointer) {
-        if (pointer.button === 2) this.cancel();
+        if (!primaryPress(pointer) && pointer.button === 2) this.cancel();
     }
 
     cancel() {
@@ -140,7 +141,7 @@ export class RagePanel {
 
     release(pointer) {
         if (!this.drag || this.drag.pointer !== pointer) return;
-        if (pointer.button === 2) return;
+        if (!primaryPress(pointer)) return;
         this.move(pointer);
         const { start, tiles } = this.drag;
         this.resetDrag();

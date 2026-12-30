@@ -1,3 +1,4 @@
+import { primaryAction } from '../view/PointerInput.js';
 import { runManager } from '../core/RunManager.js';
 import { rewardService } from '../logic/RewardService.js';
 import { TopBar } from '../view/TopBar.js';
@@ -34,6 +35,6 @@ export class TreasureScene extends Phaser.Scene {
             });
         };
         const button = action(this, x, 831, 320, 'Open chest', reveal, true);
-        target.on('pointerdown', reveal);
+        target.on('pointerdown', primaryAction(reveal));
     }
 }

@@ -26,8 +26,34 @@ export class CombatHud extends HudArt {
         if (name.width > 228) name.setScale(228 / name.width);
         bar.container.add(name);
         bar.text.setPosition(166, -29).setOrigin(1, 0.5).setFont('bold 26px Calibri').setColor(ivory);
-        bar.statusContainer.setY(player ? 83 : 95);
+        bar.statusContainer.setY(0);
         return bar;
+    }
+
+    // Keep the left side of the first row clear for Mana, including a projected cost.
+    playerStatusPosition(index, quiver = false) {
+        // The Huntress uses the entire Mana row for arrow count and discount controls.
+        if (quiver) return { x: -160 + (index % 6) * 50, y: 88 + Math.floor(index / 6) * 46 };
+        const row = index < 4 ? 0 : 1 + Math.floor((index - 4) / 6);
+        const column = row ? (index - 4) % 6 : index;
+        return { x: 126 - column * 50, y: 38 + row * 46 };
+    }
+
+    // Share the row under enemy HP with the live technique, including its tooltip hit area.
+    enemyStatusPosition(view, index) {
+        const leftEdge = -view.enemyHPBar.maxWidth / 2 + 8;
+        const badge = view.techniqueBadge?.root;
+        let start = leftEdge;
+        if (badge?.visible) {
+            const area = badge.input.hitArea;
+            start = badge.x + area.x + area.width + 8;
+        } else if (this.shuffle?.visible && view.intentContainer.visible) {
+            start += 62;
+        }
+        const spacing = 50;
+        const columns = Math.max(0, Math.floor((-leftEdge - start + 10) / spacing));
+        if (index < columns) return { x: start + index * spacing, y: 42 };
+        return { x: leftEdge + (index - columns) * spacing, y: 88 };
     }
 
     setupIntent(view) {

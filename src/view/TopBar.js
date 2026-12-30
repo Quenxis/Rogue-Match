@@ -1,3 +1,4 @@
+import { primaryAction, primaryPress } from './PointerInput.js';
 import { action, confirmPanel, crest, panel as frameArt } from './RouteUI.js';
 import { HudArt } from './HudArt.js';
 import { readRun } from '../core/RunSave.js';
@@ -45,7 +46,7 @@ export class TopBar {
             padding: { x: 8, y: 5 }
         }).setOrigin(0.5);
         this.masteryBtn.setInteractive({ useHandCursor: true })
-            .on('pointerdown', () => this.toggleMasteryDeck());
+            .on('pointerdown', primaryAction(() => this.toggleMasteryDeck()));
         this.container.add(this.masteryBtn);
 
         // --- Guide Button (?) ---
@@ -56,7 +57,7 @@ export class TopBar {
         })
             .setOrigin(0.5)
             .setInteractive({ useHandCursor: true })
-            .on('pointerdown', () => this.toggleGuide());
+            .on('pointerdown', primaryAction(() => this.toggleGuide()));
         this.container.add(this.guideBtn);
 
         // --- Settings Button (⚙️) ---
@@ -66,7 +67,7 @@ export class TopBar {
             padding: { x: 8, y: 5 }
         }).setOrigin(0.5);
         this.settingsBtn.setInteractive({ useHandCursor: true })
-            .on('pointerdown', () => this.toggleSettings());
+            .on('pointerdown', primaryAction(() => this.toggleSettings()));
         this.container.add(this.settingsBtn);
 
         this.createSettingsOverlay();
@@ -201,8 +202,7 @@ export class TopBar {
             const btn = this.scene.add.circle(x, cy, radius, 0x000000, 0)
                 .setInteractive({ useHandCursor: true })
                 .on('pointerdown', pointer => {
-                    const view = this.scene.combatView;
-                    if (pointer?.button === 2 && (view?.ragePanel?.targeting || view?.shotPanel?.active)) return;
+                    if (!primaryPress(pointer)) return;
                     this.usePotion(i);
                 });
 
@@ -286,6 +286,7 @@ export class TopBar {
                 font: 'bold 20px Calibri', color: '#ffcf80', padding: { x: 8, y: 7 }
             }).setOrigin(0, 0.5).setInteractive({ useHandCursor: true });
             page.on('pointerdown', pointer => {
+                if (!primaryPress(pointer)) return;
                 const left = this.relicContainer.x + page.x;
                 const step = pointer.x < left + page.width / 2 ? -1 : 1;
                 this.relicPage = (this.relicPage + step + pages) % pages;
@@ -405,7 +406,7 @@ export class TopBar {
         const centerY = this.scene.scale.height / 2;
 
         const overlay = this.scene.add.rectangle(centerX, centerY, this.scene.scale.width, this.scene.scale.height, 0x030916, 0.68).setInteractive();
-        overlay.on('pointerdown', () => this.toggleGuide());
+        overlay.on('pointerdown', primaryAction(() => this.toggleGuide()));
         this.guideContainer.add(overlay);
 
         const winW = 1200;
@@ -417,7 +418,8 @@ export class TopBar {
         // Close Button (only way to close besides clicking dark overlay)
         const closeBtn = this.scene.add.text(centerX + winW / 2 - 28, centerY - winH / 2 + 24, '✕', {
             font: 'bold 30px Calibri', fill: '#ffe4aa'
-        }).setOrigin(0.5).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.toggleGuide());
+        }).setOrigin(0.5).setInteractive({ useHandCursor: true })
+            .on('pointerdown', primaryAction(() => this.toggleGuide()));
         this.guideContainer.add(closeBtn);
 
         // Title
@@ -454,7 +456,7 @@ export class TopBar {
                 padding: { x: tabPadX, y: tabPadY }
             }).setOrigin(0.5).setInteractive({ useHandCursor: true });
 
-            tab.on('pointerdown', () => this.showGuidePage(index));
+            tab.on('pointerdown', primaryAction(() => this.showGuidePage(index)));
             tab.on('pointerover', () => { if (this.guideCurrentPage !== index) tab.setStyle({ fill: '#e3eff0' }); });
             tab.on('pointerout', () => { if (this.guideCurrentPage !== index) tab.setStyle({ fill: '#bfd8dc' }); });
 
@@ -673,7 +675,7 @@ export class TopBar {
         const panel = this.scene.add.container(0, 0).setDepth(3000).setScrollFactor(0).setVisible(false);
         this.settingsContainer = panel;
         const shade = this.scene.add.rectangle(x, y, x * 2, y * 2, 0x030916, 0.8).setInteractive();
-        shade.on('pointerdown', () => this.toggleSettings());
+        shade.on('pointerdown', primaryAction(() => this.toggleSettings()));
         const frame = this.scene.add.rectangle(x, y, 738, 630, 0x0b1624)
             .setStrokeStyle(2, 0xb49052).setInteractive();
         panel.add([shade, frame.setAlpha(0.001), frameArt(this.scene, x, y, 738, 630), crest(this.scene, x, y - 180)]);
@@ -684,7 +686,7 @@ export class TopBar {
         };
         label(x, y - 235, 'Settings', 'bold 47px Constantia', '#ffe4aa').setOrigin(0.5);
         label(x + 320, y - 264, '×', 'bold 40px Calibri', '#ffe4aa').setOrigin(0.5)
-            .setInteractive({ useHandCursor: true }).on('pointerdown', () => this.toggleSettings());
+            .setInteractive({ useHandCursor: true }).on('pointerdown', primaryAction(() => this.toggleSettings()));
 
         const volumeY = y - 78;
         label(x - 266, volumeY - 43, 'Music volume');
@@ -695,7 +697,7 @@ export class TopBar {
         this.volKnob = this.scene.add.circle(x, volumeY, 14, 0xffe4aa);
         const slider = this.scene.add.zone(x, volumeY, width + 30, 48)
             .setInteractive({ useHandCursor: true, draggable: true });
-        const adjust = pointer => this.setVolumeFromPointer(pointer, width, x);
+        const adjust = primaryAction(pointer => this.setVolumeFromPointer(pointer, width, x));
         slider.on('pointerdown', adjust).on('drag', adjust);
         panel.add([track, this.volFill, this.volKnob, slider]);
 
@@ -713,7 +715,8 @@ export class TopBar {
                     .setStrokeStyle(1, enabled ? 0x84e1ce : 0x547080);
                 state.setText(enabled ? '✓ On' : 'Off');
             };
-            button.on('pointerdown', () => {
+            button.on('pointerdown', pointer => {
+                if (!primaryPress(pointer)) return;
                 const enabled = !settingsManager.get(key, initial);
                 settingsManager.set(key, enabled);
                 refresh();

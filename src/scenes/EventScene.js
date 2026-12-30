@@ -1,3 +1,4 @@
+import { primaryAction } from '../view/PointerInput.js';
 import { runManager } from '../core/RunManager.js';
 import { showRunResult } from '../view/RunSummary.js';
 import { clearRun } from '../core/RunSave.js';
@@ -129,7 +130,7 @@ export class EventScene extends Phaser.Scene {
                 bg.setInteractive({ useHandCursor: true })
                     .on('pointerover', () => bg.setFillStyle(check.lethal ? 0x68282e : 0x244456))
                     .on('pointerout', () => bg.setFillStyle(base))
-                    .on('pointerdown', () => this.selectOption(option));
+                    .on('pointerdown', primaryAction(() => this.selectOption(option)));
             }
             const title = caption(this, -407, -21, option.text, 'bold 27px Constantia', '#ffedca', 795, 'left');
             const details = check.changes.join('   ·   ') || (disabled ? 'Unavailable' : 'Leave without a reward');

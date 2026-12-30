@@ -332,11 +332,54 @@ describe('First wave preview', () => {
         expect(enemy.statusManager.getStack('BLEED')).toBe(1);
     });
 
+    it('compares prices even on the last move without spending arrows, Mana or randomness', () => {
+        start('MANA');
+        combat.currentMoves = 1;
+        combat.player.mana = 0;
+        const random = vi.spyOn(Math, 'random');
+        expect(preview().budget).toEqual([{ id: 'LONGSHOT', cost: 2 }]);
+        combat.useDiscount = false;
+        expect(preview().budget).toEqual([]);
+        combat.player.mana = 3;
+        expect(preview().budget).toEqual([{ id: 'LONGSHOT', cost: 5 }]);
+        combat.useDiscount = true;
+        expect(preview().budget).toEqual([{ id: 'DOUBLE_DRAW', cost: 4 }]);
+        expect(combat.arrows).toBe(1);
+        expect(combat.player.mana).toBe(3);
+        expect(random).not.toHaveBeenCalled();
+    });
+
+    it('uses Focus for Reforge and omits newly funded prices after a lethal wave', () => {
+        const { player, enemy } = start('MANA', null, 3, 'warrior');
+        player.statusManager.applyStack('FOCUS', 1);
+        expect(preview().budget).toEqual([{ id: 'REFORGE', cost: 3 }]);
+        grid.grid[0][1].type = 'SWORD';
+        grid.grid[1][0].type = 'SWORD';
+        grid.grid[1][2].type = 'SWORD';
+        enemy.currentHP = 1;
+        const lethal = preview();
+        expect(lethal.enemy.currentHP).toBe(-1);
+        expect(lethal.budget).toEqual([]);
+        expect(player.statusManager.getStack('FOCUS')).toBe(1);
+    });
+
+    it('reports the full cap and counts a pre-capped Arcane Elixir once', () => {
+        const { player } = start('MANA', null, 3, 'plague_doctor', 'alchemist');
+        player.mana = 15;
+        expect(preview()).toMatchObject({ manaStored: 0, manaAfter: 15, excessMana: 3 });
+        player.mana = 11;
+        combat.brew = 1;
+        expect(preview()).toMatchObject({ manaStored: 4, manaAfter: 15, excessMana: 2 });
+        expect(player.mana).toBe(11);
+        expect(combat.brew).toBe(1);
+    });
+
     it('accounts for mana cap, excess damage and the actual opening mana', () => {
         const { player } = start('MANA', 'arcane_overflow');
         player.mana = 14;
         run.unlockMastery('mana_uncommon_flow');
         expect(preview()).toMatchObject({ player: { mana: 1 }, enemy: { currentHP: -6 } });
+        expect(preview()).toMatchObject({ manaStored: 1, manaAfter: 15, excessMana: 3 });
         expect(player.mana).toBe(14);
     });
 
