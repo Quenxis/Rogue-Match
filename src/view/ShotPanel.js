@@ -1,5 +1,5 @@
 import { primaryPress } from './PointerInput.js';
-import { QUIVER, SKILL_DATA } from '../core/Constants.js';
+import { ASSETS, QUIVER, SKILL_DATA } from '../core/Constants.js';
 import { canBank, isShot, sameGem, shotOptions, shotPrice, touches } from '../combat/Sharpshooter.js';
 import { previewShot } from '../combat/MatchPreview.js';
 
@@ -47,7 +47,7 @@ export class ShotPanel {
         this.toggle = this.button(128, 0, 122, '', () => this.toggleArrow());
         this.toggle.getAt(0).setStrokeStyle().setAlpha(0.36);
         this.toggle.caption.setFont('bold 20px Calibri');
-        this.drop = hud.art('drop', 43, 0, 26);
+        this.drop = this.scene.add.image(43, 0, ASSETS.ICON_MANA).setDisplaySize(26, 26);
         this.toggle.add(this.drop);
         this.detail = hud.text(676, 177, '', 'bold 21px Calibri', '#a8efdb').setOrigin(0.5);
         this.hint = hud.text(676, 205, '', '20px Calibri').setOrigin(0.5);

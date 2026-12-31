@@ -1,21 +1,33 @@
 import { SPECIALS } from '../logic/SpecialGems.js';
+import { SHAPES } from '../logic/ShapeGems.js';
 import { animateShape, drawBeam, shapeTexture } from './ShapeGemArt.js';
+import { playBlastWave } from './BlastArt.js';
 
-// Layer a small enamel sigil and directional sparks onto the current item art.
-// Keep this atlas separate so the base illustrations can be replaced independently.
+// The board, previews, guide and Gemsmith share one texture for each base gem and effect.
 export function createSpecialTextures(scene) {
     for (const [type, spec] of Object.entries(SPECIALS)) {
         const image = scene.textures.get(type).getSourceImage();
         const tint = '#' + spec.color.toString(16).padStart(6, '0');
         const variants = [
             ['enchanted_' + type, tint, sigils[type]],
-            ['infected_' + type, '#c1f535', 'M0 -18 Q-24 13 0 14 Q24 13 0 -18'],
-            [shapeTexture(type, 'row'), tint, sigils.SWORD],
-            [shapeTexture(type, 'column'), tint, sigils.SWORD, Math.PI / 2],
-            [shapeTexture(type, 'bomb'), tint, bombSigil],
-            [shapeTexture(type, 'nova'), tint, novaSigil]
+            ['infected_' + type, '#c1f535', 'M0 -18 Q-24 13 0 14 Q24 13 0 -18']
         ];
-        for (const [key, color, path, rotation] of variants) {
+        for (const shape of Object.keys(SHAPES)) {
+            const key = shapeTexture(type, shape);
+            if (scene.textures.exists(key)) continue;
+            const texture = scene.textures.createCanvas(key, 144, 144);
+            const ctx = texture.getContext();
+            const halo = ctx.createRadialGradient(72, 72, 10, 72, 72, 72);
+            halo.addColorStop(0, tint + 'af');
+            halo.addColorStop(1, tint + '00');
+            ctx.fillStyle = halo;
+            ctx.fillRect(0, 0, 144, 144);
+            // Shift just the illustration to clear the badge without moving the hit area.
+            ctx.drawImage(image, -6, -6, 136, 136);
+            drawBadge(ctx, shape);
+            texture.refresh();
+        }
+        for (const [key, color, path] of variants) {
             if (scene.textures.exists(key)) continue;
             const texture = scene.textures.createCanvas(key, 144, 144);
             const ctx = texture.getContext();
@@ -41,11 +53,33 @@ export function createSpecialTextures(scene) {
             ctx.lineWidth = 4;
             ctx.stroke(rim);
             ctx.fillStyle = color;
-            if (rotation) ctx.rotate(rotation);
             ctx.fill(new Path2D(path));
             texture.refresh();
         }
     }
+}
+
+function drawBadge(ctx, shape) {
+    // Keep the glyph inside the rings used by enemy techniques and Golden Gem.
+    ctx.translate(98, 98);
+    ctx.lineJoin = 'round';
+    const rim = new Path2D('M0 -34 L34 0 0 34 -34 0Z');
+    const brass = ctx.createLinearGradient(-20, -23, 12, 31);
+    brass.addColorStop(0, '#fff0af');
+    brass.addColorStop(0.5, '#ff9d59');
+    brass.addColorStop(1, '#d45228');
+    ctx.strokeStyle = '#1c1018';
+    ctx.lineWidth = 5;
+    ctx.stroke(rim);
+    ctx.fillStyle = brass;
+    ctx.fill(rim);
+    ctx.fillStyle = '#290f1b';
+    ctx.fill(new Path2D('M0 -28 L28 0 0 28 -28 0Z'));
+    ctx.fillStyle = '#fff2bb';
+    if (shape === 'column') ctx.rotate(Math.PI / 2);
+    ctx.scale(1.2, 1.2);
+    const path = shape === 'bomb' ? bombSigil : shape === 'nova' ? novaSigil : sigils.SWORD;
+    ctx.fill(new Path2D(path));
 }
 
 // A round shell with a bent fuse stays distinct from the four-point Nova at board scale.
@@ -70,26 +104,33 @@ export function gemTexture(item) {
     return item.type;
 }
 
-export function animateSpecials(view, triggers, combo) {
+export function animateSpecials(view, triggers, combo, cleared, lateArrival) {
     const { scene, tileSize } = view;
-    // All parts share a start time. A beam takes visual priority over a tile highlight.
+    const parts = [];
+    // Keep Nova's existing overlap priority. The wave resolves shared beam/bomb cells by arrival time.
     if (combo) {
         const drawn = new Set();
+        const hasNova = combo.pair.some(gem => gem.shape === 'nova');
+        const doubleNova = combo.pair.every(gem => gem.shape === 'nova');
         const beam = part => part.shape === 'row' || part.shape === 'column';
-        const parts = [...combo.parts].sort((a, b) => Number(beam(b)) - Number(beam(a)));
-        for (const part of parts) {
+        const ordered = [...combo.parts].sort((a, b) => Number(beam(b)) - Number(beam(a)));
+        for (const part of ordered) {
+            if (!hasNova) {
+                parts.push({ ...part, index: 0 });
+                continue;
+            }
             const targets = part.targets.filter(({ r, c }) => {
                 const key = r * view.cols + c;
                 if (drawn.has(key)) return false;
                 drawn.add(key);
                 return true;
             });
-            animateShape(view, { ...part, targets }, 0);
+            animateShape(view, { ...part, targets }, 0, parts, doubleNova);
         }
     }
     triggers.forEach((trigger, index) => {
         if (combo?.pair.includes(trigger)) return;
-        if (trigger.shape) return animateShape(view, trigger, index);
+        if (trigger.shape) return animateShape(view, trigger, index, parts);
         const { type, r, c, axis } = trigger;
         const x = view.getX(c);
         const y = view.getY(r);
@@ -116,4 +157,7 @@ export function animateSpecials(view, triggers, combo) {
             onComplete: () => scene.tweens.add({ targets: fx, alpha: 0, duration: 200, onComplete: () => fx.destroy() })
         });
     });
+    if (parts.length && !scene.gridLogic?.isFastForward) {
+        return playBlastWave(view, parts, cleared ?? parts.flatMap(part => part.targets), lateArrival);
+    }
 }

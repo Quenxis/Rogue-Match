@@ -202,8 +202,7 @@ export class CombatHud extends HudArt {
             const single = view.combatManager.player.skills.length === 1;
             bar.add(this.art('tray', 0, 0, single ? 320 : 534, 85));
         }
-        view.manaIcon.setTexture(atlas, 'drop').setPosition(left - 155 - bar.x, barY + 38 - bar.y)
-            .setDisplaySize(34, 34);
+        view.manaIcon.setPosition(left - 155 - bar.x, barY + 38 - bar.y).setDisplaySize(34, 34);
         view.manaText.setPosition(left - 135 - bar.x, barY + 38 - bar.y).setOrigin(0, 0.5)
             .setFont('bold 23px Calibri');
     }
@@ -218,7 +217,7 @@ export class CombatHud extends HudArt {
             : this.add.image(-94, 0, data.icon, data.frame).setDisplaySize(60, 60);
         const label = this.text(1, 0, data.name, 'bold 23px ' + serif).setOrigin(0.5);
         if (label.width > 121) label.setScale(121 / label.width);
-        const badge = this.art('drop', 83, 0, 29);
+        const badge = this.add.image(83, 0, ASSETS.ICON_MANA).setDisplaySize(29, 29);
         const badgeText = this.text(104, 0, '', 'bold 25px Calibri', '#e1c8ff').setOrigin(0.5);
         container.add([highlight, bg, icon, label, badge, badgeText]);
         if (data.shieldCost) {

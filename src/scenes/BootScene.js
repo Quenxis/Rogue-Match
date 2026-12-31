@@ -15,6 +15,9 @@ export class BootScene extends Phaser.Scene {
     }
 
     preload() {
+        for (const frame of ['gaol', 'grove', 'plain']) {
+            this.load.image('board_frame_' + frame, 'assets/ui/frame-' + frame + '.png');
+        }
         HudArt.preload(this);
         this.load.svg('room_marks', 'assets/ui/rooms.svg');
         this.load.json('events', 'src/data/events.json');

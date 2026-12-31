@@ -1,4 +1,5 @@
 import { SHAPES } from '../logic/ShapeGems.js';
+import { playBlastWave } from './BlastArt.js';
 
 export function shapeTexture(type, shape) {
     return `shape_${shape}_${type}`;
@@ -15,33 +16,30 @@ export function drawBeam(view, fx, row, tone) {
     }
 }
 
-export function animateShape(view, { r, c, shape, targets }, index) {
+// A standalone shape can play immediately. Combat batches overlapping hits into one masked layer.
+export function animateShape(view, trigger, index = 0, pending, doubleNova = false) {
     if (view.destroyed || view.skipMode) return;
+    const { r, c, targets } = trigger;
+    if (!doubleNova || trigger.shape !== 'bomb') {
+        const part = { ...trigger, index };
+        if (pending) pending.push(part);
+        else playBlastWave(view, [part], targets);
+        return;
+    }
+    // Keep the extra area of a same-type Double Nova separate from the gem links.
     const { scene, tileSize } = view;
-    const tone = SHAPES[shape].color;
+    const tone = SHAPES[trigger.shape].color;
     const x = view.getX(c);
     const y = view.getY(r);
     const fx = scene.add.graphics().setPosition(x, y).setDepth(9).setAlpha(0);
-    const row = shape === 'row';
-    const column = shape === 'column';
-    if (row || column) {
-        drawBeam(view, fx, row, tone);
-    } else {
-        for (const target of targets) {
-            const dx = view.getX(target.c) - x;
-            const dy = view.getY(target.r) - y;
-            if (shape === 'bomb') {
-                const size = tileSize * 0.94;
-                fx.fillStyle(tone, 0.4).fillRoundedRect(dx - size / 2, dy - size / 2, size, size, 8);
-                fx.lineStyle(3, tone).strokeRoundedRect(dx - size / 2, dy - size / 2, size, size, 8);
-            } else {
-                fx.lineStyle(5, tone).strokeCircle(dx, dy, tileSize * 0.32);
-                burst(fx, dx, dy, tileSize * 0.44, tone);
-            }
-        }
+    for (const target of targets) {
+        const dx = view.getX(target.c) - x;
+        const dy = view.getY(target.r) - y;
+        const size = tileSize * 0.94;
+        fx.fillStyle(tone, 0.4).fillRoundedRect(dx - size / 2, dy - size / 2, size, size, 8);
+        fx.lineStyle(3, tone).strokeRoundedRect(dx - size / 2, dy - size / 2, size, size, 8);
     }
     burst(fx, 0, 0, tileSize * 0.86, tone);
-    // Scale only the beam axis. Area and Nova highlights must stay on the affected tiles.
     scene.tweens.addCounter({
         from: 0, to: 1, duration: 280, delay: Math.min(90, index * 30),
         onUpdate: tween => {
@@ -51,8 +49,6 @@ export function animateShape(view, { r, c, shape, targets }, index) {
                 return;
             }
             const t = tween.getValue();
-            const reach = 1 - Math.max(0, 1 - t * 3) ** 2;
-            fx.setScale(row ? reach : 1, column ? reach : 1);
             fx.setAlpha(Math.min(1, t * 6, (1 - t) * 1.65));
         },
         onComplete: () => fx.destroy()

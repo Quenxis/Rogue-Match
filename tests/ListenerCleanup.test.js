@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import { EventBus } from '../src/core/EventBus.js';
-import { EVENTS, GRID_SETTLE_MS } from '../src/core/Constants.js';
+import { EVENTS, GEM_DROP, GRID_SETTLE_MS } from '../src/core/Constants.js';
 
 if (typeof globalThis.Phaser === 'undefined') {
     globalThis.Phaser = {
@@ -168,7 +168,7 @@ describe('View listener cleanup and duplicate removal (B8)', () => {
             expect(drop.ease).toBe(column[0].ease);
         }
         expect(view.sprites[1].y).toBe(view.getY(-1));
-        // A visible gem just below the incoming stack must land and bounce with it.
+        // A visible gem just below the incoming stack must land and settle with it.
         const visible = { x: view.getX(3), y: view.getY(0), setData: vi.fn() };
         view.sprites.visible = visible;
         view.overlays = { visible: {} };
@@ -176,6 +176,8 @@ describe('View listener cleanup and duplicate removal (B8)', () => {
         const gravity = drops.at(-1);
         expect(gravity.targets).toEqual([visible, view.overlays.visible]);
         expect(gravity.ease).toBe('Bounce.easeOut');
+        expect(gravity).toMatchObject({ delay: 200, duration: 400 });
+        expect(gravity).toMatchObject(GEM_DROP);
         expect(column[0]).toMatchObject({
             ease: gravity.ease, duration: gravity.duration, delay: gravity.delay
         });

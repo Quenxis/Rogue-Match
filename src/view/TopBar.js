@@ -10,6 +10,8 @@ import { HEROES, heroLoadout } from '../data/heroes.js';
 import { STATUS_GUIDE } from '../data/statusGuide.js';
 import { audioManager } from '../core/AudioManager.js';
 import { settingsManager } from '../core/SettingsManager.js';
+import { BOARD_STYLES, DEFAULT_BOARD_STYLE } from '../data/boardStyles.js';
+import { boardTexture } from './BoardArt.js';
 import { RichTextHelper } from './RichTextHelper.js';
 import { MasteryDeckOverlay } from './MasteryDeckOverlay.js';
 
@@ -667,6 +669,39 @@ export class TopBar {
         if (this.settingsContainer) this.settingsContainer.setVisible(false); // Close other
     }
 
+    createBoardPicker(panel, center, top) {
+        const scene = this.scene;
+        const background = scene.boardBackdropKey ?? runManager.currentAct?.background ?? 'bg_gaol';
+        const cards = Object.entries(BOARD_STYLES).map(([id, style], index) => {
+            const x = center + (index % 2 ? 140 : -140);
+            const y = top + Math.floor(index / 2) * 158;
+            const card = scene.add.rectangle(x, y, 250, 142, 0x101f2d).setInteractive({ useHandCursor: true });
+            const key = boardTexture(scene, id, background);
+            const sample = scene.add.image(x, y - 18, key, 'sample').setDisplaySize(222, 74);
+            const gems = ['MANA', 'COIN', 'SWORD'].map((type, i) =>
+                scene.add.image(x + (i - 1) * 74, y - 18, type).setDisplaySize(71, 71));
+            const label = scene.add.text(x, y + 42, style.name, { font: 'bold 24px Calibri' }).setOrigin(0.5);
+            panel.add([card, sample, ...gems, label]);
+            card.on('pointerdown', primaryAction(() => {
+                if (settingsManager.get('boardStyle', DEFAULT_BOARD_STYLE) === id) return;
+                settingsManager.set('boardStyle', id);
+                scene.gridView?.refreshBoardArt();
+                refresh();
+            }));
+            return selected => {
+                const active = selected === id;
+                card.setStrokeStyle(active ? 3 : 1, active ? 0xe7be78 : 0x547080);
+                card.setFillStyle(active ? 0x393126 : 0x101f2d);
+                label.setText((active ? '✓ ' : '') + style.name).setColor(active ? '#ffe4aa' : '#c7dade');
+            };
+        });
+        const refresh = () => {
+            const selected = settingsManager.get('boardStyle', DEFAULT_BOARD_STYLE);
+            cards.forEach(update => update(selected));
+        };
+        return refresh;
+    }
+
     createSettingsOverlay() {
         const x = this.scene.scale.width / 2;
         const y = this.scene.scale.height / 2;
@@ -674,39 +709,41 @@ export class TopBar {
         this.settingsContainer = panel;
         const shade = this.scene.add.rectangle(x, y, x * 2, y * 2, 0x030916, 0.8).setInteractive();
         shade.on('pointerdown', primaryAction(() => this.toggleSettings()));
-        const frame = this.scene.add.rectangle(x, y, 738, 630, 0x0b1624)
-            .setStrokeStyle(2, 0xb49052).setInteractive();
-        panel.add([shade, frame.setAlpha(0.001), frameArt(this.scene, x, y, 738, 630), crest(this.scene, x, y - 180)]);
+        const frame = this.scene.add.rectangle(x, y, 1320, 760, 0x0b1624, 0.001).setInteractive();
+        panel.add([shade, frame, frameArt(this.scene, x, y, 1320, 760), crest(this.scene, x, y - 263)]);
+        panel.add(this.scene.add.rectangle(x, y + 12, 1, 466, 0x43505b));
         const label = (left, top, value, font = 'bold 26px Constantia', color = '#d2e3e5') => {
             const text = this.scene.add.text(left, top, value, { font, color }).setOrigin(0, 0.5);
             panel.add(text);
             return text;
         };
-        label(x, y - 235, 'Settings', 'bold 47px Constantia', '#ffe4aa').setOrigin(0.5);
-        label(x + 320, y - 264, '×', 'bold 40px Calibri', '#ffe4aa').setOrigin(0.5)
+        label(x, y - 316, 'Settings', 'bold 47px Constantia', '#ffe4aa').setOrigin(0.5);
+        label(x + 601, y - 324, '×', 'bold 40px Calibri', '#ffe4aa').setOrigin(0.5)
             .setInteractive({ useHandCursor: true }).on('pointerdown', primaryAction(() => this.toggleSettings()));
 
-        const volumeY = y - 78;
-        label(x - 266, volumeY - 43, 'Music volume');
-        this.volumeLabel = label(x + 266, volumeY - 43, '', 'bold 24px Calibri', '#ffe4aa').setOrigin(1, 0.5);
+        const left = x - 316;
+        const right = x + 316;
+        const volumeY = y - 122;
+        label(left - 266, volumeY - 62, 'Music volume');
+        this.volumeLabel = label(left + 266, volumeY - 62, '', 'bold 24px Calibri', '#ffe4aa').setOrigin(1, 0.5);
         const width = 532;
-        const track = this.scene.add.rectangle(x, volumeY, width, 12, 0x324655);
-        this.volFill = this.scene.add.rectangle(x - width / 2, volumeY, width, 12, 0x62baa7).setOrigin(0, 0.5);
-        this.volKnob = this.scene.add.circle(x, volumeY, 14, 0xffe4aa);
-        const slider = this.scene.add.zone(x, volumeY, width + 30, 48)
+        const track = this.scene.add.rectangle(left, volumeY, width, 12, 0x324655);
+        this.volFill = this.scene.add.rectangle(left - width / 2, volumeY, width, 12, 0x62baa7).setOrigin(0, 0.5);
+        this.volKnob = this.scene.add.circle(left, volumeY, 14, 0xffe4aa);
+        const slider = this.scene.add.zone(left, volumeY, width + 30, 48)
             .setInteractive({ useHandCursor: true, draggable: true });
-        const adjust = primaryAction(pointer => this.setVolumeFromPointer(pointer, width, x));
+        const adjust = primaryAction(pointer => this.setVolumeFromPointer(pointer, width, left));
         slider.on('pointerdown', adjust).on('drag', adjust);
         panel.add([track, this.volFill, this.volKnob, slider]);
 
-        const toggle = (top, key, initial, title, hint, onChange) => {
-            panel.add(this.scene.add.rectangle(x, top - 52, width, 1, 0x43505b));
-            label(x - 266, top - 13, title);
-            label(x - 266, top + 20, hint, '19px Calibri', '#adcbcf');
-            const button = this.scene.add.rectangle(x + 213, top, 106, 52, 0x182c3a)
+        const toggle = (center, top, key, initial, title, hint, onChange) => {
+            panel.add(this.scene.add.rectangle(center, top - 52, width, 1, 0x43505b));
+            label(center - 266, top - 13, title);
+            label(center - 266, top + 20, hint, '19px Calibri', '#adcbcf');
+            const button = this.scene.add.rectangle(center + 213, top, 106, 52, 0x182c3a)
                 .setInteractive({ useHandCursor: true });
             panel.add(button);
-            const state = label(x + 213, top, '', 'bold 21px Calibri').setOrigin(0.5);
+            const state = label(center + 213, top, '', 'bold 21px Calibri').setOrigin(0.5);
             const refresh = () => {
                 const enabled = settingsManager.get(key, initial);
                 button.setFillStyle(enabled ? 0x24524e : 0x182c3a)
@@ -722,20 +759,27 @@ export class TopBar {
             });
             return refresh;
         };
-        const syncTurn = toggle(y + 45, 'autoEndTurn', false, 'Auto end turn',
+        const syncTurn = toggle(left, y + 8, 'autoEndTurn', false, 'Auto end turn',
             'End when no moves or skills are available.');
-        const syncLog = toggle(y + 151, 'showCombatLog', true, 'Combat log',
+        const syncLog = toggle(left, y + 162, 'showCombatLog', true, 'Combat log',
             'Show the battle history during combat.',
             enabled => EventBus.emit('settings:toggle_combat_log', enabled));
+        label(right - 266, y - 212, 'Board background');
+        let syncPicker;
+        const syncFrame = toggle(right, y + 204, 'locationFrame', true, 'Location frame',
+            'Match the frame to the current act.', () => this.scene.gridView?.refreshBoardArt());
         const doneX = this.menu ? x : x + 141;
-        panel.add(action(this.scene, doneX, y + 242, 240, 'Done', () => this.toggleSettings(), true));
+        panel.add(action(this.scene, doneX, y + 304, 240, 'Done', () => this.toggleSettings(), true));
         if (!this.menu) {
-            panel.add(action(this.scene, x - 141, y + 242, 240, 'Main menu', () => this.returnToMenu()));
+            panel.add(action(this.scene, x - 141, y + 304, 240, 'Main menu', () => this.returnToMenu()));
         }
         this.syncSettings = () => {
-            this.updateVolumeVisuals(audioManager.volume, width, x);
+            this.updateVolumeVisuals(audioManager.volume, width, left);
             syncTurn();
             syncLog();
+            syncPicker ??= this.createBoardPicker(panel, right, y - 106);
+            syncPicker();
+            syncFrame();
         };
     }
 

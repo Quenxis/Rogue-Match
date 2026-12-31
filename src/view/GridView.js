@@ -9,6 +9,9 @@ import { EventBus } from '../core/EventBus.js';
 import { EVENTS, ENTITIES, GAME_SETTINGS, GEM_DROP, GRID_SETTLE_MS } from '../core/Constants.js';
 import { MatchPreviewView } from './MatchPreviewView.js';
 import { animateSpecials, gemTexture } from './SpecialGemArt.js';
+import { createBoardArt } from './BoardArt.js';
+import { hasLongArrival, ordinaryTriples, playTripleSparks, tripleEase } from './TripleMatchArt.js';
+import { startFormation } from './GemFormation.js';
 
 const DEBUG = false;
 
@@ -99,6 +102,9 @@ export class GridView {
         EventBus.off(EVENTS.GRID_REFILLED, this.animateRefillBind);
         EventBus.off(EVENTS.GRID_ITEM_UPDATED, this.handleItemUpdateBind);
 
+        this.tripleSparks?.stop();
+        this.formation?.stop();
+        this.blastWave?.stop();
         if (this.tokenContainer) {
             this.tokenContainer.destroy();
         }
@@ -180,7 +186,15 @@ export class GridView {
         }
     }
 
+    refreshBoardArt() {
+        if (this.destroyed || !this.cols) return;
+        this.gridBackground?.destroy();
+        this.gridBackground = createBoardArt(this);
+    }
+
     createTokensAndExplode(grid) {
+        this.refreshBoardArt();
+
         // Create Items
         grid.forEach((row, r) => {
             row.forEach((item, c) => {
@@ -222,12 +236,6 @@ export class GridView {
 
         const mask = shape.createGeometryMask();
         this.tokenContainer.setMask(mask);
-
-        // Dark Background Overlay (Visibility Polish)
-        if (this.gridBackground) this.gridBackground.destroy();
-        this.gridBackground = this.scene.add.rectangle(this.gridCenterX, this.gridCenterY, width + 20, height + 20, 0x000000, 0.7);
-        this.gridBackground.setDepth(0); // Behind tokens (depth 1)
-        this.gridBackground.setStrokeStyle(2, 0xffffff, 0.3); // Subtle border
     }
 
     bindGemInput(sprite, row, col, id) {
@@ -641,10 +649,25 @@ export class GridView {
         }
         // The last consumed gem now shares its coordinates with the landing stone.
         const clearedItem = coord => path && coord.id != null ? coord : window.grid.grid[coord.r][coord.c];
+        const triples = !this.skipMode && !removed && !path ? ordinaryTriples(matches, special?.triggers) : null;
+        this.formation?.stop();
+        let leapMatches;
+        if (!this.skipMode && !this.scene.gridLogic?.isFastForward && special?.creations?.length) {
+            // A Bloodstone leap is emitted separately from a normal swap. Let the incoming gem land first.
+            if (!swap && hasLongArrival(this, matches)) {
+                leapMatches = new Set(matches.filter(tile => tile.type !== 'TRASH' && !triples?.has(tile)));
+            }
+            this.formation = startFormation(this, matches, special.creations, swap?.shot || leapMatches?.size);
+        }
         if (removed) matches = [removed];
+        this.blastWave?.stop();
+        let impacts;
         if (special) {
             matches = matches.concat(special.blasts);
-            if (!this.skipMode) animateSpecials(this, special.triggers, special.combo);
+            if (!this.skipMode) {
+                const late = swap?.shot || (!swap && hasLongArrival(this, special.triggers));
+                impacts = animateSpecials(this, special.triggers, special.combo, matches, late);
+            }
         }
         // If skipping, destroy instantly
         if (this.skipMode) {
@@ -660,6 +683,18 @@ export class GridView {
 
         this.setInteractionLock(true); // Lock
 
+        // A simultaneous match of the Nova's type must stay visible until the shared flash.
+        if (triples && impacts) {
+            for (const tile of triples) {
+                if (impacts.get(tile.r * this.cols + tile.c)?.link) triples.delete(tile);
+            }
+        }
+        const lateArrival = triples?.size && (swap?.shot || hasLongArrival(this, triples));
+        if (triples?.size) {
+            this.tripleSparks?.stop();
+            this.tripleSparks = playTripleSparks(this, triples, lateArrival);
+        }
+
         matches.forEach(coord => {
             const currentItem = clearedItem(coord);
 
@@ -674,13 +709,19 @@ export class GridView {
                 // FIX: Immediately clear Trash tint on match start
                 sprite.clearTint();
 
+                const triple = triples?.has(coord);
+                const lateClear = swap?.shot || (triple && lateArrival) || leapMatches?.has(coord);
+                // Keep collateral visible until the front reaches it, within the original 300 ms clear window.
+                const hit = !triple && impacts?.get(coord.r * this.cols + coord.c);
+                const delay = hit ? hit.delay : lateClear ? 155 : 0;
                 this.scene.tweens.add({
                     targets: sprite,
                     scaleX: 0,
                     scaleY: 0,
                     alpha: 0,
-                    delay: swap?.shot ? 155 : 0,
-                    duration: swap?.shot ? 120 : 200,
+                    ease: triple ? tripleEase : 'Linear',
+                    delay,
+                    duration: hit ? 85 : lateClear ? 120 : 200,
                     onComplete: () => {
                         this.animatingIds.delete(id);
                         if (this.sprites[id]) {
@@ -793,6 +834,9 @@ export class GridView {
     skipAnimations() {
         if (!this.scene || !this.scene.sys) return;
         console.log('Skipping/Fast-forwarding animations...');
+        this.tripleSparks?.stop();
+        this.formation?.stop();
+        this.blastWave?.stop();
 
         // Kill all tweens on sprites
         Object.values(this.sprites).forEach(sprite => {
@@ -895,6 +939,8 @@ export class GridView {
         if (createdAt) {
             this.createToken(createdAt.r, createdAt.c, item);
             const gem = this.sprites[item.id];
+            if (this.skipMode || this.scene.gridLogic?.isFastForward) this.formation?.stop();
+            else this.formation?.reveal();
             if (!this.skipMode) {
                 const scale = gem.scaleX;
                 this.scene.tweens.add({

@@ -91,11 +91,13 @@ describe('Guide and combat HUD', () => {
         hud.health(view, true);
         expect(scene.add.text.mock.calls.map(args => args[2])).toContain(name);
         view.createActionBar();
+        expect(view.manaIcon.key ?? view.manaIcon.text).toBe('icon_mana');
         const spells = cm.player.skills.filter(id => id !== 'REFORGE');
         expect(Object.keys(view.skillButtons)).toEqual(spells);
         expect(scene.add.image.mock.calls.some(args => args[3] === 'tray')).toBe(!cm.reserve);
         spells.forEach((id, i) => {
             const btn = view.skillButtons[id];
+            expect(btn.badge.key ?? btn.badge.text).toBe('icon_mana');
             const x = btn.container.getWorldTransformMatrix().tx;
             expect(x).toBe(spells.length === 1 ? 0 : i === 0 ? -132 : 131);
             view.updateSkillButton(id, false);

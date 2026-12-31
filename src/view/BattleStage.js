@@ -1,7 +1,7 @@
 // The outer walls and fight platforms stay at 1:1. Only the distant scenery behind the
 // board and the water below the stonework expand to fill the 1920 × 1080 stage.
 export const TOP = 50;
-const WALL = 590;
+export const WALL = 590;
 export const WATER = 834;
 export const LIGHT = 'stage_light';
 

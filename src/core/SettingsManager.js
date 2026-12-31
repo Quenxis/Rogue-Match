@@ -3,6 +3,8 @@
  * @description Handles persistent user settings using localStorage.
  */
 
+import { BOARD_STYLES } from '../data/boardStyles.js';
+
 export class SettingsManager {
     constructor() {
         this.STORAGE_KEY = 'rogue_match_settings';
@@ -19,7 +21,10 @@ export class SettingsManager {
             const values = data ? JSON.parse(data) : {};
             if (!values || typeof values !== 'object' || Array.isArray(values)) return {};
             if (!Number.isFinite(values.volume) || values.volume < 0 || values.volume > 1) delete values.volume;
-            for (const key of ['muted', 'autoEndTurn', 'showCombatLog']) {
+            if (typeof values.boardStyle !== 'string' || !Object.hasOwn(BOARD_STYLES, values.boardStyle)) {
+                delete values.boardStyle;
+            }
+            for (const key of ['muted', 'autoEndTurn', 'showCombatLog', 'locationFrame']) {
                 if (typeof values[key] !== 'boolean') delete values[key];
             }
             return values;

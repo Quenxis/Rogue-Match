@@ -51,6 +51,7 @@ export class BattleScene extends Phaser.Scene {
         const act = runManager.currentAct;
         this.combatHud = CombatHud.create(this);
         const bgKey = act?.background ?? 'bg_gaol';
+        this.boardBackdropKey = bgKey;
         if (bgKey === 'bg_gaol') {
             this.backdrop = new GaolView(this, bgKey);
         } else if (bgKey === 'bg_grove' && this.textures.exists(bgKey)) {

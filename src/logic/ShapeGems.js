@@ -84,7 +84,7 @@ export function shapeCombo(board, swap, triggers) {
 }
 
 // Find maximal runs inside the actual matches. Touching triples need not intersect.
-function matchLines(matches) {
+export function matchLines(matches) {
     const cells = new Map(matches.map(tile => [`${tile.r},${tile.c}`, tile]));
     const lines = [];
     for (const { r, c, type } of matches) {
@@ -100,11 +100,8 @@ function matchLines(matches) {
     return lines;
 }
 
-// One reward per intersecting set of lines. Prefer a Nova over a Bomb over a beam.
-export function shapeCreations(matches, swap, placement) {
-    const result = [];
-    const cells = placement ? [placement] : swappedCells(swap);
-    const moved = ({ r, c }) => cells.some(cell => r === cell.r && c === cell.c);
+// Share the actual intersecting lines with the formation effect. Adjacent runs stay separate.
+export function* matchGroups(matches) {
     const remaining = new Set(matchLines(matches));
     for (const first of remaining) {
         remaining.delete(first);
@@ -119,6 +116,16 @@ export function shapeCreations(matches, swap, placement) {
                 group.push(other);
             }
         }
+        yield { group, crossings };
+    }
+}
+
+// One reward per intersecting set of lines. Prefer a Nova over a Bomb over a beam.
+export function shapeCreations(matches, swap, placement) {
+    const result = [];
+    const cells = placement ? [placement] : swappedCells(swap);
+    const moved = ({ r, c }) => cells.some(cell => r === cell.r && c === cell.c);
+    for (const { group, crossings } of matchGroups(matches)) {
         const { line, axis } = group.sort((a, b) => b.line.length - a.line.length)[0];
         if (!crossings.size && line.length < 4) continue;
         const shape = line.length >= 5 ? 'nova' : crossings.size ? 'bomb' : axis;

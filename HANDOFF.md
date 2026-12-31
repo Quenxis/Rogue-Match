@@ -4,9 +4,16 @@
 
 **Rogue-Match** is a single-player turn-based Match-3 roguelike built with **Phaser 3** (`3.80.1` via CDN) and **vanilla ES6 JavaScript modules** (`src/`). Players select a hero, navigate a 12-tier branching map across two acts, fight enemies by matching gems on an 8x8 board, cast mana-based hero skills, and collect passive Relics and Match Mastery traits.
 
+## Board and gem art in v0.4.181
+
+The six shared gem icons use the Steel and Leather set. Forged Steel and location frames are the
+defaults. Players can change the board surface and toggle the frame from the menu or during battle.
+Triples, special creation, beams, Bombs and Novas have new effects. Fall timing and combat rules are unchanged.
+See [Board art handoff](docs/BOARD_ART_HANDOFF.md) for controlled layouts, verification and remaining risks.
+
 ## Special gems in New run
 
-Local `dev` **v0.4.163** uses the approved A1–A4 rules for all three heroes and six styles in both acts.
+Since **v0.4.163**, New run uses the approved A1–A4 rules for all three heroes and six styles in both acts.
 Choose **New run**. Continue uses map checkpoint format 2. Format 1 runs are ignored and the next
 new run replaces the old slot on map entry. Existing combat history remains readable.
 The experimental title option is gone. Permanent enchantment fixtures remain for regression tests.
@@ -165,8 +172,8 @@ Continue restores the last map checkpoint. Leaving a room discards progress sinc
   shield rim during guard and the Crystal Burrower's two claws during its attack.
 - The Spider alternates its two hind legs. Check the Huntress's bow against her cloak and the
   Young Dragon's cheek against the near wing at full extension.
-- **Automated tests** — `npm.cmd test -- --silent --no-color` passed 564 tests in 46 files at v0.4.163.
-  Edge smoke coverage included starting all six styles, saving at the map, previewing and firing a
+- **Automated tests** — `npm.cmd test` passed 619 tests in 49 files at v0.4.181.
+  Earlier Edge smoke coverage at v0.4.163 included starting all six styles, saving at the map, previewing and firing a
   double Bomb, then recording a defeat. Knight also resumed through Continue after a page reload.
   Full two-act balance across all styles remains unverified.
 
