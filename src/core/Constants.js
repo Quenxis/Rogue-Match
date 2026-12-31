@@ -191,7 +191,7 @@ export const SKILL_DATA = {
         icon: 'falcon_strike',
         frame: 4,
         name: 'Talon Strike',
-        desc: `Remove a marked gem for ${PREY.direct} piercing DMG.\nTrigger its enchantment without making a match.`
+        desc: `Remove a marked gem for ${PREY.direct} piercing DMG.\nFire its special effect without making a match.`
     },
     DISTILL: {
         cost: 4,

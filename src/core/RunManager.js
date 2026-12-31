@@ -62,7 +62,7 @@ export class RunManager {
         });
     }
 
-    startNewRun(heroId = 'warrior', specialization, { shapeRun = false } = {}) {
+    startNewRun(heroId = 'warrior', specialization, { shapeRun = true } = {}) {
         this.resetRun();
         this.shapeRun = shapeRun;
 
@@ -86,7 +86,7 @@ export class RunManager {
         this.opportunities = planOpportunities();
     }
 
-    // The pilot replaces permanent special gems and free setup swaps.
+    // Shape-based runs replace permanent special gems and free setup swaps.
     supportsUpgrade(id) {
         return !this.shapeRun || !['coin_rare_midas_touch', 'twisted_compass', 'phantom_gloves'].includes(id);
     }

@@ -205,6 +205,20 @@ describe('Berserker', () => {
         expect(player.mana).toBe(6);
     });
 
+    it.each(['step', 'leap'])('creates a beam at the gem displaced by a %s without spending a swap', async move => {
+        grid.grid[2][0].type = 'SWORD';
+        grid.grid[2][3].type = 'SWORD';
+        const end = target(1, 1);
+        vi.spyOn(grid, 'settleGrid').mockResolvedValue();
+        const activate = move === 'step' ? tile => skills.step(tile) : leap;
+        activate();
+        expect(activate(end)).toBe(true);
+        await grid.pendingResolution;
+        expect(grid.getItemAt(2, 1)).toMatchObject({ type: 'SWORD', special: 'row' });
+        expect(grid.bloodstone()).toMatchObject({ r: 1, c: 1 });
+        expect(combat.currentMoves).toBe(3);
+    });
+
     it('resolves a real match made by a step and leaves the stone above a falling gap', async () => {
         grid.grid[2][0].type = 'SWORD';
         const hp = combat.enemy.currentHP;

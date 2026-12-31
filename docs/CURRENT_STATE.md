@@ -1,25 +1,25 @@
 # Rogue-Match — Current State
 
-Hero identity baseline **v0.4.133**. See the [UI handoff](UI_REWORK.md) for the next chapter,
+Special gems baseline **v0.4.163**. See the [UI handoff](UI_REWORK.md) for the visual style,
 [Sprint 1](SPRINT_1.md) for initial tuning
 and [Sprint 2](SPRINT_2.md) for Masteries and draft sampling.
 
 ## Summary Snapshot
 
-- **Experiment A4** on the title screen starts a transient Knight run on the standard map.
+- **New run** uses the A4 rules for every playable style in both acts.
   Match shapes create specials. Swap adjacent specials to combine them. Shift+D opens the
   debug console with a BOARD editor in combat. At the Gemsmith, break at least half of the
   crystals to optionally spend 15 of the awarded Gold on the displayed Gem Bag trade.
   The second regular win in each act offers supplies. Once per run, use a camp action to
-  choose both gem types for a single trade. See [A4 rules and test scope](../HANDOFF.md#experiment-a4).
-  Campaign rules below still apply to New run and Continue.
+  choose both gem types for a single trade. See [special gem rules](../HANDOFF.md#special-gems-in-new-run).
+  Continue reads format 2 checkpoints. History retains earlier reports.
 - **Playtest version** comes from [the generated stamp](../src/core/Version.js). The package remains at 0.3.57.
 - **Tech Stack:** Phaser `3.80.1` (CDN in `index.html`), vanilla ES6 modules (`src/`), CSS3 (`style.css`), Vitest `^5.1.2` (`tests/`)
 - **Playability:** Both acts run in a browser with a Guide (`?`), build book (📖) and debug console (`Shift+D`).
 
 ## Automated tests
 
-The suite contains 427 tests across 39 files, including checkpoints, gem transformations, match previews and auto end turn.
+The suite contains 564 tests across 46 files, including checkpoints, special gems, match previews and auto end turn.
 [Testing strategy](TESTING_STRATEGY.md) lists the covered cases and remaining gaps.
 
 ## What Works Today
@@ -28,7 +28,7 @@ The suite contains 427 tests across 39 files, including checkpoints, gem transfo
 All 11 scenes registered in `src/core/Game.js` are wired and navigable.
 - `BootScene` (`src/scenes/BootScene.js`) — preloads `src/data/events.json`, entity/item/icon/ability/background images, and `assets/audio/bgm_main.mp3`, initializes `audioManager`, starts `HeroSelectScene`.
 - `HeroSelectScene` offers Warrior, Huntress and Plague Doctor. Hover either style on each card to compare.
-  Clicking the Warrior portrait starts Knight. Old Warrior checkpoints and reports default to Guardian.
+  Clicking the Warrior portrait selects Knight. Old Warrior reports without a style default to Guardian.
   The selected style is recorded in the map checkpoint, build book and Run stats.
 - `MapScene` (`src/scenes/MapScene.js`) — renders the 12-tier procedural DAG (`RunManager`), enforces tier progression, handles map-context `potion_heal` use, and displays `'Victory'` when `runManager.currentTier >= tiers.length`.
 - `BattleScene` routes ordinary wins to rewards, final victory to the map ending and defeat to hero selection.
@@ -36,7 +36,7 @@ All 11 scenes registered in `src/core/Game.js` are wired and navigable.
   logic resolves connected groups on copied stats. The panel shows net changes after caps and Block,
   active sources and technique changes. Chance-based crits use the non-crit outcome with a warning.
   Random conversions, cascades, end-of-turn effects and victory rewards are outside this preview.
-- `RewardScene` grants victory gold and offers Masteries, trades, enchantments, supplies or relics per [pacing rules](DECISIONS.md).
+- `RewardScene` grants victory gold and offers Masteries, supplies or relics per [pacing rules](DECISIONS.md).
   Cards compare resource totals, highlight selected relic interactions and identify displaced Mastery tiers.
   At full HP, the Mastery draft replaces bandages with the normal gold option. Healing is capped at missing HP.
 - The book lists ranked Masteries and equipped relics. Gem filters show eligible effects for matches of
@@ -49,7 +49,7 @@ All 11 scenes registered in `src/core/Game.js` are wired and navigable.
   to receive half the potion price. Both prices are playtest values.
 - `TreasureScene` opens a themed chest. Claim one random unowned general relic on the reward screen.
   An empty pool gives 50 Gold. No base battle gold or Mastery draft is added.
-- `GemsmithScene` offers a two-tool puzzle for [enchantments](#special-gems-and-gemsmith).
+- `GemsmithScene` offers a two-tool puzzle for [Gold and a possible trade](#special-gems-and-gemsmith).
 - `VaultScene` replaces at most one optional event per act (tiers 3–9, zero-based).
   On a 6×6 board, match across three fixed seals in four swaps. Gems fall and cascade without refills.
   Only valid matches cost swaps. Undo restores one previous position once, even after running out of moves.
@@ -108,7 +108,7 @@ All 11 scenes registered in `src/core/Game.js` are wired and navigable.
   Marks and progress persist across turns. Missing or trashed targets are replaced at player turn start without credit.
   Matches (including cascades) and direct strikes grant 5 piercing damage per mark, blasts grant 2.
   The third catch in a hunt triggers one extra blockable hit for 6. Hunt adds a mark for 4 Mana.
-  Talon Strike costs 6 Mana and removes a marked gem at contact, including enchantment and gravity.
+  Talon Strike costs 6 Mana and removes a marked gem at contact, triggering its special and gravity.
   The initial removal is neither a match nor a swap. Hover for first-wave effects. Escape cancels targeting.
   At zero moves, Hunt requires enough Mana for both skills (10, 8 or 6 with 0, 1 or 2 Focus).
   It spends only its own cost and consumes all Focus. Talon Strike alone still works at zero moves.
@@ -139,19 +139,14 @@ All 11 scenes registered in `src/core/Game.js` are wired and navigable.
   apply once per player turn. Mirror Armor checks Block after end-of-turn gains and penalties.
   Arcane Overflow only counts excess Mana from Mana gem matches, including Essence Flow.
   The [Relics rework](RELICS_REWORK.md) retires Golden Idol and Cracked Shield from new offers.
-  Their IDs and effects still work in saved runs. All owned relics are active together.
-  Elite drafts sample without replacement. Enchantments expand the eligible pool from 19 to at most 21
-  before ownership exclusions. There are no guaranteed offers. Relic rewards can be declined.
+  All owned relics are active together. Elite drafts sample without replacement.
+  There are no guaranteed offers. Relic rewards can be declined.
   The first boss still grants a Mastery choice after a skip.
   Tortoise Shell grants Block before Greed Pact costs 5 damage. Mirror Armor checks what remains.
-  Phantom Gloves still permit paid non-matches. The first non-match swapping one special and
-  one ordinary gem costs zero per battle. A move must be available. The free setup cannot trigger Bleed.
-  Blast Buckler needs an enchanted Sword, Bow or Mana in the bag. Blasting two or more Shields in
+  Phantom Gloves and Twisted Compass are excluded. Blast Buckler is available from the start.
+  Blasting two or more Shields in
   a manual swap's initial wave adds 4 Block once per turn. Actual matches and locked collateral do not count.
-  Twisted Compass needs an enchanted Sword or Mana. A moved beam gem in a direct match fires along
-  the swap axis. Unmoved, chained and cascade beams keep the original direction. Gemsmith is unchanged.
-- **Match Masteries** include 30 shared traits and 2 per hero. The 36 definitions cover 11 Sword,
-  6 Shield, 5 Potion, 3 Mana, 5 Coin and 6 Bow traits. Each hero can access 32.
+- **Match Masteries** retain the original definitions. Midas Touch is excluded from new offers.
 - **Acts & Enemies (`src/data/acts.js`, `src/data/enemies.js`):** 2 acts (`act_1_dungeon`, `act_2_forest`) and 11 enemies (4 Act 1 regular, 1 Act 1 elite `dragon`, 1 Act 1 boss `crystal_burrower`, 3 Act 2 regular `spider`/`wolf`/`ent`, 1 Act 2 elite `thorn_guardian`, 1 Act 2 boss `corrupted_treant`).
 - **Audio & Settings:** Single BGM track (`assets/audio/bgm_main.mp3`) with `localStorage` persistence for `volume`, `muted`, `autoEndTurn`, `showCombatLog` (`SettingsManager.js`), and log window position/size (`CombatLogView.js`).
 
@@ -253,44 +248,36 @@ Each run starts with six copies of each of the six combat gem types. The opening
 draw with replacement from 36 entries. Existing checks for immediate matches still apply, so the bag
 describes draw weights rather than guaranteed board counts. The Vault keeps its own rules.
 
-The second regular win in each act gives gold and a trade instead of a draft or supplies. Choose one
-of three distinct types, then give up one different gem. Click a different top option to reconsider.
-Skip to keep the current bag. Each type stays between 5 and 8. The global regular win counter still advances.
-One additional trade is available at a camp per run. Returning to the camp menu keeps the offer and action.
+The second regular win in each act gives Gold and supplies. The global regular win counter still advances.
+At camp, once per run, choose the gem type to gain and a different type to give up. Each type stays
+between 5 and 8. Backing out before confirming the second gem preserves the camp action.
 The book shows bag counts alongside the gem filters. On the map, Shift+D → Cheats → Reshape Gem Bag
 allows repeatable free trades and returns to the same map node. Changes persist in the next map checkpoint.
 
 ### Special gems and Gemsmith
 
-The third regular win of Act I gives gold and enchants two copies of one offered gem type.
+The third regular win of Act I gives Gold only.
 Each newly generated act has one Gemsmith on the branching map in rooms 5–10.
-Old maps keep their original layout. At the workshop place two different tools on empty
+At the workshop place two different tools on empty
 tiles and fire once. The second tool fires only when hit. Hitting under half, at least half
-or all crystals enchants 1, 2 or 3 copies. Each act has four solvable layouts.
-
-Each enchantment upgrades an existing copy for the run, preserving the base gem weights.
-Trades can only remove ordinary copies. The book shows the number enchanted within each total.
-Once a gem is enchanted, the Gem Bag sidebar explains match and blast refills and confirms
-that blasts leave enchantments in the bag intact.
-Shift+D → Cheats → Enchant gems gives two free upgrades without advancing. Play GEMSMITH
+or all crystals pays 15, 30 or 45 Gold. At half or more, players can spend 15 of that award
+on the displayed trade. Each act has four solvable layouts. Shift+D → Cheats → Play GEMSMITH
 uses the first layout of the current act and consumes an available map node.
 
-- Flaming Sword clears a row, Explosive Arrow a 3×3 square and Arcane Crystal a column.
+- Four in line creates a beam, an intersection creates a Bomb and five in line creates a Nova.
+  Two adjacent specials combine when swapped directly. See [pair effects](../HANDOFF.md#special-gems-in-new-run).
   A gem can score only once per wave. A lock hit indirectly opens and absorbs that wave.
   Blasted gems give 2 Sword damage, 1 piercing Bow damage, 1 Block, Mana, Gold or HP per gem.
-  Corrupted Flask turns blasted Potions into 1 Toxin each. Blast replacements are ordinary.
+  Corrupted Flask turns blasted Potions into 1 Toxin each. Experimental Formula skips blast healing.
+  Blast replacements are ordinary.
   Only true matches count for Masteries, match relics, opportunities and match counters.
   Destroying a marked gem clears Acid Pool or removes Cursed Seed without recoil.
   The preview warns when a blast would lose a Golden Gem or eclipse target without earning its bonus.
-- Magnetic Shield converts up to two adjacent gems. Midas Coin converts up to three gems on
-  the initial swap wave and one otherwise. Midas Touch makes the first conversion a Midas Coin
-  on direct swaps only. Plague Flask infects up to two gems. Clearing an infected gem applies
-  2 Toxin. At 12 Toxin, deal 25 piercing damage and keep excess stacks.
 - Hover for individual effects. The swap preview marks actual matches, blast hits and unlocks.
   It shows deterministic first-wave effects and flags random changes before gravity.
   End Turn waits for the pending cascade before evaluating relics.
 
-Balance check with 2,000 legal swaps per setup on neutral 8×8 boards, without combat or player
+Historical enchantment balance check before A4 with 2,000 legal swaps per setup on neutral 8×8 boards, without combat or player
 targeting. Baseline mean 1.314 waves, two enchanted Bows 1.347, two Bows plus three Swords and
 three Mana 1.487. For that last setup plain blast refills cut extra tiles per swap from 18.15
 to 6.19. With six enchanted Coins and two Shields, reducing automatic Midas conversions
@@ -301,19 +288,19 @@ before extrapolating to difficulty.
 
 Open **Run stats** at the bottom left. The active report lists finished battles, including event encounters.
 Map checkpoints include these rows. Resuming a checkpoint restores only the battles saved at that boundary.
-Older checkpoints remain playable and start recording at the next fight. Five finished runs are kept locally
+Five finished runs are kept locally
 under `rogue-match.combat-history`. With storage denied, history lasts until the page closes or reloads.
 Copy report exports plain text with the build number for each battle. Nothing is sent automatically.
 HP shows entry, lowest HP (including zero before a revive) and exit. Blocked measures damage absorbed,
 excluding expired or spent Block. Select an enemy to see effective healing by source and the relics
 and Mastery ranks at battle entry. Export repeats the build only when it changes. Old rows use dashes
-for measurements that were unavailable. The build includes the starting Gem Bag and its enchanted copies.
+for measurements that were unavailable. The build includes the starting Gem Bag and any historical enchantments.
 Specials and blasts count activations and extra non-trash tiles cleared in combat. Cascades show how many
 scoring manual swaps triggered a further wave, total extra waves, the longest chain including its first
 wave and matched tiles by type. Counts include only resolved player waves from swaps, excluding trash,
 standalone skill conversions and enemy turns.
 The local report also tracks relic offers, picks and trigger counts by first wave, cascade or other timing.
-The first category includes free Phantom Gloves setups. Trigger counts measure activations, not damage
+Older rows may include free Phantom Gloves setups. Trigger counts measure activations, not damage
 attribution or player intent. Opening passives, penalties and healing are distinct from match rewards.
 The report counts rejected move bonuses separately. Old runs may lack these measurements.
 
@@ -346,8 +333,7 @@ Debug commands can distort these numbers. Use regular play for balance feedback.
 - **Desktop Packaging & Steamworks Integration:** No Electron/Tauri/NW.js wrapper, no Steamworks SDK (achievements, cloud saves, overlay, Rich Presence), and Windows is the first planned platform (`docs/DECISIONS.md`).
 - **Run persistence:** `RunSave.js` saves one versioned `localStorage` slot per browser origin on map entry
   and map potion use. Continue restores the map, inventory, stats, skills, Mastery ranks, draft pacing,
-  Gem Bag, enchantments and camp trade usage. Missing fields default to an even bag, no enchantments
-  and an unused camp trade.
+  Gem Bag, cascade creation setting and camp trade usage. Format 1 checkpoints are ignored.
   Death and final victory clear the slot. Unfinished nodes restart from the last map checkpoint.
   Changed slots are protected from stale tabs, but simultaneous writes are not atomic.
   No combat snapshots, cloud sync or persistent meta-progression yet.

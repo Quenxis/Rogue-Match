@@ -4,11 +4,12 @@
 
 **Rogue-Match** is a single-player turn-based Match-3 roguelike built with **Phaser 3** (`3.80.1` via CDN) and **vanilla ES6 JavaScript modules** (`src/`). Players select a hero, navigate a 12-tier branching map across two acts, fight enemies by matching gems on an 8x8 board, cast mana-based hero skills, and collect passive Relics and Match Mastery traits.
 
-## Experiment A4
+## Special gems in New run
 
-On `codex/experiment-a1`, use **Experiment A4 → Play as Knight** on the title screen.
-This is a temporary run on both normal acts. It never writes a checkpoint or run history.
-Use New run or Continue for the original game. No changes to the save format.
+Local `dev` **v0.4.163** uses the approved A1–A4 rules for all three heroes and six styles in both acts.
+Choose **New run**. Continue uses map checkpoint format 2. Format 1 runs are ignored and the next
+new run replaces the old slot on map entry. Existing combat history remains readable.
+The experimental title option is gone. Permanent enchantment fixtures remain for regression tests.
 
 - The glow follows the base gem. The corner diamond shows a horizontal or vertical arrow,
   a round Bomb with a fuse, or a four-point Nova. The book and Gemsmith use the same markers.
@@ -22,8 +23,11 @@ Use New run or Continue for the original game. No changes to the save format.
   specials combine at their destinations. Matching or blasting specials fires them individually.
   Locked collateral opens and absorbs the hit. Each tile pays once per wave. Only real matches
   make new specials. Newly created gems can fire from the next wave onward.
-- Player cascades can create specials by default. Shift+C in idle combat toggles creation for
-  later cascades in this run. Existing specials still activate in both settings.
+- Both Double Draw exchanges can trigger specials, but shots cannot combine them. A real match
+  from a Bloodstone step or leap can create a special. An Enrage path or targeted removal alone
+  cannot. Player cascades and Outbreak conversions can create specials by default. Shift+C in
+  idle combat toggles creation for these automatic matches until toggled again or a new run starts.
+  Existing specials still activate in both settings.
   The build book shows the rule when filtering by gem. Enemy refills cannot create specials.
 - A4 disables permanent enchants, Midas Touch, Twisted Compass and Phantom Gloves. Blast Buckler
   is available. The second regular win of each act pays battle Gold and offers supplies instead of
@@ -43,11 +47,11 @@ Use New run or Continue for the original game. No changes to the save format.
   Two Bombs hit everything within two orthogonal steps of either destination (up to 18 tiles).
   Two Novas of the same gem type clear that type plus the double Bomb area. Other Nova pairs
   fire both original effects. The swap preview shows the combined footprint including chains.
-- During idle experiment combat use **Shift+D → BOARD**. Pick a gem type and effect, then click
+- During idle combat use **Shift+D → BOARD**. Pick a gem type and effect, then click
   cells on the miniature board. Keep the existing type to add or remove a special. Edits are free
   and reject pre-made matches, locked cells, trash and dead boards. The top strip sets a one-shot
   override for the topmost new gem on the next refill of that column. It can cascade immediately.
-  Overrides expire with the battle. Close with Shift+D. The standard game has no board editor.
+  Overrides expire with the battle. Close with Shift+D.
 - For pacing, compare using a lone special immediately against saving it for a possible combo.
 
 ## Stability and controls — v0.4.153
@@ -93,24 +97,23 @@ Continue restores the last map checkpoint. Leaving a room discards progress sinc
   Knight, Berserker, Huntress and Falconer keep their new playstyles. See the
   [Doctor design archive](docs/DOCTOR_IDEAS.md) for Contagion, the gravity prototype and other proposals.
 - Falconer is playable under Huntress. Compare a natural
-  marked match with Hunt followed by Talon Strike on an enchanted gem. Hover before committing mana.
+  marked match with Hunt followed by Talon Strike on a special gem. Hover before committing mana.
   Shift+D → CHEATS → Preview Talon Strike remains a separate visual-only test.
   See [Hero identity](docs/DECISIONS.md#hero-identity).
 
 - Playtest feedback (v0.4.104) — the owner found Falconer and Alchemist more engaging but very strong.
   Defer tuning. Compare each with its base hero at similar progression, including before the first
-  enchantment. Track turns to win, HP lost and reasons to choose the base kit.
+  special gem. Track turns to win, HP lost and reasons to choose the base kit.
   Falconer opens with one scouting pass around the enemy. Hunt brakes above the board, flashes the
   falcon's eye and sends a spark to the selected gem. Try targets on both sides and an immediate swap.
   On the third catch, check the enemy strike from a match and from Talon Strike. The latter should
   continue from the gem, with one falcon even on victory.
 
 - [Relics rework](docs/RELICS_REWORK.md#playtest-rules) is playable. All owned relics stay active.
-  Check whether Phantom Gloves, Twisted Compass and Blast Buckler change which swaps players choose.
-  Compatible enchants only unlock random offers. Players may skip a relic reward.
+  Check whether Blast Buckler changes which swaps players choose. Players may skip a relic reward.
 
 - [Special gems and Gemsmith](docs/CURRENT_STATE.md#special-gems-and-gemsmith) are playable.
-  Try Shift+D → Cheats → Play GEMSMITH on a new map, or Enchant gems for a free choice.
+  Try Shift+D → Cheats → Play GEMSMITH on a new map.
   Run stats separates triggered specials and blasted tiles from matches.
   In a 0.4.74 Huntress run the owner deliberately pursued enchanted gems. Explosions and synergies
   often came as surprises, and relics felt like incidental bonuses. Compare against the new placement effects.
@@ -118,7 +121,7 @@ Continue restores the last map checkpoint. Leaving a room discards progress sinc
 - The owner deferred [Orc weight transfer](docs/art/CHARACTER_MOTION.md#deferred-until-final-polish)
   to final polish. Continue with gameplay and mechanics.
 
-- [Gem Bag playtest](docs/CURRENT_STATE.md#gem-bag-playtest) replaces the second regular reward per act.
+- [Gem Bag trades](docs/CURRENT_STATE.md#gem-bag-playtest) are available at camp and the Gemsmith.
   From the map use Shift+D → Cheats → Reshape Gem Bag for a free trade. The book shows counts.
   Run stats includes each battle's starting bag, matched gems and manual cascades.
 
@@ -162,7 +165,10 @@ Continue restores the last map checkpoint. Leaving a room discards progress sinc
   shield rim during guard and the Crystal Burrower's two claws during its attack.
 - The Spider alternates its two hind legs. Check the Huntress's bow against her cloak and the
   Young Dragon's cheek against the near wing at full extension.
-- **Automated tests** — `npm.cmd test` passed 427 tests in 39 files at v0.4.133.
+- **Automated tests** — `npm.cmd test -- --silent --no-color` passed 564 tests in 46 files at v0.4.163.
+  Edge smoke coverage included starting all six styles, saving at the map, previewing and firing a
+  double Bomb, then recording a defeat. Knight also resumed through Continue after a page reload.
+  Full two-act balance across all styles remains unverified.
 
 ## How to Run the Game
 

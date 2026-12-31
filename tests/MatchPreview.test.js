@@ -17,8 +17,8 @@ describe('First wave preview', () => {
     const a = { r: 0, c: 1 };
     const b = { r: 1, c: 1 };
     const preview = () => previewSwap(combat, grid, a, b);
-    function start(type, relic, size = 3, hero = 'huntress', specialization) {
-        run.startNewRun(hero, specialization);
+    function start(type, relic, size = 3, hero = 'huntress', specialization, shapeRun = true) {
+        run.startNewRun(hero, specialization, { shapeRun });
         if (relic) run.addRelic(relic);
         grid = new GridData(3, size);
         const middle = type === 'MANA' ? 'POTION' : 'MANA';
@@ -43,7 +43,7 @@ describe('First wave preview', () => {
     });
 
     it('rotates a moved Sword, pays the Buckler once and leaves previews side-effect free', async () => {
-        start('SWORD', 'twisted_compass');
+        start('SWORD', 'twisted_compass', 3, 'huntress', undefined, false);
         run.addRelic('blast_buckler');
         grid.grid[1][1].special = true;
         grid.grid[0][1].type = 'SHIELD';
@@ -74,7 +74,7 @@ describe('First wave preview', () => {
     });
 
     it('charges only paid setups on the final move, including after a free same-type swap', async () => {
-        start('SWORD', 'phantom_gloves');
+        start('SWORD', 'phantom_gloves', 3, 'huntress', undefined, false);
         run.addRelic('crimson_hourglass');
         combat.currentMoves = 1;
         grid.grid[0][0].special = true;
@@ -110,7 +110,7 @@ describe('First wave preview', () => {
     });
 
     it('rejects a free setup at zero moves and counts only confirmed last-move Bleed', async () => {
-        start('SWORD', 'crimson_hourglass');
+        start('SWORD', 'crimson_hourglass', 3, 'huntress', undefined, false);
         combat.battleStats = new BattleStats(combat, run);
         const left = { r: 0, c: 0 };
         combat.currentMoves = 1;
@@ -439,7 +439,7 @@ describe('First wave preview', () => {
     });
 
     it('respects per-turn charges and does not apply random board conversions', () => {
-        start('COIN', 'golden_armor', 4);
+        start('COIN', 'golden_armor', 4, 'huntress', undefined, false);
         run.unlockMastery('coin_rare_midas_touch');
         const convert = vi.spyOn(grid, 'transmuteRandomGems');
         expect(preview()).toMatchObject({ randomConversion: true, player: { block: 6, gold: 4 } });
@@ -460,6 +460,20 @@ describe('First wave preview', () => {
         expect(result.moves).toBe(1);
         combat.bonusMoves = 99;
         expect(preview().moves).toBe(0);
+    });
+
+    it.each([11, 23])('stops blast damage after fatal Thorns on Overdose at %i Toxin', stacks => {
+        const { player, enemy } = start('POTION', null, 3, 'plague_doctor');
+        player.currentHP = 1;
+        enemy.currentHP = 27;
+        enemy.statusManager.applyStack('TOXIN', stacks);
+        enemy.statusManager.applyStack('THORNS', 1);
+        combat.resolveSpecials({
+            triggers: [{ shape: 'row' }], blasts: [{ type: 'POTION' }, { type: 'SWORD' }], toxin: 0
+        });
+        expect(player.isDead).toBe(true);
+        expect(enemy.currentHP).toBe(2);
+        expect(enemy.statusManager.getStack('TOXIN')).toBe(stacks - 11);
     });
 
     it('handles a Plague Doctor overdose and excludes invalid swaps', () => {

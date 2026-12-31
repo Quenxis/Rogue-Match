@@ -10,7 +10,7 @@ import { validGemBag } from '../logic/GemBag.js';
 import { validEnchants } from '../logic/SpecialGems.js';
 
 const KEY = 'rogue-match.run';
-const FORMAT = 1;
+const FORMAT = 2;
 const potions = new Map(Object.values(POTION_DATA).map(potion => [potion.id, potion]));
 const rooms = ['BATTLE', 'ELITE', 'BOSS', 'REST', 'SHOP', 'TREASURE', 'EVENT', 'VAULT', 'GEMSMITH'];
 const count = value => Number.isSafeInteger(value) && value >= 0;
@@ -31,6 +31,7 @@ function validMap({ currentActIndex, currentTier, map }) {
 
 function valid(save) {
     if (save?.format !== FORMAT || !Object.hasOwn(HEROES, save.selectedHeroId) || !validMap(save)) return false;
+    if (typeof save.shapeCascades !== 'boolean') return false;
     const { player, masteries, previousDraft, regularWins, specialization } = save;
     const loadout = heroLoadout(save.selectedHeroId, specialization);
     if (specialization !== undefined && specialization !== loadout.specialization) return false;
@@ -48,11 +49,11 @@ function valid(save) {
 
 // Only map boundaries are resumable. Store content IDs, never live objects or combat listeners.
 export function saveRun(run) {
-    if (run.shapeRun) return false;
     const { currentActIndex, currentTier, map, selectedHeroId, regularWins, previousDraft, player } = run;
     const save = {
         format: FORMAT, currentActIndex, currentTier, map, selectedHeroId, regularWins, previousDraft,
         specialization: run.specialization,
+        shapeCascades: run.shapeCascades,
         gemBag: run.gemBag,
         enchanted: run.enchanted,
         campBagUsed: run.campBagUsed,
@@ -102,6 +103,8 @@ export function readSlot() {
 export function restoreRun(run, save) {
     if (!valid(save)) return false;
     run.resetRun();
+    run.shapeRun = true;
+    run.shapeCascades = save.shapeCascades;
     run.lastCheckpoint = JSON.stringify(save);
     run.selectedHeroId = save.selectedHeroId;
     const legacy = save.selectedHeroId === 'warrior' && save.specialization === undefined;
@@ -145,7 +148,6 @@ export function finishBattle(run, combat, outcome) {
 
 export function clearRun(run, outcome) {
     if (outcome) archiveRun(run, outcome);
-    if (run.shapeRun) return;
     try {
         if (run.lastCheckpoint !== null && localStorage.getItem(KEY) === run.lastCheckpoint) {
             localStorage.removeItem(KEY);

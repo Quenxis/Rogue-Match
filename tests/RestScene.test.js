@@ -43,7 +43,7 @@ describe('RestScene double-click guard (B14)', () => {
     }
 
     it('keeps camp offers after backing out and spends the action as soon as the trade commits', () => {
-        runManager.startNewRun();
+        runManager.startNewRun('warrior', 'knight', { shapeRun: false });
         const { scene, buttons } = campStub();
         scene.openBag();
         const offers = scene.bagOffers;
@@ -66,7 +66,7 @@ describe('RestScene double-click guard (B14)', () => {
     });
 
     it('allows all six pilot choices, preserves cancellation and spends one trade across both acts', () => {
-        runManager.startNewRun('warrior', 'knight', { shapeRun: true });
+        runManager.startNewRun('warrior', 'knight');
         const { scene, buttons } = campStub();
         const before = { ...runManager.gemBag };
         scene.openBag();
@@ -93,7 +93,7 @@ describe('RestScene double-click guard (B14)', () => {
     });
 
     it('keeps unused camp access for act II and disables illegal add and remove choices', () => {
-        runManager.startNewRun('warrior', 'knight', { shapeRun: true });
+        runManager.startNewRun('warrior', 'knight');
         runManager.startNextAct();
         Object.assign(runManager.gemBag, { SWORD: 8, POTION: 5, COIN: 5 });
         const { scene, buttons } = campStub();

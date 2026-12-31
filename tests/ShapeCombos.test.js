@@ -127,7 +127,7 @@ describe('Experiment A2', () => {
         expect(new Set(cleared.map(t => t.id))).toEqual(ids(result.special));
     });
 
-    it('edits the effect in place, rejecting automatic matches, locked cells and normal runs', () => {
+    it('edits the effect in place, rejecting automatic matches, locked cells and legacy runs', () => {
         const gem = grid.grid[0][0];
         expect(paintDebugGem(grid, 0, 0, '', 'bomb')).toBeNull();
         expect(gem).toMatchObject({ type: 'MANA', id: '0-0', special: 'bomb' });

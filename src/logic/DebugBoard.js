@@ -3,7 +3,7 @@ import { SHAPES } from './ShapeGems.js';
 
 // Shift+D only. A null row edits the next refill in a column, never the run's Gem Bag.
 export function paintDebugGem(grid, r, c, type, special) {
-    if (!grid.shapeRun || grid.isDestroyed || grid.pendingResolution) return 'Wait for an idle experiment board.';
+    if (!grid.shapeRun || grid.isDestroyed || grid.pendingResolution) return 'Wait for an idle board.';
     if (!Number.isInteger(c) || c < 0 || c >= grid.cols || (type && !bagTypes.includes(type))
         || (special && !Object.hasOwn(SHAPES, special))) return 'Invalid gem.';
     if (r === null) {

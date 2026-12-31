@@ -30,6 +30,7 @@ describe('RewardScene (B4)', () => {
     });
 
     it('offers the bag on each second victory and enchants on the third win of Act I', () => {
+        runManager.startNewRun('warrior', 'knight', { shapeRun: false });
         const offers = [];
         const bags = [];
         const enchants = [];
@@ -55,8 +56,8 @@ describe('RewardScene (B4)', () => {
         expect(runManager.regularWins).toBe(0);
     });
 
-    it.each([[0, 1], [1, 6]])('gives supplies on the second regular pilot win in act index %i', (act, wins) => {
-        runManager.startNewRun('warrior', 'knight', { shapeRun: true });
+    it.each([[0, 1], [1, 6]])('gives supplies on the second regular win in act index %i', (act, wins) => {
+        runManager.startNewRun('warrior', 'knight');
         if (act) runManager.startNextAct();
         const plan = rewardService.victoryPlan('BATTLE', wins, act, 1);
         expect(plan).toEqual({ mastery: false });

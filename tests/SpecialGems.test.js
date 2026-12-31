@@ -8,7 +8,7 @@ const board = n => Array.from({ length: n }, (_, r) =>
     Array.from({ length: n }, (_, c) => new GridItem('POTION', r + '-' + c)));
 
 describe('Enchanted gems', () => {
-    beforeEach(() => run.startNewRun('huntress'));
+    beforeEach(() => run.startNewRun('huntress', undefined, { shapeRun: false }));
     afterEach(() => {
         vi.restoreAllMocks();
         run.resetRun();

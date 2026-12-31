@@ -13,8 +13,8 @@ describe('A1 special gems', () => {
     let grid;
     let combat;
 
-    function start(rows, experiment = true) {
-        run.startNewRun('warrior', 'knight', { shapeRun: experiment });
+    function start(rows, shapeRun = true) {
+        run.startNewRun('warrior', 'knight', { shapeRun });
         grid = shotGrid(cells(rows));
         vi.spyOn(grid, 'settleGrid').mockResolvedValue();
         combat = new CombatManager({ gridLogic: grid, time: { delayedCall: vi.fn() } }, { enemyId: 'dragon' });
@@ -146,7 +146,34 @@ describe('A1 special gems', () => {
         expect(grid.grid.flat().some(t => t.infected)).toBe(false);
     });
 
-    it.each([[true, 0], [false, 1]])('skips non-player waves and normal games (%s, wave %i)', async (mode, wave) => {
+    const conversions = [[true, true], [true, false], [false, true]];
+    it.each(conversions)('checks conversion, player %s and auto creation %s', async (playerAction, enabled) => {
+        start(['ppsp']);
+        run.shapeCascades = enabled;
+        await grid.transmuteRandomGems(1, 'POTION', { playerAction });
+        expect(grid.grid[0].filter(item => item.special === 'row')).toHaveLength(playerAction && enabled ? 1 : 0);
+        expect(combat.currentMoves).toBe(3);
+    });
+
+    it.each([true, false])('allows a real match after targeted removal with cascades %s', async enabled => {
+        start(['sscs']);
+        run.shapeCascades = enabled;
+        // Resolve the first fall, then inspect the beam before the next random refill.
+        grid.settleGrid.mockImplementationOnce(Object.getPrototypeOf(grid).settleGrid);
+        grid.debugDrops = new Map([[2, { type: 'SWORD' }]]);
+        await grid.removeGem({ r: 0, c: 2, id: '0-2' });
+        expect(grid.grid[0].filter(item => item.special === 'row')).toHaveLength(enabled ? 1 : 0);
+        expect(combat.currentMoves).toBe(3);
+    });
+
+    it('anchors a separate four on the second Double Draw pair', () => {
+        start(['ssss', 'bmcb']);
+        const second = { r1: 0, c1: 3, r2: 1, c2: 3 };
+        const swap = { r1: 1, c1: 0, r2: 1, c2: 1, second };
+        expect(shapeCreations(grid.findMatches(), swap)).toEqual([{ special: 'row', r: 0, c: 3, type: 'SWORD' }]);
+    });
+
+    it.each([[true, 0], [false, 1]])('skips non-player waves and legacy runs (%s, wave %i)', async (mode, wave) => {
         start(['ssss'], mode);
         await grid.resolveCascade(grid.findMatches(), !!wave, wave);
         expect(grid.grid[0].every(t => t.type === 'EMPTY')).toBe(true);

@@ -276,6 +276,7 @@ export class SkillSystem {
                 if (window.grid && window.grid.transmuteRandomGems) {
                     this.isTransmuting = true;
                     window.grid.transmuteRandomGems(data.transmuteCount, GEM_TYPES.POTION, {
+                        playerAction: true,
                         preModificationCallback: async (targets) => {
                             await new Promise(resolve => {
                                 let settled = false;

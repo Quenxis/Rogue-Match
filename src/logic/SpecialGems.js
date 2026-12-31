@@ -1,6 +1,6 @@
 import { BLOODSTONE } from '../core/Constants.js';
 import { bagTypes } from './GemBag.js';
-import { SHAPES, SHAPE_TOOLS, shapeCombo, shapeCreations } from './ShapeGems.js';
+import { SHAPES, SHAPE_TOOLS, shapeCombo, shapeCreations, swappedCells } from './ShapeGems.js';
 
 export const SPECIALS = {
     SWORD: { name: 'Flaming Sword', color: 0xff7946, description: 'Burn through the entire row.' },
@@ -118,7 +118,7 @@ export function planSpecials(board, matches, compassSwap = null, shapes = null) 
     const swap = shapes?.swap;
     if (swap && !swap.exchange) {
         // A moved special outside a match earns its blast value, never a match bonus.
-        for (const [r, c] of [[swap.r1, swap.c1], [swap.r2, swap.c2]]) {
+        for (const { r, c } of swappedCells(swap)) {
             if (SHAPES[board[r][c].special]) visit(r, c, false);
         }
     }
@@ -135,7 +135,7 @@ export function planSpecials(board, matches, compassSwap = null, shapes = null) 
     }
     const plan = { blasts, unlocks, triggers, toxin };
     if (combo) plan.combo = combo;
-    if (shapes?.create) plan.creations = shapeCreations(matches, swap);
+    if (shapes?.create) plan.creations = shapeCreations(matches, swap, shapes.placement);
     return plan;
 }
 

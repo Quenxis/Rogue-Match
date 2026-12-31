@@ -1,5 +1,4 @@
 // The gem keeps its base resource. Its special field names the blast geometry.
-export const EXPERIMENT_NAME = 'Experiment A4';
 export const SHAPES = {
     row: {
         name: 'Horizontal Blast', recipe: '4 across', color: 0xffae55,
@@ -23,6 +22,13 @@ export const SHAPE_TOOLS = { row: 'SWORD', column: 'MANA', bomb: 'BOW' };
 
 export function movesSpecial(a, b) {
     return !!(SHAPES[a.special] || SHAPES[b.special]);
+}
+
+export function swappedCells(swap) {
+    if (!swap) return [];
+    if (swap.exchange) return [swap.exchange];
+    const pairs = swap.second ? [swap, swap.second] : [swap];
+    return pairs.flatMap(({ r1, c1, r2, c2 }) => [{ r: r1, c: c1 }, { r: r2, c: c2 }]);
 }
 
 // Only the two directly exchanged gems can combine. All other triggers keep their own footprints.
@@ -95,11 +101,10 @@ function matchLines(matches) {
 }
 
 // One reward per intersecting set of lines. Prefer a Nova over a Bomb over a beam.
-export function shapeCreations(matches, swap) {
+export function shapeCreations(matches, swap, placement) {
     const result = [];
-    const moved = ({ r, c }) => swap && (swap.exchange
-        ? r === swap.exchange.r && c === swap.exchange.c
-        : (r === swap.r1 && c === swap.c1) || (r === swap.r2 && c === swap.c2));
+    const cells = placement ? [placement] : swappedCells(swap);
+    const moved = ({ r, c }) => cells.some(cell => r === cell.r && c === cell.c);
     const remaining = new Set(matchLines(matches));
     for (const first of remaining) {
         remaining.delete(first);

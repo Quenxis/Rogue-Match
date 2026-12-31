@@ -54,7 +54,7 @@ function openReward(data) {
 
 describe('Enchanting gems', () => {
     beforeEach(() => {
-        runManager.startNewRun('warrior');
+        runManager.startNewRun('warrior', 'knight', { shapeRun: false });
         vi.spyOn(runManager, 'completeLevel').mockImplementation(() => {});
     });
     afterEach(() => vi.restoreAllMocks());

@@ -20,6 +20,7 @@ afterEach(() => {
 
 describe('Route offers', () => {
     it('filters incompatible and legacy prizes, including shop reserve and named event rewards', () => {
+        run.startNewRun('huntress', undefined, { shapeRun: false });
         const [shop, event] = run.map[0];
         const stale = ['mana_battery', 'golden_idol', 'blast_buckler', 'cracked_shield'];
         Object.assign(shop, { type: 'SHOP', stock: stale });
@@ -51,6 +52,7 @@ describe('Route offers', () => {
     });
 
     it('never forces a risky relic from a blind prize even with only majors and gloves left', () => {
+        run.startNewRun('huntress', undefined, { shapeRun: false });
         run.enchanted.SWORD = 1;
         const avoid = ['crimson_hourglass', 'greed_pact', 'twisted_compass', 'phantom_gloves'];
         for (const id of run.getAvailableRelicIds()) if (!avoid.includes(id)) run.addRelic(id);

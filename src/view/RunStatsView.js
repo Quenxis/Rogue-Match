@@ -1,4 +1,3 @@
-import { EXPERIMENT_NAME } from '../logic/ShapeGems.js';
 import { runManager } from '../core/RunManager.js';
 import { readRun } from '../core/RunSave.js';
 import { recentRuns, totals, validBattles } from '../core/RunStats.js';
@@ -16,7 +15,6 @@ function reports() {
     const run = runManager.selectedHeroId ? runManager : readRun();
     if (run && !run.runOutcome) {
         rows.unshift({
-            shapeRun: run.shapeRun,
             hero: run.selectedHeroId, specialization: run.specialization,
             outcome: 'In progress', battles: validBattles(run.battles), relicStats: run.relicStats
         });
@@ -97,7 +95,7 @@ export function battleReport(battles) {
 function title(run) {
     const count = run.battles.length;
     const version = run.battles.at(-1)?.version;
-    const hero = run.shapeRun ? EXPERIMENT_NAME + ' · Knight' : heroLabel(run.hero, run.specialization);
+    const hero = heroLabel(run.hero, run.specialization);
     return `${hero} · ${run.outcome}`
         + ` · ${count} ${count === 1 ? 'fight' : 'fights'}`
         + (version ? ` · v${version}` : '');

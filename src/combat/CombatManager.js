@@ -437,7 +437,7 @@ export class CombatManager {
             this.events.emit(EVENTS.TOXIN_APPLIED);
             this.checkToxinOverdose(true);
         }
-        if (counts.SWORD && !e.isDead) e.takeDamage(counts.SWORD * 2, p);
+        if (counts.SWORD && !e.isDead && !p.isDead) e.takeDamage(counts.SWORD * 2, p);
         if (counts.BOW && !e.isDead && !p.isDead) e.takeDamage(counts.BOW, p, { isPiercing: true });
         if (triggers.length) {
             this.logger.log(`Special gems: ${triggers.length} triggered, ${blasts.length} extra tiles cleared.`, 'info');
@@ -824,7 +824,7 @@ export class CombatManager {
 
         if (fromSpecial || runManager.hasRelic('corrupted_flask')) {
             let stacks = this.enemy.statusManager.getStack(STATUS_TYPES.TOXIN);
-            while (stacks >= 12) {
+            while (stacks >= 12 && !this.player.isDead && !this.enemy.isDead) {
                 this.logger.log(`OVERDOSE! Exploded for 25 True Damage!`, 'relic');
                 const damage = 25;
 

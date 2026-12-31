@@ -17,8 +17,8 @@ describe('Huntress shots', () => {
     ];
     const plans = skill => [...shotOptions(cm, skill)];
     const five = () => plans(double).find(plan => plan.matches.length === 5);
-    function start(rows) {
-        run.startNewRun('huntress');
+    function start(rows, shapeRun = true) {
+        run.startNewRun('huntress', undefined, { shapeRun });
         grid = shotGrid(rows);
         vi.spyOn(grid, 'settleGrid').mockResolvedValue();
         cm = new CombatManager({ gridLogic: grid, time: { delayedCall: vi.fn() } }, { enemyId: 'dragon' });
@@ -165,6 +165,23 @@ describe('Huntress shots', () => {
         expect(cm.currentMoves).toBe(2);
     });
 
+    it('fires the second Double Draw special outside the match in preview and combat', async () => {
+        start([['MANA', 'BOW', 'BOW', 'COIN'], ['BOW', 'SHIELD', 'MANA', 'BOW']]);
+        grid.grid[0][3].special = 'row';
+        const plan = plans(double).find(p => p.matches.length === 4 && p.pairs[1][0].c === 3);
+        const preview = previewShot(cm, grid, plan);
+        expect(preview.special.triggers).toMatchObject([{ r: 1, c: 3, shape: 'row' }]);
+        expect(preview.special.blasts).toHaveLength(4);
+        expect(preview.special.combo).toBeUndefined();
+        expect(grid.grid[0][3].special).toBe('row');
+        skills.execute(double);
+        expect(skills.execute(double, plan)).toBe(true);
+        await grid.pendingResolution;
+        expect(grid.grid[1].every(item => item.type === 'EMPTY')).toBe(true);
+        expect(grid.grid[0].filter(item => item.special === 'row')).toHaveLength(1);
+        expect(cm.currentMoves).toBe(2);
+    });
+
     it('rejects independent triples, but allows a non-weapon five', () => {
         start(draw.map(row => row.map(type => type === 'BOW' ? 'POTION' : type)));
         expect(five().perfect).toBe(true);
@@ -178,7 +195,7 @@ describe('Huntress shots', () => {
             ['COIN', 'SWORD', 'POTION', 'COIN'],
             ['MANA', 'SHIELD', 'POTION', 'SWORD'],
             ['SHIELD', 'SWORD', 'COIN', 'MANA']
-        ]);
+        ], false);
         run.addRelic('twisted_compass');
         grid.grid[3][1].special = true;
         const shot = plans(double).find(plan => plan.pairs[0][0].id === '0-2' && plan.pairs[0][1].id === '0-3'

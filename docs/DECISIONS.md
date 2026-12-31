@@ -1,12 +1,24 @@
 # Rogue-Match — Design & Project Decisions
 
-Recorded from owner directives through the v0.4.133 hero identity playtest.
+Recorded from owner directives through the A4 integration.
 
 Per `AGENTS.md`, the human project owner is the final authority on game direction, core gameplay, art direction, scope, priorities, and major architectural changes.
 
 ---
 
 ## 1. Decided by Owner
+
+### Special gems after A4
+
+Adopt [A1–A4](../HANDOFF.md#special-gems-in-new-run) in New run for every playable style.
+Special gems come from board patterns and can combine. Gem Bag trades change draw weights.
+The Gemsmith keeps the puzzle and awards Gold with an optional trade. Camp allows one targeted
+trade per run. Retire permanent enchantments, Midas Touch, Twisted Compass and Phantom Gloves
+from the playable pool. These rules supersede the earlier gem progression notes below.
+Use fresh format 2 checkpoints without migrating unfinished runs. Keep combat history.
+
+Quick Hands belongs to Knight as a rare specialization Mastery in the future progression design.
+The integration leaves the current Mastery system in place.
 
 ### UI review after hero identity
 
@@ -37,7 +49,7 @@ Reviewers should distinguish intentional changes within that scope from unintend
 
 | Decision | Outcome & Implementation Status | Evidence |
 | :--- | :--- | :--- |
-| **Mastery pacing** | Draft on odd regular wins across acts. Replace the second regular reward in each act with a bag trade and the third in Act I with enchantment. Elites offer a relic. The Act I boss offers a relic followed by a draft. | `src/logic/RewardService.js`, `tests/RewardScene.test.js` |
+| **Mastery pacing** | Draft on odd regular wins across acts. The second regular win per act grants supplies and the third in Act I pays Gold only. Elites offer a relic. The Act I boss offers a relic followed by a draft. | `src/logic/RewardService.js`, `tests/RewardScene.test.js` |
 | **Campfire** | Choose healing, one Mastery upgrade or a Gem Bag trade. Only one camp trade per run. | `src/scenes/RestScene.js`, `tests/RestScene.test.js` |
 | **Thorns vs. full Block** | Thorns keep firing even when an incoming attack is fully absorbed by Block (`actualDamage === 0`), provided the defender survives. **Implemented.** | `src/combat/entities/Entity.js`, `src/combat/StatusEffectManager.js` (`bf7058e`), `tests/Entity.test.js` |
 | **`thief` event encounter** | Redirected `'thief'` in `events.json` (`mysterious_stranger`) to `'slime'` for now; the `mysterious_stranger` event remains design-unfinished. **Implemented.** | `src/data/events.json` (`5fc50a0`), `tests/EventData.test.js` |

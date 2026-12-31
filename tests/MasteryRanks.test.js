@@ -21,7 +21,7 @@ describe('Campfire training', () => {
         const grid = new GridData(4, 4);
         grid.initialize();
         const id = 'coin_rare_midas_touch';
-        run.startNewRun('warrior');
+        run.startNewRun('warrior', undefined, { shapeRun: false });
         run.unlockMastery(id);
         masteries.upgrade(id);
         masteries.upgrade(id);
@@ -60,7 +60,7 @@ describe('Campfire training', () => {
 
     it('has three distinct previews per card and never modifies a draft card', () => {
         for (const card of masteries.traits.values()) {
-            run.startNewRun(card.heroId ?? 'warrior');
+            run.startNewRun(card.heroId ?? 'warrior', undefined, { shapeRun: card.id !== 'coin_rare_midas_touch' });
             run.unlockMastery(card.id);
             const descriptions = new Set([card.description]);
             for (const rank of [2, 3]) {

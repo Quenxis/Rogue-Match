@@ -47,7 +47,7 @@ describe('Gem Bag', () => {
     });
 
     it('offers the bag only on the second regular win per act and keeps the bag across acts', () => {
-        run.startNewRun();
+        run.startNewRun('warrior', 'knight', { shapeRun: false });
         tradeGem(run.gemBag, ['COIN'], 'COIN', 'MANA');
         for (const act of [0, 1]) {
             if (act) run.startNextAct();

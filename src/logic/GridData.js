@@ -299,8 +299,9 @@ export class GridData {
         if (!this.isDestroyed && !this.hasPossibleMoves()) await this.reshuffle();
     }
 
-    handleMatchResolution(matches, directSwap = false, swap = null) {
-        return this.waitForResolution(this.resolveCascade(matches, directSwap, directSwap ? 1 : 0, swap));
+    handleMatchResolution(matches, directSwap = false, swap = null, options = {}) {
+        const wave = this.resolveCascade(matches, directSwap, directSwap ? 1 : 0, swap, options);
+        return this.waitForResolution(wave);
     }
 
     async waitForResolution(pending) {
@@ -324,7 +325,8 @@ export class GridData {
         this.grid[r2][c2] = stone;
         EventBus.emit(EVENTS.BLOODSTONE_MOVED, { r1, c1, r2, c2 });
         const hits = this.findMatches();
-        return hits.length ? this.handleMatchResolution(hits) : this.waitForResolution(this.finishSetup());
+        if (!hits.length) return this.waitForResolution(this.finishSetup());
+        return this.handleMatchResolution(hits, false, null, { playerAction: true, placement: start });
     }
 
     // A confirmed Double Draw is one paid swap event and one wave, with no intermediate resolution.
@@ -348,26 +350,27 @@ export class GridData {
     }
 
     bloodPath(path) {
-        return this.waitForResolution(this.resolveCascade(path.tiles, false, 0, null, null, path));
+        return this.waitForResolution(this.resolveCascade(path.tiles, false, 0, null, { path, playerAction: true }));
     }
 
-    // A targeted removal can trigger enchantments and gravity, but is neither a swap nor a match.
+    // A targeted removal can trigger special gems and gravity, but is neither a swap nor a match.
     async removeGem({ r, c, id }) {
         const tile = this.getItemAt(r, c);
         if (this.isDestroyed || this.pendingResolution || !tile || tile.id !== id || tile.isLocked
             || tile.isTrash || tile.type === BLOODSTONE.type || tile.type === ITEM_TYPES.EMPTY) return false;
         const removed = { r, c, id, type: tile.type };
-        await this.waitForResolution(this.resolveCascade([], false, 0, null, removed));
+        await this.waitForResolution(this.resolveCascade([], false, 0, null, { removed, playerAction: true }));
         return true;
     }
 
     async resolveCascade(matches, directSwap = false, swapWave = directSwap ? 1 : 0,
-        swap = null, removed = null, path = null) {
+        swap = null, { removed = null, path = null, placement, playerAction = swapWave > 0 } = {}) {
         matches = matches.concat(this.checkAdjacentTrash(matches));
         const cleared = removed ? [removed] : matches;
         const compass = directSwap && runManager.hasRelic('twisted_compass');
-        const shapes = this.shapeRun && swapWave > 0
-            ? { swap, create: directSwap || runManager.shapeCascades !== false } : null;
+        // Skills can cause real matches without spending a swap or earning swap-only bonuses.
+        const create = directSwap || !!placement || runManager.shapeCascades;
+        const shapes = this.shapeRun && playerAction && !removed && !path ? { swap, placement, create } : null;
         const special = planSpecials(this.grid, cleared, compass ? swap : null, shapes);
         for (const { r, c } of special.unlocks) {
             const item = this.grid[r][c];
@@ -421,10 +424,10 @@ export class GridData {
             this.grid[r][c] = item;
             EventBus.emit(EVENTS.GRID_ITEM_UPDATED, { item, createdAt: { r, c } });
         }
-        await this.settleGrid(special.blasts, swapWave);
+        await this.settleGrid(special.blasts, swapWave, playerAction);
     }
 
-    async settleGrid(blasts, swapWave) {
+    async settleGrid(blasts, swapWave, playerAction) {
         // Existing and incoming gems fall as one stack in each column.
         this.applyGravity();
         this.refill(blasts);
@@ -439,7 +442,7 @@ export class GridData {
             // CRITICAL: Tell the View to animate these matches!
             // EventBus.emit(EVENTS.MATCHES_FOUND, { matches: newMatches }); // MOVED to handleMatchResolution logic
 
-            await this.resolveCascade(newMatches, false, swapWave ? swapWave + 1 : 0);
+            await this.resolveCascade(newMatches, false, swapWave ? swapWave + 1 : 0, null, { playerAction });
         } else {
             // MATCHING SETTLED - CHECK FOR DEADLOCK
             if (!this.hasPossibleMoves()) {
@@ -741,7 +744,7 @@ export class GridData {
                     const id = `item_${idCounter++}_${r}_${c}`;
                     const newItem = plain[c] > 0
                         ? new GridItem(randomType, id) : this.drawnGem(randomType, id);
-                    // Shift+D sets at most one override per column in the current experiment fight.
+                    // Shift+D sets at most one override per column in the current fight.
                     const forced = this.shapeRun && this.debugDrops?.get(c);
                     if (forced) {
                         newItem.type = forced.type || randomType;
@@ -930,7 +933,7 @@ export class GridData {
         if (selected.length > 0 && !options?.duringMatch) {
             const matches = this.findMatches();
             if (matches.length > 0) {
-                await this.handleMatchResolution(matches);
+                await this.handleMatchResolution(matches, false, null, { playerAction: !!options.playerAction });
             }
         }
 

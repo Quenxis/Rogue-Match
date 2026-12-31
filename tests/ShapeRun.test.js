@@ -1,5 +1,7 @@
 import { runManager as run } from '../src/core/RunManager.js';
 import { clearRun, readRun, restoreRun, saveRun } from '../src/core/RunSave.js';
+import { recentRuns } from '../src/core/RunStats.js';
+import { HEROES, ALTERNATES } from '../src/data/heroes.js';
 import { rewardService } from '../src/logic/RewardService.js';
 import { enchant, enchantOffers } from '../src/logic/SpecialGems.js';
 import { offerGemTrade, validGemBag } from '../src/logic/GemBag.js';
@@ -8,44 +10,90 @@ globalThis.Phaser ??= { Scene: class {}, GameObjects: { Container: class {} } };
 const { GemsmithScene } = await import('../src/scenes/GemsmithScene.js');
 const { showRunResult } = await import('../src/view/RunSummary.js');
 
-const startExperiment = () => run.startNewRun('warrior', 'knight', { shapeRun: true });
+const startKnight = () => run.startNewRun('warrior', 'knight');
 
-describe('Special gem experiment', () => {
+describe('Special gems in normal runs', () => {
     afterEach(() => {
         run.resetRun();
         vi.unstubAllGlobals();
     });
 
-    it.each(['Victory', 'Defeat', 'Event defeat'])('keeps %s transient and Continue intact', outcome => {
+    beforeEach(() => {
         const storage = new Map();
         vi.stubGlobal('localStorage', {
             getItem: key => storage.get(key) ?? null,
             setItem: (key, value) => storage.set(key, value),
             removeItem: key => storage.delete(key)
         });
-        run.startNewRun('huntress', 'falconer');
-        expect(saveRun(run)).toBe(true);
-        const saved = new Map(storage);
-        startExperiment();
+    });
+
+    const styles = Object.entries(HEROES).flatMap(([id, hero]) =>
+        [hero, ALTERNATES[id]].map(kit => ({ id, kit, name: kit.styleName })));
+    it.each(styles)('restores shape rules and loadout for $name in Act II', ({ id, kit }) => {
+        run.startNewRun(id, kit.specialization);
+        expect(run.shapeRun).toBe(true);
+        expect(run.shapeCascades).toBe(true);
         run.shapeCascades = false;
+        run.campBagUsed = true;
+        Object.assign(run.gemBag, { SWORD: 7, POTION: 5 });
         run.startNextAct();
+        expect(run.shapeCascades).toBe(false);
+        expect(saveRun(run)).toBe(true);
+        const saved = readRun();
+        run.resetRun();
+        expect(restoreRun(run, saved)).toBe(true);
         expect(run.shapeRun).toBe(true);
         expect(run.shapeCascades).toBe(false);
+        expect(run.selectedHeroId).toBe(id);
+        expect(run.specialization).toBe(kit.specialization);
+        expect(run.player.deck).toEqual(kit.skills);
+        expect(run.currentActIndex).toBe(1);
+        expect(run.gemBag).toMatchObject({ SWORD: 7, POTION: 5 });
+        expect(run.campBagUsed).toBe(true);
+        expect(saveRun(run)).toBe(true);
+    });
+
+    it('ignores old checkpoints without deleting them or the history', () => {
+        startKnight();
+        expect(saveRun(run)).toBe(true);
+        const old = { ...readRun(), format: 1 };
+        const key = 'rogue-match.run';
+        localStorage.setItem(key, JSON.stringify(old));
+        localStorage.setItem('rogue-match.combat-history', JSON.stringify([{ hero: 'huntress', outcome: 'Victory' }]));
+        expect(readRun()).toBeNull();
+        expect(restoreRun(run, old)).toBe(false);
         expect(saveRun(run)).toBe(false);
+        clearRun(run);
+        expect(localStorage.getItem(key)).toBe(JSON.stringify(old));
+        expect(recentRuns()[0].hero).toBe('huntress');
+    });
+
+    it.each(['Victory', 'Defeat', 'Event defeat'])('archives %s once and protects a newer slot', outcome => {
+        run.startNewRun('huntress', 'falconer');
+        expect(saveRun(run)).toBe(true);
+        const checkpoint = readRun();
+        startKnight();
+        expect(saveRun(run)).toBe(true);
+        const newer = readRun();
+        expect(restoreRun(run, checkpoint)).toBe(true);
+        expect(saveRun(run)).toBe(false);
+        clearRun(run, outcome);
         clearRun(run, outcome);
         const scene = { start: vi.fn() };
         showRunResult({ scene }, run);
         const { summary } = scene.start.mock.calls[0][1];
-        expect(summary).toMatchObject({ shapeRun: true, specialization: 'knight', report: { shapeRun: true, outcome } });
-        expect(run.shapeRun).toBe(false);
+        expect(summary).toMatchObject({ specialization: 'falconer', report: { hero: 'huntress', outcome } });
+        expect(recentRuns()).toEqual([summary.report]);
         expect(run.shapeCascades).toBe(true);
-        expect(storage).toEqual(saved);
+        expect(readRun()).toEqual(newer);
         expect(restoreRun(run, readRun())).toBe(true);
-        expect(run.specialization).toBe('falconer');
+        expect(run.specialization).toBe('knight');
+        clearRun(run);
+        expect(readRun()).toBeNull();
     });
 
-    it('uses shape blasts instead of permanent enchant sources only in the pilot', () => {
-        startExperiment();
+    it('uses shape blasts instead of permanent enchant sources by default', () => {
+        startKnight();
         expect(rewardService.victoryPlan('BATTLE', 2, 0, 2)).toEqual({ mastery: false, goldOnly: true });
         expect(enchantOffers(run, 2, true)).toEqual([]);
         expect(enchant(run, 'SWORD', 2)).toBe(0);
@@ -55,7 +103,7 @@ describe('Special gem experiment', () => {
             expect(run.getAvailableRelicIds()).not.toContain(id);
             expect(run.addRelic(id)).toBe(false);
         }
-        run.startNewRun('warrior', 'knight');
+        run.startNewRun('warrior', 'knight', { shapeRun: false });
         expect(run.getAvailableRelicIds()).not.toContain('blast_buckler');
         expect(enchant(run, 'SWORD', 2)).toBe(2);
         expect(run.unlockMastery('coin_rare_midas_touch')).toBe(true);
@@ -63,7 +111,7 @@ describe('Special gem experiment', () => {
     });
 
     function forgeRoom(count) {
-        startExperiment();
+        startKnight();
         const node = run.map[0][0];
         node.type = 'GEMSMITH';
         run.enterNode(node);
@@ -134,7 +182,7 @@ describe('Special gem experiment', () => {
         expect(room.scene.start).not.toHaveBeenCalled();
         room.finish();
         expect(run.player.gold).toBe(gold + 45);
-        run.startNewRun('warrior', 'knight');
+        run.startNewRun('warrior', 'knight', { shapeRun: false });
         expect(rewardService.forgeTradeGold(3)).toBeNull();
     });
 });

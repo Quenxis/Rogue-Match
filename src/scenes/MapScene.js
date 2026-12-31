@@ -1,4 +1,3 @@
-import { EXPERIMENT_NAME } from '../logic/ShapeGems.js';
 import { primaryPress } from '../view/PointerInput.js';
 import { backdrop, caption, crest } from '../view/RouteUI.js';
 import { showRunResult } from '../view/RunSummary.js';
@@ -302,10 +301,6 @@ export class MapScene extends Phaser.Scene {
     saveCheckpoint() {
         const saved = saveRun(runManager);
         this.checkpointSaved = saved;
-        if (runManager.shapeRun) {
-            this.saveLabel.setText(EXPERIMENT_NAME + '   ·   No saves or history').setColor('#ffdb8d');
-            return;
-        }
         this.saveLabel.setText(saved ? '✓  Run saved' : 'Could not save this run')
             .setColor(saved ? '#c1e6d1' : '#ffba85');
         this.tweens.killTweensOf(this.saveLabel);
