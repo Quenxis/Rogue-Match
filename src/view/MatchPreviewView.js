@@ -1,8 +1,10 @@
-import { QUIVER, SKILL_DATA } from '../core/Constants.js';
+import { BLOODSTONE, QUIVER, SKILL_DATA } from '../core/Constants.js';
 import { previewSwap, previewStrike } from '../combat/MatchPreview.js';
 import { shapeTargets, SPECIALS } from '../logic/SpecialGems.js';
 import { SHAPES } from '../logic/ShapeGems.js';
 import { gemTexture } from './SpecialGemArt.js';
+import { drawFocus, drawGroups, previewGroups } from './MovePreviewArt.js';
+import { blastColor } from './BlastArt.js';
 import { runManager } from '../core/RunManager.js';
 
 const label = key => key === 'currentHP' ? 'HP' : key[0].toUpperCase() + key.slice(1).toLowerCase().replace('_', ' ');
@@ -23,12 +25,49 @@ export class MatchPreviewView {
     constructor(view) {
         this.view = view;
         this.scene = view.scene;
+        this.hidden = new Map();
+        this.projected = new Map();
     }
 
-    clear() {
+    // Keep the live sprite and hit area in place. Zero alpha would disable Phaser hit testing.
+    conceal(sprite) {
+        if (!this.hidden.has(sprite)) this.hidden.set(sprite, sprite.alpha);
+        sprite.setAlpha(0.001);
+    }
+
+    select({ r, c, sprite }) {
+        const { scene, view } = this;
+        const fx = scene.add.graphics();
+        this.selection = scene.add.container(0, 0, [fx]);
+        view.tokenContainer.add(this.selection);
+        drawFocus(fx, view, { r, c }, true);
+        const tile = scene.gridLogic.getItemAt(r, c);
+        if (tile.isLocked || tile.isTrash || tile.type === BLOODSTONE.type) return;
+        this.conceal(sprite);
+        const { x, y, scaleX, texture } = sprite;
+        const shadow = scene.add.image(x + 1, y + 5, texture.key).setTintFill(0).setAlpha(0.72);
+        const raised = scene.add.image(x, y - 3.5, texture.key);
+        this.selection.add([shadow.setScale(scaleX * 1.03), raised.setScale(scaleX * 1.034)]);
+    }
+
+    clear(deselect = false) {
         this.scene.combatView?.brewPanel?.highlight();
         this.root?.destroy();
         this.root = null;
+        this.projection?.destroy();
+        this.projection = null;
+        this.projected.clear();
+        for (const [sprite, alpha] of this.hidden) {
+            if (!deselect && sprite === this.view.selectedTile?.sprite) continue;
+            if (sprite.active) sprite.setAlpha(alpha);
+            this.hidden.delete(sprite);
+        }
+        if (deselect) {
+            this.selection?.destroy();
+            this.selection = null;
+        } else if (this.selection?.active) {
+            this.selection.setVisible(true);
+        }
     }
 
     show(sprite) {
@@ -59,19 +98,18 @@ export class MatchPreviewView {
                 font: '23px Arial', color: '#f1f5ff', wordWrap: { width: 440 }
             });
             const box = scene.add.rectangle(34, top, 488, desc.height + 86, 0x101b2a, 0.97)
-                .setOrigin(0).setStrokeStyle(2, spec.color);
+                .setOrigin(0).setStrokeStyle(2, shape ? blastColor(item.type) : spec.color);
             this.root.add([box, title, desc]);
             if (shape) {
                 const frame = scene.add.graphics();
                 this.root.add(frame);
-                const side = this.view.tileSize - 7;
-                for (const { r, c } of shapeTargets(grid.grid, target.r, target.c)) {
-                    const x = this.view.getX(c) - side / 2;
-                    const y = this.view.getY(r) - side / 2;
-                    const color = grid.grid[r][c].isLocked ? 0x79dcff : spec.color;
-                    frame.fillStyle(color, 0.15).fillRoundedRect(x, y, side, side, 12);
-                    frame.lineStyle(3, color, 0.8).strokeRoundedRect(x, y, side, side, 12);
-                }
+                const targets = shapeTargets(grid.grid, target.r, target.c)
+                    .filter(({ r, c }) => grid.grid[r][c].type !== BLOODSTONE.type);
+                const locked = ({ r, c }) => grid.grid[r][c].isLocked;
+                drawGroups(frame, this.view, previewGroups([], {
+                    triggers: [{ shape: item.special, type: item.type, targets }],
+                    blasts: targets.filter(tile => !locked(tile)), unlocks: targets.filter(locked)
+                }));
             }
             return;
         }
@@ -86,10 +124,6 @@ export class MatchPreviewView {
         scene.combatView?.brewPanel?.highlight(result.recipe);
 
         this.root = scene.add.container(0, 0).setDepth(180);
-        for (const { r, c, id } of result.projectedSwap ?? []) {
-            const gem = this.view.sprites[id];
-            if (gem) this.projectGem(r, c, gem.texture.key);
-        }
         const frame = scene.add.graphics();
         this.root.add(frame);
         const damage = scene.combatHud && simpleShotDamage(result);
@@ -100,7 +134,34 @@ export class MatchPreviewView {
         } else {
             this.drawSummary(frame, result);
         }
-        if (!result.setup) this.drawHighlights(frame, result);
+        if (result.projectedSwap) this.drawSwap(frame, result);
+        else if (!result.setup) this.drawHighlights(frame, result);
+    }
+
+    drawSwap(frame, { projectedSwap, matches, special }) {
+        const { scene, view } = this;
+        this.selection?.setVisible(false);
+        this.projection = scene.add.container(0, 0);
+        view.tokenContainer.add(this.projection);
+        const creations = special.creations ?? [];
+        const same = (a, b) => a.r === b.r && a.c === b.c;
+        const project = ({ r, c, id }, texture) => {
+            const copy = scene.add.image(view.getX(c), view.getY(r), texture);
+            this.projection.add(copy.setScale((view.tileSize - 8) / Math.max(copy.width, copy.height)));
+            this.projected.set(id, copy);
+        };
+        for (const cell of projectedSwap) {
+            const sprite = view.sprites[cell.id];
+            this.conceal(sprite);
+            if (!creations.some(gem => same(gem, cell))) project(cell, sprite.texture.key);
+        }
+        for (const gem of creations) {
+            const source = matches.find(tile => same(tile, gem));
+            this.conceal(view.sprites[source.id]);
+            project(source, gemTexture(gem));
+        }
+        drawGroups(frame, view, previewGroups(matches, special));
+        drawFocus(frame, view, projectedSwap[1], false);
     }
 
     projectGem(r, c, texture) {
@@ -222,8 +283,8 @@ export class MatchPreviewView {
 
     drawHighlights(frame, result) {
         const { blasts, unlocks } = result.special;
-        // A planned shot shows the gems at their destinations, including collateral.
-        const position = tile => result.shot || result.projectedSwap
+        // Skill and Reserve panels own their projections and targeting colors.
+        const position = tile => result.shot
             ? { x: this.view.getX(tile.c), y: this.view.getY(tile.r) }
             : this.view.sprites[tile.id];
         const side = this.view.tileSize - 7;

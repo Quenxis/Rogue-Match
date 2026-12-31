@@ -3,7 +3,28 @@
 **v0.4.181** checkpoint on `codex/board-art`, based on local `dev` at
 `d49c7d32f5788fb9d4202b48ed08f32d7be539cb` (v0.4.163).
 Playtests used `node tools/serve.mjs 8769` in `C:/Users/bidac/.codex/worktrees/7ae2/Rogue-Match`.
-This supersedes the board-only v0.4.166 sword experiment. Selection and swap previews retain their existing visuals.
+This supersedes the board-only v0.4.166 sword experiment.
+
+## Selection and swap previews in v0.4.184
+
+- Isolated branch `codex/board-followup` from local `dev` at `3647c81` (v0.4.181), same worktree and port.
+  Selection lifts a display copy with gold corners. Scoring swaps show both landing cells, including
+  any new special. Outlines use the source gem's blast color. Nova hits inside an area use an inset.
+  Hovering a special shows its footprint. Locks retain blue highlights. No extra preview icons.
+- Hit areas and resolver rules are unchanged. ID-based marks use `GridView.displayedGem` during swaps.
+  Chest seals stay on their cells. Conversions clear invalid projections before replacing the sprite.
+  Reserve and skill panels keep their own targeting visuals.
+- `npm.cmd test` passed 626 tests across 50 files. `git diff --check` passed with EOL notices.
+  Independent review approved the marker and replacement fixes. Verified `node tools/serve.mjs --stamp`,
+  served modules, build URL and watermark. No console errors in disposable Edge profiles.
+- Evidence in `20-move-preview/` under the root below, including `triple-1-1280-preview.png`,
+  `nova-2-960-preview.png`, `bomb-2-960-preview.png` and `falcon-2-960-preview.png`.
+  Use the Shift+D layout below without specials. From (4,5), move down for a Sword triple, or first
+  place a Sword at (5,6) for a beam creation. For the combo place a Sword Nova at (4,5) and a Mana
+  Bomb at (4,4), then move left. Cancel and repeat by click and drag.
+- Act I at 1280 × 720 and act II at 960 × 540 covered those cases, beams, Bombs, a chain, two Bombs,
+  a lock, Reserve, Sun & Moon and Marked Prey. The conversion check injected the item update directly.
+  No full run, physical touch device or exhaustive skills pass.
 
 ## Shattering Bomb in v0.4.181
 

@@ -577,7 +577,7 @@ export class CombatView {
 
     updateSeedMarker() {
         if (!this.seedMarker) return;
-        const sprite = this.markedId && this.scene.gridView?.sprites[this.markedId];
+        const sprite = this.markedId && this.scene.gridView?.displayedGem(this.markedId);
         this.seedMarker.setVisible(!!sprite?.visible);
         if (sprite) this.seedMarker.setPosition(sprite.x, sprite.y);
     }

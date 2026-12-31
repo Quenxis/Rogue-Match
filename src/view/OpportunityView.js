@@ -178,7 +178,7 @@ export class OpportunityView {
         const radius = view.tileSize * 0.4;
         if (state.kind === 'eclipse') {
             for (const id of [state.sun, state.moon]) {
-                const sprite = view.sprites[id];
+                const sprite = view.displayedGem(id);
                 if (!sprite?.visible) continue;
                 const { x, y } = sprite;
                 const day = id === state.sun;
@@ -193,7 +193,7 @@ export class OpportunityView {
             }
         }
         if (state.kind === 'gem') {
-            const sprite = view.sprites[state.id];
+            const sprite = view.displayedGem(state.id);
             if (!sprite?.visible) return;
             const { x, y } = sprite;
             g.lineStyle(10, ink, 0.85).strokeCircle(x, y, radius);

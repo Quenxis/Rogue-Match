@@ -30,7 +30,7 @@ describe('Board drag', () => {
             canExchange: (r, c, r2, c2) => c2 === 1,
             swapItems: vi.fn().mockResolvedValue(true)
         };
-        view.matchPreview = { clear: vi.fn() };
+        view.matchPreview = { clear: vi.fn(), select: vi.fn() };
         view.sprites = sprites;
         view.setInteractionLock = vi.fn();
         view.scene = { gridLogic: grid, combatManager: { canInteract: () => true, skillSystem: {} } };

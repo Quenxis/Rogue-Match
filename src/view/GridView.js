@@ -92,7 +92,8 @@ export class GridView {
             this.scene.game.events.off('blur', this.endSelection);
             EventBus.off(EVENTS.TURN_END, this.endSelection);
         }
-        this.matchPreview?.clear();
+        this.matchPreview?.clear(true);
+        this.selectedTile = null;
         EventBus.off(EVENTS.GRID_CREATED, this.createGridVisualsBind);
         EventBus.off(EVENTS.ITEM_SWAPPED, this.animateSwapBind);
         EventBus.off(EVENTS.ITEM_SWAP_REVERTED, this.animateSwapRevertBind);
@@ -360,6 +361,11 @@ export class GridView {
         return this.offsetY + row * this.tileSize;
     }
 
+    // ID-based marks follow a preview. Input and combat keep using the real sprites.
+    displayedGem(id) {
+        return this.matchPreview.projected.get(id) ?? this.sprites[id];
+    }
+
     cancelDrag(pointer) {
         if (this.drag?.pointer === pointer) this.clearSelection();
     }
@@ -389,8 +395,7 @@ export class GridView {
 
     clearSelection() {
         this.drag = null;
-        this.matchPreview.clear();
-        if (this.selectedTile?.sprite.active) this.selectedTile.sprite.setAlpha(1);
+        this.matchPreview.clear(true);
         this.selectedTile = null;
     }
 
@@ -469,7 +474,7 @@ export class GridView {
         if (!first || first.sprite.active === false || Math.abs(first.r - r) + Math.abs(first.c - c) !== 1) {
             this.selectedTile = { r, c, sprite };
             this.drag = { pointer, tile: this.selectedTile };
-            sprite.setAlpha(0.6);
+            this.matchPreview.select(this.selectedTile);
             return;
         }
 
@@ -484,7 +489,7 @@ export class GridView {
 
     setInteractionLock(isLocked) {
         if (isLocked) {
-            this.matchPreview.clear();
+            this.clearSelection();
             // Immediate Lock
             if (this.unlockTimer) {
                 this.unlockTimer.remove(false);
@@ -936,6 +941,10 @@ export class GridView {
     }
     handleItemUpdate({ item, silent = false, createdAt }) {
         if (!item) return;
+        // Outbreak can replace a selected token without starting a cascade.
+        if (this.selectedTile && (this.selectedTile.sprite === this.sprites[item.id] || this.matchPreview.projection)) {
+            this.clearSelection();
+        }
         if (createdAt) {
             this.createToken(createdAt.r, createdAt.c, item);
             const gem = this.sprites[item.id];

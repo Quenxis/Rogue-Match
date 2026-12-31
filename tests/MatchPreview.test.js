@@ -42,6 +42,15 @@ describe('First wave preview', () => {
         run.resetRun();
     });
 
+    it('projects both landing cells of a plain triple without moving the live gems', () => {
+        start('SWORD');
+        const before = grid.grid.flat().map(tile => tile.id);
+        const result = preview();
+        expect(result.projectedSwap).toEqual([{ ...a, id: '1-1' }, { ...b, id: '0-1' }]);
+        expect(result.matches.map(tile => tile.id)).toEqual(['0-0', '1-1', '0-2']);
+        expect(grid.grid.flat().map(tile => tile.id)).toEqual(before);
+    });
+
     it('rotates a moved Sword, pays the Buckler once and leaves previews side-effect free', async () => {
         start('SWORD', 'twisted_compass', 3, 'huntress', undefined, false);
         run.addRelic('blast_buckler');

@@ -6,6 +6,10 @@ const IVORY = 0xfff3cf;
 const TRAVEL = 100;
 const FADE = 135;
 
+export function blastColor(type) {
+    return type === 'SWORD' ? 0xff532e : SPECIALS[type].color;
+}
+
 // Schedule the presentation only. The resolved list decides which cells break, even under crossed beams.
 export function planBlastWave(view, parts, cleared, lateArrival) {
     const { rows, cols, tileSize } = view;
@@ -14,7 +18,7 @@ export function planBlastWave(view, parts, cleared, lateArrival) {
     const bursts = parts.map(({ r, c, type, shape, index, targets }) => {
         const x = view.getX(c);
         const y = view.getY(r);
-        const color = type === 'SWORD' ? 0xff532e : SPECIALS[type].color;
+        const color = blastColor(type);
         // A chain starts at the incoming front. Compress long chains into the existing resolution window.
         const incoming = index && hits.get(r * cols + c);
         const direct = lateArrival ? 155 : 90 + Math.min(index * 28, 56);

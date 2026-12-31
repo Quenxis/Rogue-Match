@@ -165,12 +165,11 @@ export function previewSwap(combat, grid, first, second) {
     tiles[second.r][second.c] = grid.grid[first.r][first.c];
     const swap = { r1: first.r, c1: first.c, r2: second.r, c2: second.c };
     const result = previewWave(combat, tiles, matches, cleared, swap);
-    if (activate || result.special.creations?.length || (grid.shapeRun && result.special.triggers.length)) {
-        result.projectedSwap = [
-            { r: first.r, c: first.c, id: grid.grid[second.r][second.c].id },
-            { r: second.r, c: second.c, id: grid.grid[first.r][first.c].id }
-        ];
-    }
+    // Both ordinary and special swap previews show the landing positions. The live board stays untouched.
+    result.projectedSwap = [
+        { r: first.r, c: first.c, id: grid.grid[second.r][second.c].id },
+        { r: second.r, c: second.c, id: grid.grid[first.r][first.c].id }
+    ];
     return result;
 }
 

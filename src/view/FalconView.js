@@ -118,7 +118,7 @@ export class FalconView {
         bird.setVisible(true).setDepth(115).clearTint().setAngle(0).setAlpha(1);
         if (kind === 'arrival') return arrive(bird, view, age);
         if (kind === 'hunt') {
-            const sprite = this.scene.gridView.sprites[flight.id];
+            const sprite = this.scene.gridView.displayedGem(flight.id);
             if (sprite?.visible) hunt(bird, sprite, this.light, age, flight.side);
             else bird.setVisible(false);
             return;
@@ -183,7 +183,7 @@ export class FalconView {
             }
         }
         for (const id of prey.ids) {
-            const sprite = gridView.sprites[id];
+            const sprite = gridView.displayedGem(id);
             if (!sprite?.visible) continue;
             const x = sprite.x - 27;
             const y = sprite.y - 26;
