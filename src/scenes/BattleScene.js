@@ -69,6 +69,9 @@ export class BattleScene extends Phaser.Scene {
 
         // Expose to global window for testing via console
         window.grid = this.gridLogic;
+        if (runManager.shapeRun) {
+            this.input.keyboard.on('keydown-C', this.toggleShapeCascades, this);
+        }
 
         // 3. Initialize View
         // Initialize View (Visuals)
@@ -143,7 +146,7 @@ export class BattleScene extends Phaser.Scene {
                 console.log(`[BattleScene] Applied Interest: +${interestBonus} Gold (${data.combat.interest * 100}%)`);
             }
 
-            if (plan.victory) {
+            if (plan.victory || plan.goldOnly) {
                 runManager.addGold(totalGold);
                 runManager.completeLevel();
                 this.scene.start('MapScene');
@@ -171,7 +174,16 @@ export class BattleScene extends Phaser.Scene {
         });
     }
 
+    toggleShapeCascades(event) {
+        if (!event.shiftKey || event.repeat || !runManager.shapeRun || this.gridLogic?.pendingResolution) return;
+        runManager.shapeCascades = !runManager.shapeCascades;
+        this.topBar.refreshMasteryDeck();
+        const mode = runManager.shapeCascades ? 'ON' : 'OFF';
+        EventBus.emit(EVENTS.SHOW_NOTIFICATION, { text: 'Cascade creation · ' + mode, color: 0xffdc77 });
+    }
+
     shutdown() {
+        this.input.keyboard?.off('keydown-C', this.toggleShapeCascades, this);
         this.backdrop = null; // Phaser owns the scene display list.
         try {
             EventBus.off(EVENTS.VICTORY, this.onVictoryBound);

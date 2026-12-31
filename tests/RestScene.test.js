@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import { runManager } from '../src/core/RunManager.js';
+import { bagTypes, validGemBag } from '../src/logic/GemBag.js';
 
 if (typeof globalThis.Phaser === 'undefined') {
     globalThis.Phaser = {
@@ -13,8 +14,7 @@ if (typeof globalThis.Phaser === 'undefined') {
 const { RestScene } = await import('../src/scenes/RestScene.js');
 
 describe('RestScene double-click guard (B14)', () => {
-    it('keeps camp offers after backing out and spends the action as soon as the trade commits', () => {
-        runManager.startNewRun();
+    function campStub() {
         const scene = Object.create(RestScene.prototype);
         const buttons = new Map();
         function box(x, y) {
@@ -39,8 +39,15 @@ describe('RestScene double-click guard (B14)', () => {
         scene.restBtn = { setVisible: vi.fn() };
         scene.label = () => ({ destroy: vi.fn() });
         scene.finishAction = vi.fn();
+        return { scene, buttons };
+    }
+
+    it('keeps camp offers after backing out and spends the action as soon as the trade commits', () => {
+        runManager.startNewRun();
+        const { scene, buttons } = campStub();
         scene.openBag();
         const offers = scene.bagOffers;
+        expect(offers).toHaveLength(3);
         const before = { ...runManager.gemBag };
         buttons.get('564,450')();
         buttons.get('0,0')();
@@ -55,6 +62,50 @@ describe('RestScene double-click guard (B14)', () => {
         remove();
         expect(runManager.campBagUsed).toBe(true);
         expect(runManager.gemBag[offers[0]]).toBe(7);
+        expect(scene.finishAction).toHaveBeenCalledOnce();
+    });
+
+    it('allows all six pilot choices, preserves cancellation and spends one trade across both acts', () => {
+        runManager.startNewRun('warrior', 'knight', { shapeRun: true });
+        const { scene, buttons } = campStub();
+        const before = { ...runManager.gemBag };
+        scene.openBag();
+        expect(scene.bagOffers).toEqual(bagTypes);
+        for (let i = 0; i < bagTypes.length; i++) expect(buttons.has(`${435 + i * 210},450`)).toBe(true);
+        buttons.get('435,450')();
+        buttons.get('0,0')();
+        expect(runManager.campBagUsed).toBe(false);
+        expect(runManager.gemBag).toEqual(before);
+        expect(scene.finishAction).not.toHaveBeenCalled();
+        scene.openBag();
+        buttons.get('1485,450')();
+        const trade = buttons.get('1065,707');
+        trade();
+        trade();
+        expect(scene.finishAction).toHaveBeenCalledExactlyOnceWith('+1 Bow   ·   −1 Mana');
+        expect(runManager.gemBag).toEqual({ ...before, BOW: 7, MANA: 5 });
+        expect(runManager.campBagUsed).toBe(true);
+        runManager.startNextAct();
+        const next = campStub();
+        next.scene.openBag();
+        expect(next.buttons.size).toBe(0);
+        expect(runManager.gemBag).toEqual({ ...before, BOW: 7, MANA: 5 });
+    });
+
+    it('keeps unused camp access for act II and disables illegal add and remove choices', () => {
+        runManager.startNewRun('warrior', 'knight', { shapeRun: true });
+        runManager.startNextAct();
+        Object.assign(runManager.gemBag, { SWORD: 8, POTION: 5, COIN: 5 });
+        const { scene, buttons } = campStub();
+        scene.openBag();
+        expect(buttons.has('435,450')).toBe(false);
+        buttons.get('645,450')();
+        expect(buttons.has('645,707')).toBe(false);
+        expect(buttons.has('855,707')).toBe(false);
+        expect(buttons.has('1275,707')).toBe(false);
+        buttons.get('435,707')();
+        expect(runManager.gemBag).toMatchObject({ SWORD: 7, SHIELD: 7 });
+        expect(validGemBag(runManager.gemBag)).toBe(true);
         expect(scene.finishAction).toHaveBeenCalledOnce();
     });
 

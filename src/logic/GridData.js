@@ -11,6 +11,7 @@ import { runManager } from '../core/RunManager.js';
 import { shotSwap } from '../combat/Sharpshooter.js';
 import { gemPool } from './GemBag.js';
 import { planSpecials, transformSurvivors } from './SpecialGems.js';
+import { movesSpecial } from './ShapeGems.js';
 
 export class GridData {
     constructor(rows, cols, bag = runManager.gemBag, enchanted = runManager.enchanted) {
@@ -23,6 +24,8 @@ export class GridData {
         this.isFastForward = false;
         this.isDestroyed = false;
         this.freeSetupUsed = false;
+        this.shapeRun = !!runManager.shapeRun;
+        this.shapeSequence = 0;
 
         // Expose to global scope for CombatManager logic
         window.grid = this;
@@ -110,7 +113,7 @@ export class GridData {
 
     drawnGem(type, id) {
         const item = new GridItem(type, id);
-        if (this.specialOdds[type] && Math.random() < this.specialOdds[type]) item.special = true;
+        if (!this.shapeRun && this.specialOdds[type] && Math.random() < this.specialOdds[type]) item.special = true;
         return item;
     }
 
@@ -271,12 +274,13 @@ export class GridData {
         this.grid[r1][c1] = b;
         this.grid[r2][c2] = a;
         const matches = this.findMatches();
-        const cost = matches.length ? 1 : this.setupCost(a, b);
+        const scoring = matches.length > 0 || (this.shapeRun && movesSpecial(a, b));
+        const cost = scoring ? 1 : this.setupCost(a, b);
         const swap = { r1, c1, r2, c2 };
         if (cost === 0) this.freeSetupUsed = true;
         EventBus.emit(EVENTS.ITEM_SWAPPED, { ...swap, free: cost === 0, accepted: cost !== null });
 
-        if (matches.length) {
+        if (scoring) {
             await this.handleMatchResolution(matches, true, swap);
             return true;
         }
@@ -362,7 +366,9 @@ export class GridData {
         matches = matches.concat(this.checkAdjacentTrash(matches));
         const cleared = removed ? [removed] : matches;
         const compass = directSwap && runManager.hasRelic('twisted_compass');
-        const special = planSpecials(this.grid, cleared, compass ? swap : null);
+        const shapes = this.shapeRun && swapWave > 0
+            ? { swap, create: directSwap || runManager.shapeCascades !== false } : null;
+        const special = planSpecials(this.grid, cleared, compass ? swap : null, shapes);
         for (const { r, c } of special.unlocks) {
             const item = this.grid[r][c];
             item.isLocked = false;
@@ -407,6 +413,14 @@ export class GridData {
         const update = item => EventBus.emit(EVENTS.GRID_ITEM_UPDATED, { item });
         transformSurvivors(this.grid, special.triggers, update, directSwap);
 
+        // The entire match has already scored. Give its reward a fresh identity so
+        // the clearing animation, marked targets and old locks can't follow it.
+        for (const { r, c, type, special: shape } of special.creations ?? []) {
+            const item = new GridItem(type, 'shape_' + ++this.shapeSequence);
+            item.special = shape;
+            this.grid[r][c] = item;
+            EventBus.emit(EVENTS.GRID_ITEM_UPDATED, { item, createdAt: { r, c } });
+        }
         await this.settleGrid(special.blasts, swapWave);
     }
 
@@ -494,6 +508,8 @@ export class GridData {
     }
 
     canSwapSimulate(r1, c1, r2, c2, matchableIds = null) {
+        if (this.shapeRun && !matchableIds && this.canExchange(r1, c1, r2, c2)
+            && movesSpecial(this.grid[r1][c1], this.grid[r2][c2])) return true;
         const matches = this.matchesAfterSwap(r1, c1, r2, c2);
         if (matchableIds) {
             for (const match of matches) {
@@ -725,6 +741,13 @@ export class GridData {
                     const id = `item_${idCounter++}_${r}_${c}`;
                     const newItem = plain[c] > 0
                         ? new GridItem(randomType, id) : this.drawnGem(randomType, id);
+                    // Shift+D sets at most one override per column in the current experiment fight.
+                    const forced = this.shapeRun && this.debugDrops?.get(c);
+                    if (forced) {
+                        newItem.type = forced.type || randomType;
+                        newItem.special = forced.special;
+                        this.debugDrops.delete(c);
+                    }
                     if (plain[c] > 0) plain[c]--;
                     this.grid[r][c] = newItem;
 

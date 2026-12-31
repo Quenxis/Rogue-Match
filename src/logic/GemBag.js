@@ -36,6 +36,17 @@ export function canTrade(bag, add, remove, enchanted = {}) {
         && bag[add] < BAG_MAX && bag[remove] > Math.max(BAG_MIN, enchanted[remove] ?? 0);
 }
 
+// Pick one complete offer uniformly from legal pairs, without changing the bag.
+export function offerGemTrade(bag, enchanted, random = Math.random) {
+    const offers = [];
+    for (const add of bagTypes) {
+        for (const remove of bagTypes) {
+            if (canTrade(bag, add, remove, enchanted)) offers.push({ add, remove });
+        }
+    }
+    return offers.length ? offers[Math.floor(random() * offers.length)] : null;
+}
+
 export function tradeGem(bag, choices, add, remove, enchanted) {
     if (!choices.includes(add) || !canTrade(bag, add, remove, enchanted)) return false;
     bag[add]++;

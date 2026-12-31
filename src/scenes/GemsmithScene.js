@@ -1,6 +1,12 @@
 import { primaryAction } from '../view/PointerInput.js';
 import { SIZE, TOOLS, newForge, placeTool, resolveForge, toolRange } from '../logic/Gemsmith.js';
 import { SPECIALS } from '../logic/SpecialGems.js';
+import { offerGemTrade, tradeGem } from '../logic/GemBag.js';
+import { gemNames } from '../logic/BuildGuide.js';
+import { SHAPES, SHAPE_TOOLS } from '../logic/ShapeGems.js';
+import { shapeTexture } from '../view/ShapeGemArt.js';
+import { runManager } from '../core/RunManager.js';
+import { FORGE_TRADE_COST, rewardService } from '../logic/RewardService.js';
 import { TopBar } from '../view/TopBar.js';
 import { LIGHT } from '../view/BattleStage.js';
 import { action, backdrop, caption, panel } from '../view/RouteUI.js';
@@ -11,6 +17,9 @@ const silver = '#bfd6e5';
 const mint = '#85ffde';
 const accents = [0xffc167, 0x62e6c6];
 const ranges = { SWORD: 'Entire row', BOW: '3 × 3 area', MANA: 'Entire column' };
+const toolShapes = Object.fromEntries(Object.entries(SHAPE_TOOLS).map(([shape, type]) => [type, shape]));
+const toolArt = type => runManager.shapeRun ? shapeTexture(type, toolShapes[type]) : 'enchanted_' + type;
+const toolName = type => runManager.shapeRun ? SHAPES[toolShapes[type]].name : SPECIALS[type].name;
 const x = i => 704 + i % SIZE * 128;
 const y = i => 320 + Math.floor(i / SIZE) * 128;
 
@@ -43,6 +52,7 @@ export class GemsmithScene extends Phaser.Scene {
 
     create({ id } = {}) {
         this.state = newForge(id);
+        this.offer = runManager.shapeRun ? offerGemTrade(runManager.gemBag, runManager.enchanted) : null;
         this.selected = TOOLS[0];
         this.phase = 'plan';
         this.result = null;
@@ -86,28 +96,47 @@ export class GemsmithScene extends Phaser.Scene {
             const cy = 450 + i * 139;
             const card = this.add.rectangle(375, cy, 354, 118, 0x192b3a)
                 .setInteractive({ useHandCursor: true }).on('pointerdown', primaryAction(() => this.choose(type)));
-            this.add.image(253, cy, 'enchanted_' + type).setDisplaySize(80, 80);
+            this.add.image(253, cy, toolArt(type)).setDisplaySize(80, 80);
             const label = (dy, value, font, color) => caption(this, 308, cy + dy, value, font, color, 236, 'left');
-            label(-17, SPECIALS[type].name, 'bold 25px Arial', pale);
+            label(-17, toolName(type), 'bold 25px Arial', pale);
             label(18, ranges[type], '22px Arial', silver);
             const order = caption(this, 535, cy - 40, '', 'bold 20px Arial', gold);
             return { card, order };
         });
 
         const total = this.state.crystals.length;
-        caption(this, 1545, 290, 'Enchant your bag', 'bold 34px Georgia', gold);
+        const title = runManager.shapeRun ? 'Earn Gold' : 'Enchant your bag';
+        caption(this, 1545, this.offer ? 277 : 290, title, 'bold 34px Georgia', gold);
         this.rates = ['Guaranteed', `${total / 2}+ crystals`, `All ${total} crystals`].map((goal, i) => {
-            const cy = 366 + i * 62;
-            const bg = this.add.rectangle(1545, cy, 354, 54, 0x182b3c);
+            const cy = this.offer ? 335 + i * 50 : 366 + i * 62;
+            const bg = this.add.rectangle(1545, cy, 354, this.offer ? 44 : 54, 0x182b3c);
             caption(this, 1390, cy, goal, '23px Arial', silver, 170, 'left');
-            caption(this, 1645, cy, i ? `${i + 1} gems` : '1 gem', 'bold 24px Arial', gold);
+            const coins = rewardService.forgeGold(i + 1);
+            const prize = coins ? `${coins} Gold` : i ? `${i + 1} gems` : '1 gem';
+            caption(this, 1645, cy, prize, 'bold 24px Arial', gold);
             return bg;
         });
-        this.add.rectangle(1545, 550, 338, 2, 0x806344);
-        this.status = caption(this, 1545, 610, '', 'bold 31px Georgia', mint);
-        this.note = caption(this, 1545, 683, '', '23px Arial', silver, 356);
+        if (this.offer) this.buildOffer(total / 2);
+        this.add.rectangle(1545, this.offer ? 628 : 550, 338, 2, 0x806344);
+        this.status = caption(this, 1545, this.offer ? 659 : 610, '', 'bold 31px Georgia', mint);
+        this.note = caption(this, 1545, this.offer ? 709 : 683, '', '23px Arial', silver, 356);
         this.prompt = caption(this, 960, 982, '', 'bold 25px Arial', pale);
         this.buttons = this.add.container(0, 0);
+    }
+
+    buildOffer(threshold) {
+        const { add, remove } = this.offer;
+        const gem = (cx, type, change, color) => {
+            const count = runManager.gemBag[type];
+            this.add.image(cx, 528, type).setDisplaySize(48, 48);
+            caption(this, cx, 567, `${gemNames[type]}  ${count} → ${count + change}`, 'bold 23px Arial', color);
+        };
+        caption(this, 1545, 482, 'Gem Bag trade', 'bold 26px Georgia', gold);
+        gem(1454, remove, -1, '#ffb194');
+        gem(1636, add, 1, mint);
+        caption(this, 1545, 528, '→', 'bold 34px Arial', gold);
+        this.tradeHint = caption(this, 1545, 600, `Break ${threshold}+ to trade for ${FORGE_TRADE_COST} Gold`,
+            '22px Arial', silver);
     }
 
     choose(type) {
@@ -141,7 +170,7 @@ export class GemsmithScene extends Phaser.Scene {
         const { tools } = next || this.state;
         const waves = resolveForge(next || this.state)?.waves || tools.map(toolRange);
         this.ghost.setVisible(!!next);
-        if (next) this.ghost.setTexture('enchanted_' + this.selected).setPosition(x(i), y(i)).setDisplaySize(86, 86);
+        if (next) this.ghost.setTexture(toolArt(this.selected)).setPosition(x(i), y(i)).setDisplaySize(86, 86);
         this.tiles.forEach((tile, cell) => {
             const wave = waves.findIndex(cells => cells.includes(cell));
             const slot = tools.findIndex(tool => tool.cell === cell);
@@ -159,7 +188,7 @@ export class GemsmithScene extends Phaser.Scene {
         this.pieces.removeAll(true);
         tools.forEach(({ type, cell }, i) => {
             this.pieces.add([
-                this.add.image(x(cell), y(cell), 'enchanted_' + type).setDisplaySize(86, 86),
+                this.add.image(x(cell), y(cell), toolArt(type)).setDisplaySize(86, 86),
                 this.add.circle(x(cell) - 41, y(cell) - 41, 16, accents[i]),
                 caption(this, x(cell) - 41, y(cell) - 41, String(i + 1), 'bold 21px Arial', '#091321')
             ]);
@@ -178,7 +207,7 @@ export class GemsmithScene extends Phaser.Scene {
             : linked ? 'Both tools will fire.\nEach crystal counts once.'
                 : 'Only the first tool will fire.\nTry a different order or tile.');
         this.prompt.setText(plan ? 'Click a placed tool to pick it up. Firing ends your attempt.'
-            : `Place ${SPECIALS[this.selected].name} on an empty tile. You can move it before firing.`);
+            : `Place ${toolName(this.selected)} on an empty tile. You can move it before firing.`);
         this.buttons.removeAll(true);
         const reset = () => {
             this.state.tools = [];
@@ -189,7 +218,7 @@ export class GemsmithScene extends Phaser.Scene {
             tools.reverse();
             this.refresh();
         };
-        const fire = plan ? `Fire ${SPECIALS[tools[0].type].name}` : 'Fire';
+        const fire = plan ? `Fire ${toolName(tools[0].type)}` : 'Fire';
         this.buttons.add([
             action(this, 375, 850, 354, 'Reset tools', tools.length ? reset : null),
             action(this, 1545, 776, 354, 'Reverse order', plan ? reverse : null),
@@ -207,7 +236,7 @@ export class GemsmithScene extends Phaser.Scene {
         this.prompt.setText('');
         result.waves.forEach((cells, wave) => {
             this.time.delayedCall(400 * wave, () => {
-                this.status.setText(SPECIALS[this.state.tools[wave].type].name).setColor(wave ? mint : gold);
+                this.status.setText(toolName(this.state.tools[wave].type)).setColor(wave ? mint : gold);
                 this.note.setText('');
                 for (const i of cells) this.strike(i, wave);
             });
@@ -238,14 +267,37 @@ export class GemsmithScene extends Phaser.Scene {
         this.rates[count - 1].setFillStyle(0x24524e).setStrokeStyle(2, 0x84e1ce);
         this.status.setText(count === 3 ? 'Perfect cut!' : 'Shot complete').setColor(mint);
         this.note.setText(`${hits.length} / ${this.state.crystals.length} crystals broken`);
-        this.prompt.setText('Choose which gem type to enchant in your Gem Bag.');
-        const label = count === 1 ? 'Enchant 1 gem' : `Enchant ${count} gems`;
+        const coins = rewardService.forgeGold(count);
+        const net = rewardService.forgeTradeGold(count);
+        if (this.offer && net !== null) {
+            this.tradeHint.setText(`Trade costs ${FORGE_TRADE_COST} Gold from this reward`).setColor(mint);
+            this.prompt.setText('Take all the Gold or change which gems appear more often for the rest of this run.');
+            this.buttons.add(action(this, 1545, 776, 354, `Trade + ${net} Gold`, () => this.finish(true)));
+        } else {
+            if (this.offer) this.tradeHint.setText('Trade locked · too few crystals').setColor(silver);
+            this.prompt.setText(coins ? 'Collect your Gold and return to the map.'
+                : 'Choose which gem type to enchant in your Gem Bag.');
+        }
+        const label = coins ? `Take ${coins} Gold` : count === 1 ? 'Enchant 1 gem' : `Enchant ${count} gems`;
         this.buttons.add(action(this, 1545, 850, 354, label + '  ›', () => this.finish(), true));
     }
 
-    finish() {
+    finish(acceptTrade = false) {
         if (this.phase !== 'done') return;
+        const { count } = this.result;
+        const coins = acceptTrade ? rewardService.forgeTradeGold(count) : rewardService.forgeGold(count);
+        if (acceptTrade) {
+            if (!this.offer || coins === null) return;
+            const { add, remove } = this.offer;
+            if (!tradeGem(runManager.gemBag, [add], add, remove, runManager.enchanted)) return;
+        }
         this.phase = 'leaving';
+        if (coins) {
+            runManager.addGold(coins);
+            runManager.completeLevel();
+            this.scene.start('MapScene');
+            return;
+        }
         this.scene.start('RewardScene', { forgeCount: this.result.count });
     }
 }

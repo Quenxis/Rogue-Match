@@ -9,6 +9,7 @@ import { runManager } from '../core/RunManager.js';
 import { HOURGLASS_BLEED, RELICS } from '../data/relics.js';
 import { OPPORTUNITIES } from './Opportunities.js';
 import { changesBoard, planSpecials, SPECIALS } from '../logic/SpecialGems.js';
+import { movesSpecial, SHAPES } from '../logic/ShapeGems.js';
 import { canTarget } from './Falconer.js';
 import { planExchange } from './Knight.js';
 
@@ -73,8 +74,8 @@ class PreviewCombat extends CombatManager {
         };
 
         this.sources = new Set();
-        for (const { type } of special.triggers) this.sources.add(SPECIALS[type].name);
-        this.randomConversion = special.triggers.some(t => changesBoard(t.type));
+        for (const { type, shape } of special.triggers) this.sources.add((SHAPES[shape] ?? SPECIALS[type]).name);
+        this.randomConversion = special.triggers.some(t => !t.shape && changesBoard(t.type));
         this.onPreviewTrait = trait => this.sources.add(trait.name);
         this.events.on(EVENTS.RELIC_TRIGGERED, ({ relicId }) => this.sources.add(RELICS[relicId].name));
         const relics = new RelicSystem(this);
@@ -149,7 +150,8 @@ export function previewSwap(combat, grid, first, second) {
     if (combat.player.enraged) return null;
     if (!grid.canExchange(first.r, first.c, second.r, second.c)) return null;
     const matches = grid.matchesAfterSwap(first.r, first.c, second.r, second.c);
-    if (!matches.length) {
+    const activate = grid.shapeRun && movesSpecial(grid.grid[first.r][first.c], grid.grid[second.r][second.c]);
+    if (!matches.length && !activate) {
         const cost = grid.setupCost(grid.grid[first.r][first.c], grid.grid[second.r][second.c]);
         if (cost === null || combat.currentMoves <= 0) return null;
         const bleed = cost === 1 && combat.currentMoves === 1 && runManager.hasRelic('crimson_hourglass')
@@ -162,7 +164,14 @@ export function previewSwap(combat, grid, first, second) {
     tiles[first.r][first.c] = grid.grid[second.r][second.c];
     tiles[second.r][second.c] = grid.grid[first.r][first.c];
     const swap = { r1: first.r, c1: first.c, r2: second.r, c2: second.c };
-    return previewWave(combat, tiles, matches, cleared, swap);
+    const result = previewWave(combat, tiles, matches, cleared, swap);
+    if (activate || result.special.creations?.length || (grid.shapeRun && result.special.triggers.length)) {
+        result.projectedSwap = [
+            { r: first.r, c: first.c, id: grid.grid[second.r][second.c].id },
+            { r: second.r, c: second.c, id: grid.grid[first.r][first.c].id }
+        ];
+    }
+    return result;
 }
 
 export function previewExchange(combat, target, type) {
@@ -206,7 +215,8 @@ export function previewPath(combat, grid, target) {
 }
 
 function previewWave(combat, tiles, matches, cleared, swap, removed = null, path = null) {
-    const special = planSpecials(tiles, cleared, runManager.hasRelic('twisted_compass') ? swap : null);
+    const shapes = swap && combat.scene?.gridLogic?.shapeRun ? { swap, create: true } : null;
+    const special = planSpecials(tiles, cleared, runManager.hasRelic('twisted_compass') ? swap : null, shapes);
     for (const { r, c } of special.unlocks) tiles[r][c] = { ...tiles[r][c], isLocked: false };
     for (const { r, c } of cleared.concat(special.blasts)) {
         tiles[r][c] = { type: GEM_TYPES.EMPTY };
@@ -243,6 +253,9 @@ function previewWave(combat, tiles, matches, cleared, swap, removed = null, path
         if (from !== to) rageChange = { from, to };
     }
     const notes = [];
+    for (const gem of special.creations ?? []) {
+        notes.push('Creates ' + SHAPES[gem.special].name);
+    }
     if (preview.brewResult) notes.push(preview.brewResult.note);
     if (preview.preyNote) notes.push(preview.preyNote);
     for (const tile of special.triggers) {

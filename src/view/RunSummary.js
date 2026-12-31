@@ -1,3 +1,4 @@
+import { EXPERIMENT_NAME } from '../logic/ShapeGems.js';
 import { runReport, totals } from '../core/RunStats.js';
 import { ACTS } from '../data/acts.js';
 import { ENEMIES } from '../data/enemies.js';
@@ -10,6 +11,7 @@ export function showRunResult(scene, run) {
     const last = run.battles.at(-1);
     const summary = {
         report: runReport(run),
+        shapeRun: run.shapeRun,
         victory,
         hero: run.selectedHeroId,
         specialization: run.specialization,
@@ -32,7 +34,8 @@ export function drawRunSummary(scene, result) {
     const color = victory ? '#ffda88' : '#ffa293';
     const portrait = scene.add.image(412, 725, HEROES[hero].texture).setOrigin(0.5, 1);
     portrait.setScale(578 / Math.max(portrait.width, portrait.height));
-    caption(scene, x, 256, heroLabel(hero, specialization), 'bold 31px Constantia', '#ffedca');
+    const label = result.shapeRun ? EXPERIMENT_NAME + '   ·   Knight' : heroLabel(hero, specialization);
+    caption(scene, x, 256, label, 'bold 31px Constantia', '#ffedca');
     caption(scene, x, 339, victory ? 'Victory' : 'Defeat', 'bold 74px Constantia', color);
     crest(scene, x, 419, 415);
     caption(scene, x, 478, `Act ${act + 1}   ·   ${region.name}   ·   Room ${room}`, '25px Calibri', '#dde5e2');

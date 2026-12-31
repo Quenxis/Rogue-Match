@@ -48,6 +48,7 @@ function valid(save) {
 
 // Only map boundaries are resumable. Store content IDs, never live objects or combat listeners.
 export function saveRun(run) {
+    if (run.shapeRun) return false;
     const { currentActIndex, currentTier, map, selectedHeroId, regularWins, previousDraft, player } = run;
     const save = {
         format: FORMAT, currentActIndex, currentTier, map, selectedHeroId, regularWins, previousDraft,
@@ -144,6 +145,7 @@ export function finishBattle(run, combat, outcome) {
 
 export function clearRun(run, outcome) {
     if (outcome) archiveRun(run, outcome);
+    if (run.shapeRun) return;
     try {
         if (run.lastCheckpoint !== null && localStorage.getItem(KEY) === run.lastCheckpoint) {
             localStorage.removeItem(KEY);

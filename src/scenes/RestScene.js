@@ -1,6 +1,6 @@
 import { primaryAction, primaryPress } from '../view/PointerInput.js';
 import { action, backdrop, panel } from '../view/RouteUI.js';
-import { offerGems } from '../logic/GemBag.js';
+import { bagTypes, offerGems } from '../logic/GemBag.js';
 import { gemBagView } from '../view/GemBagView.js';
 import { runManager } from '../core/RunManager.js';
 import { masteryManager } from '../logic/MasteryManager.js';
@@ -29,7 +29,9 @@ export class RestScene extends Phaser.Scene {
         this.options.add([title, this.label(960, 198, 'Choose one camp action before the boss.', 25)]);
         this.bagOffers = null;
         if (!runManager.campBagUsed) {
-            this.options.add(action(this, 960, 986, 585, 'Reshape Gem Bag   ·   Once per run at camp', () => {
+            const label = runManager.shapeRun ? 'Trade 1 gem of your choice   ·   Once per run'
+                : 'Reshape Gem Bag   ·   Once per run at camp';
+            this.options.add(action(this, 960, 986, 585, label, () => {
                 this.openBag();
             }, true));
         }
@@ -161,7 +163,7 @@ export class RestScene extends Phaser.Scene {
         this.restBtn.setVisible(false);
         const title = this.label(960, 171, 'Reshape your Gem Bag', 54, '#ffe2ac', 'Constantia');
         const note = this.label(960, 241, 'Trading replaces rest or training. Only one camp trade per run.', 25);
-        this.bagOffers ??= offerGems(runManager.gemBag);
+        this.bagOffers ??= runManager.shapeRun ? bagTypes : offerGems(runManager.gemBag);
         const panel = gemBagView(this, runManager.gemBag, this.bagOffers, message => {
             panel.destroy();
             title.destroy();

@@ -9,6 +9,8 @@ import { runManager } from '../core/RunManager.js';
 import { POTION_DATA } from '../core/Constants.js';
 import { ACTS } from '../data/acts.js';
 
+export const FORGE_TRADE_COST = 15;
+
 export const REWARD_TYPES = {
     TRAIT: 'TRAIT',
     POTION: 'POTION',
@@ -38,10 +40,23 @@ export class RewardService {
             return { relic: true, mastery: true };
         }
         if (nodeType === 'ELITE') return { relic: true, mastery: false };
-        if (nodeType === 'BATTLE' && completedInAct === 1) return { mastery: false, gemBag: true };
-        if (nodeType === 'BATTLE' && actIndex === 0 && completedInAct === 2) return { mastery: false, enchant: 2 };
+        if (nodeType === 'BATTLE' && completedInAct === 1) {
+            return runManager.shapeRun ? { mastery: false } : { mastery: false, gemBag: true };
+        }
+        if (nodeType === 'BATTLE' && actIndex === 0 && completedInAct === 2) {
+            return runManager.shapeRun ? { mastery: false, goldOnly: true } : { mastery: false, enchant: 2 };
+        }
         const win = completedBattles + 1;
         return { mastery: nodeType === 'BATTLE' && (win <= 3 || win % 2 === 1) };
+    }
+
+    forgeGold(count) {
+        return runManager.shapeRun ? count * 15 : 0;
+    }
+
+    forgeTradeGold(count) {
+        if (!runManager.shapeRun || count < 2) return null;
+        return this.forgeGold(count) - FORGE_TRADE_COST;
     }
 
     treasure() {
@@ -119,7 +134,8 @@ export class RewardService {
 
     _generateTraitReward(rarity, drafted, opening) {
         const available = Array.from(masteryManager.traits.values()).filter(trait =>
-            masteryManager.isAvailableToHero(trait) && !runManager.matchMasteries.has(trait.id)
+            runManager.supportsUpgrade(trait.id) && masteryManager.isAvailableToHero(trait)
+            && !runManager.matchMasteries.has(trait.id)
             && !drafted.some(choice => choice.id === trait.id)
         );
         // Exhausted pools fall back to another non-Epic trait, never unlock Epics early.

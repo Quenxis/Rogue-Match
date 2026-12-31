@@ -150,6 +150,7 @@ export function recentRuns() {
 
 export function runReport(run) {
     return {
+        ...(run.shapeRun ? { shapeRun: true } : {}),
         hero: run.selectedHeroId, specialization: run.specialization, outcome: run.runOutcome,
         battles: run.battles, relicStats: run.relicStats
     };
@@ -158,6 +159,7 @@ export function runReport(run) {
 export function archiveRun(run, outcome) {
     if (run.runOutcome || !outcomes.includes(outcome)) return;
     run.runOutcome = outcome;
+    if (run.shapeRun) return;
     const history = [runReport(run), ...recentRuns()].slice(0, limit);
     try {
         localStorage.setItem(HISTORY, JSON.stringify(history));

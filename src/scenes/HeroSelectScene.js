@@ -7,6 +7,8 @@ import { HEROES, ALTERNATES, heroLabel } from '../data/heroes.js';
 import { runManager } from '../core/RunManager.js';
 import { readRun, readSlot, restoreRun } from '../core/RunSave.js';
 import { ACTS } from '../data/acts.js';
+import { EXPERIMENT_NAME, SHAPES, SHAPE_TOOLS } from '../logic/ShapeGems.js';
+import { shapeTexture } from '../view/ShapeGemArt.js';
 
 export class HeroSelectScene extends Phaser.Scene {
     constructor() {
@@ -92,9 +94,44 @@ export class HeroSelectScene extends Phaser.Scene {
             option('Continue', () => this.resume(), `${hero}   ·   ${act.name}   ·   ${save.currentTier + 1} / ${act.length}`);
         }
         option('New run', () => this.scene.restart({ choose: true }));
+        option(EXPERIMENT_NAME, () => this.showExperiment());
         option('Adventurer’s Guide', () => this.topBar.toggleGuide());
         option('Run history', () => document.getElementById('open-stats').click());
         option('Settings', () => this.topBar.toggleSettings());
+    }
+
+    showExperiment() {
+        if (!this.inputEnabled || this.confirmation) return;
+        const start = () => {
+            if (!this.inputEnabled || !this.confirmation) return;
+            this.inputEnabled = false;
+            runManager.startNewRun('warrior', 'knight', { shapeRun: true });
+            this.scene.start('MapScene');
+        };
+        const line = (y, text) => caption(this, 960, y, text, '28px Calibri', '#e4e6e1');
+        const examples = Object.entries(SHAPES).flatMap(([shape, spec], i) => {
+            const x = 596 + (i % 2) * 423;
+            const y = 409 + Math.floor(i / 2) * 97;
+            const key = shapeTexture(SHAPE_TOOLS[shape] ?? 'COIN', shape);
+            return [
+                this.add.image(x, y, key).setDisplaySize(78, 78),
+                caption(this, x + 56, y - 17, spec.recipe, 'bold 26px Calibri', '#ffcf88', 330, 'left'),
+                caption(this, x + 56, y + 18, spec.description, '23px Calibri', '#e4e6e1', 338, 'left')
+            ];
+        });
+        this.confirmation = this.add.container(0, 0, [
+            this.add.rectangle(960, 540, 1920, 1080, 0x030916, 0.77).setInteractive(),
+            panel(this, 960, 522, 960, 650),
+            caption(this, 960, 260, EXPERIMENT_NAME + '   ·   Knight', 'bold 46px Constantia', '#ffe4aa'),
+            crest(this, 960, 305, 382),
+            line(335, 'Make these shapes with any gem type to create a special.'),
+            ...examples,
+            line(580, 'Swap, match or blast a special to fire it.'),
+            line(618, 'Swap two adjacent specials for 1 move to combine them.'),
+            caption(this, 960, 678, 'No saves or history. Your saved run stays intact.', 'bold 26px Calibri', '#ffcf88'),
+            action(this, 776, 750, 285, 'Cancel', () => this.cancelOverwrite()),
+            action(this, 1144, 750, 285, 'Play as Knight', start, true)
+        ]).setDepth(3500);
     }
 
     resume() {

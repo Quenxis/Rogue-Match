@@ -7,6 +7,8 @@ import { HEROES, heroLabel } from '../data/heroes.js';
 import { buildEntries, gemNames } from '../logic/BuildGuide.js';
 import { BAG_BASE, BAG_SIZE } from '../logic/GemBag.js';
 import { SPECIALS } from '../logic/SpecialGems.js';
+import { SHAPES } from '../logic/ShapeGems.js';
+import { shapeTexture } from './ShapeGemArt.js';
 
 const gold = '#edca85';
 const muted = '#a4bdce';
@@ -115,7 +117,8 @@ export class MasteryDeckOverlay extends Phaser.GameObjects.Container {
         const entries = byGem ? buildEntries(this.filter, this.sizeChoice) : this.filter === 'ALL' ? all : relics;
         this.text(570, 247, labels[this.filter] + (byGem ? ' matches' : ''), 'bold 35px Constantia', '#fff1d7');
         if (byGem) {
-            this.drawEnchantment(this.filter);
+            if (runManager.shapeRun) this.drawShapes(this.filter);
+            else this.drawEnchantment(this.filter);
             [3, 4, 5].forEach((size, i) => {
                 const x = 1325 + i * 172;
                 this.button(x, 245, 156, 58, size === this.sizeChoice, () => {
@@ -157,6 +160,19 @@ export class MasteryDeckOverlay extends Phaser.GameObjects.Container {
                 this.text(x, 966, step < 0 ? '‹  Prev' : 'Next  ›', 'bold 22px Calibri', gold, true);
             }
         }
+    }
+
+    drawShapes(type) {
+        this.content.add(this.scene.add.rectangle(566, 345, 1207, 136, 0x162635).setOrigin(0));
+        Object.entries(SHAPES).forEach(([shape, spec], i) => {
+            const x = 618 + i * 300;
+            this.gem(x, 394, shapeTexture(type, shape), 74);
+            this.text(x + 49, 377, spec.recipe, 'bold 22px Calibri', gold);
+            this.text(x + 49, 408, spec.name, '22px Calibri', '#fff1d7');
+        });
+        const mode = runManager.shapeCascades ? 'can' : 'cannot';
+        this.text(1168, 456, `Swap two specials to combine them. Cascades ${mode} create specials (Shift+C).`,
+            '21px Calibri', muted, true);
     }
 
     drawEnchantment(type) {

@@ -6,6 +6,13 @@ and [Sprint 2](SPRINT_2.md) for Masteries and draft sampling.
 
 ## Summary Snapshot
 
+- **Experiment A4** on the title screen starts a transient Knight run on the standard map.
+  Match shapes create specials. Swap adjacent specials to combine them. Shift+D opens the
+  debug console with a BOARD editor in combat. At the Gemsmith, break at least half of the
+  crystals to optionally spend 15 of the awarded Gold on the displayed Gem Bag trade.
+  The second regular win in each act offers supplies. Once per run, use a camp action to
+  choose both gem types for a single trade. See [A4 rules and test scope](../HANDOFF.md#experiment-a4).
+  Campaign rules below still apply to New run and Continue.
 - **Playtest version** comes from [the generated stamp](../src/core/Version.js). The package remains at 0.3.57.
 - **Tech Stack:** Phaser `3.80.1` (CDN in `index.html`), vanilla ES6 modules (`src/`), CSS3 (`style.css`), Vitest `^5.1.2` (`tests/`)
 - **Playability:** Both acts run in a browser with a Guide (`?`), build book (📖) and debug console (`Shift+D`).

@@ -1,8 +1,10 @@
+import { EXPERIMENT_NAME } from '../logic/ShapeGems.js';
 import { primaryPress } from '../view/PointerInput.js';
 import { backdrop, caption, crest } from '../view/RouteUI.js';
 import { showRunResult } from '../view/RunSummary.js';
 import { runManager } from '../core/RunManager.js';
 import { saveRun } from '../core/RunSave.js';
+import { rewardService } from '../logic/RewardService.js';
 import { eventsForAct, prepareStops, RELIC_PRICE } from '../logic/RouteOffers.js';
 import { RELICS } from '../data/relics.js';
 import { TopBar } from '../view/TopBar.js';
@@ -246,7 +248,10 @@ export class MapScene extends Phaser.Scene {
             } else if (node.type === 'TREASURE') {
                 hint = 'Treasure  ·  Open a chest for a random relic';
             } else if (node.type === 'GEMSMITH') {
-                hint = 'Gemsmith  ·  Chain two blasts to break crystals\nNo combat  ·  Enchant 1–3 gems in your bag';
+                const reward = runManager.shapeRun
+                    ? `${rewardService.forgeGold(1)}–${rewardService.forgeGold(3)} Gold · Optional gem trade`
+                    : 'Enchant 1–3 gems in your bag';
+                hint = 'Gemsmith  ·  Chain two blasts to break crystals\nNo combat  ·  ' + reward;
             } else if (node.type === 'VAULT') {
                 hint = 'The Vault  ·  Match across three seals in four swaps\nNo combat  ·  Earn up to 50 Gold';
             } else if (node.type === 'SHOP') {
@@ -297,6 +302,10 @@ export class MapScene extends Phaser.Scene {
     saveCheckpoint() {
         const saved = saveRun(runManager);
         this.checkpointSaved = saved;
+        if (runManager.shapeRun) {
+            this.saveLabel.setText(EXPERIMENT_NAME + '   ·   No saves or history').setColor('#ffdb8d');
+            return;
+        }
         this.saveLabel.setText(saved ? '✓  Run saved' : 'Could not save this run')
             .setColor(saved ? '#c1e6d1' : '#ffba85');
         this.tweens.killTweensOf(this.saveLabel);

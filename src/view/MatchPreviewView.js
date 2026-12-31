@@ -1,6 +1,8 @@
 import { QUIVER, SKILL_DATA } from '../core/Constants.js';
 import { previewSwap, previewStrike } from '../combat/MatchPreview.js';
-import { SPECIALS } from '../logic/SpecialGems.js';
+import { shapeTargets, SPECIALS } from '../logic/SpecialGems.js';
+import { SHAPES } from '../logic/ShapeGems.js';
+import { gemTexture } from './SpecialGemArt.js';
 import { runManager } from '../core/RunManager.js';
 
 const label = key => key === 'currentHP' ? 'HP' : key[0].toUpperCase() + key.slice(1).toLowerCase().replace('_', ' ');
@@ -43,20 +45,34 @@ export class MatchPreviewView {
         if (!selectedTile) {
             const item = grid.getItemAt(sprite.getData('row'), sprite.getData('col'));
             if (!item?.special && !item?.infected) return;
-            const spec = item.special ? SPECIALS[item.type]
+            const shape = SHAPES[item.special];
+            const spec = item.special ? shape ?? SPECIALS[item.type]
                 : { name: 'Infected', description: 'Clear this gem to apply 2 Toxin.', color: 0xbdee6a };
             const top = (scene.opportunityView?.visible ? 272 : 101) + (scene.combatHud ? 55 : 0);
             this.root = scene.add.container(0, 0).setDepth(180);
             const title = scene.add.text(58, top + 16, spec.name, { font: 'bold 28px Georgia', color: '#ffe6ad' });
             const compass = item.special && ['SWORD', 'MANA'].includes(item.type)
                 && runManager.hasRelic('twisted_compass');
-            const hint = compass ? ' Move it into a match to aim along your swap.' : '';
+            const hint = shape ? ' Swap with any movable neighbor for 1 move, match it or hit it with a blast.'
+                : compass ? ' Move it into a match to aim along your swap.' : '';
             const desc = scene.add.text(58, top + 62, spec.description + hint, {
                 font: '23px Arial', color: '#f1f5ff', wordWrap: { width: 440 }
             });
             const box = scene.add.rectangle(34, top, 488, desc.height + 86, 0x101b2a, 0.97)
                 .setOrigin(0).setStrokeStyle(2, spec.color);
             this.root.add([box, title, desc]);
+            if (shape) {
+                const frame = scene.add.graphics();
+                this.root.add(frame);
+                const side = this.view.tileSize - 7;
+                for (const { r, c } of shapeTargets(grid.grid, target.r, target.c)) {
+                    const x = this.view.getX(c) - side / 2;
+                    const y = this.view.getY(r) - side / 2;
+                    const color = grid.grid[r][c].isLocked ? 0x79dcff : spec.color;
+                    frame.fillStyle(color, 0.15).fillRoundedRect(x, y, side, side, 12);
+                    frame.lineStyle(3, color, 0.8).strokeRoundedRect(x, y, side, side, 12);
+                }
+            }
             return;
         }
         if (combat.currentMoves <= 0 || !selectedTile.sprite.scene) return;
@@ -70,6 +86,10 @@ export class MatchPreviewView {
         scene.combatView?.brewPanel?.highlight(result.recipe);
 
         this.root = scene.add.container(0, 0).setDepth(180);
+        for (const { r, c, id } of result.projectedSwap ?? []) {
+            const gem = this.view.sprites[id];
+            if (gem) this.projectGem(r, c, gem.texture.key);
+        }
         const frame = scene.add.graphics();
         this.root.add(frame);
         const damage = scene.combatHud && simpleShotDamage(result);
@@ -81,6 +101,15 @@ export class MatchPreviewView {
             this.drawSummary(frame, result);
         }
         if (!result.setup) this.drawHighlights(frame, result);
+    }
+
+    projectGem(r, c, texture) {
+        const x = this.view.getX(c);
+        const y = this.view.getY(r);
+        const side = this.view.tileSize - 6;
+        const gem = this.scene.add.image(x, y, texture);
+        gem.setScale((side - 8) / Math.max(gem.width, gem.height));
+        this.root.add([this.scene.add.rectangle(x, y, side, side, 0x0d1b27), gem]);
     }
 
     drawSummary(frame, result) {
@@ -174,8 +203,10 @@ export class MatchPreviewView {
         }
         if (result.possibleCrit) notes.push('50% crit chance · shown without crit');
         if (result.randomConversion) notes.push('Random board effect after clearing');
-        const { blasts, unlocks } = result.special;
-        if (blasts.length) notes.push(`Blast · ${blasts.length} extra ${blasts.length === 1 ? 'tile' : 'tiles'}`);
+        const { blasts, unlocks, combo } = result.special;
+        const label = combo?.name ?? 'Blast';
+        if (blasts.length) notes.push(`${label} · ${blasts.length} extra ${blasts.length === 1 ? 'tile' : 'tiles'}`);
+        else if (combo) notes.push(label);
         if (unlocks.length) notes.push(`Unlock · ${unlocks.length} ${unlocks.length === 1 ? 'tile' : 'tiles'}`);
         if (result.technique) notes.push(result.technique);
         if (result.opportunity) notes.push(result.opportunity);
@@ -192,7 +223,7 @@ export class MatchPreviewView {
     drawHighlights(frame, result) {
         const { blasts, unlocks } = result.special;
         // A planned shot shows the gems at their destinations, including collateral.
-        const position = tile => result.shot
+        const position = tile => result.shot || result.projectedSwap
             ? { x: this.view.getX(tile.c), y: this.view.getY(tile.r) }
             : this.view.sprites[tile.id];
         const side = this.view.tileSize - 7;
@@ -212,6 +243,13 @@ export class MatchPreviewView {
             const top = gem.y - side / 2;
             frame.fillStyle(0xffdf8f, 0.1).fillRoundedRect(left, top, side, side, 14);
             frame.lineStyle(3, 0xffdf8f, 0.9).strokeRoundedRect(left, top, side, side, 14);
+        }
+        for (const gem of result.special.creations ?? []) {
+            this.projectGem(gem.r, gem.c, gemTexture(gem));
+            const x = this.view.getX(gem.c);
+            const y = this.view.getY(gem.r);
+            this.root.add(this.scene.add.rectangle(x, y, side, side)
+                .setStrokeStyle(4, SHAPES[gem.special].color));
         }
     }
 }

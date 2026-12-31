@@ -123,6 +123,9 @@ export function getRewardNote(choice) {
             return masteryNote(masteryManager.getTrait(choice.id));
         case 'RELIC': {
             const relic = RELICS[choice.id];
+            if (runManager.shapeRun && choice.id === 'blast_buckler') {
+                return { label: 'Special gems', text: 'Beams, Bombs and Novas can all blast Shields.' };
+            }
             if (relic?.requiresAny) {
                 const compatible = relic.requiresAny.filter(t => runManager.enchanted[t] > 0);
                 const names = compatible.map(t => SPECIALS[t].name).join(' · ');

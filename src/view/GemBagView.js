@@ -13,6 +13,8 @@ const amber = '#ffd083';
 export function gemBagView(scene, bag, offers, onFinish, cancelLabel = 'Keep my bag') {
     const enchanted = runManager.enchanted;
     const hasEnchanted = bagTypes.some(type => enchanted[type] > 0);
+    const fullChoice = offers.length === bagTypes.length;
+    const columnX = i => 960 + (i - (bagTypes.length - 1) / 2) * 210;
     const root = scene.add.container(0, 0);
     const label = (x, y, value, font, color) => {
         const text = caption(scene, x, y, value, font, color);
@@ -32,11 +34,26 @@ export function gemBagView(scene, bag, offers, onFinish, cancelLabel = 'Keep my 
     let done = false;
     const draw = () => {
         root.removeAll(true);
-        label(960, 340, '1   ·   Choose a gem to draw more often', 'bold 31px Georgia', mint);
+        const heading = fullChoice ? '1   ·   Which gem should appear more often?'
+            : '1   ·   Choose a gem to draw more often';
+        label(960, 340, heading, 'bold 31px Georgia', mint);
         offers.forEach((type, i) => {
-            const x = 960 + (i - 1) * 396;
+            const x = fullChoice ? columnX(i) : 960 + (i - 1) * 396;
             const active = selected === type;
-            const box = frame(x, 450, 374, 148);
+            const box = frame(x, 450, fullChoice ? 192 : 374, 148);
+            const count = bag[type];
+            const atMax = count >= BAG_MAX;
+            const change = atMax ? `${count} · Max` : `${count}  →  ${count + 1}`;
+            if (fullChoice) {
+                icon(x, 414, type, 58);
+                label(x, 461, gemNames[type], 'bold 24px Georgia', atMax ? muted : cream);
+                label(x, 498, change, 'bold 24px Arial', atMax ? muted : mint);
+            } else {
+                icon(x - 110, 450, type, 88);
+                label(x + 49, 427, gemNames[type], 'bold 32px Georgia', cream);
+                label(x + 49, 475, change, 'bold 29px Arial', mint);
+            }
+            if (atMax) return;
             const paint = hover => {
                 box.setFillStyle(active ? 0x413526 : hover ? 0x243b52 : 0x0d1b27);
                 box.setStrokeStyle(active ? 3 : 2, active ? 0xffdb95 : hover ? 0xf6d395 : 0x8c795c);
@@ -51,18 +68,18 @@ export function gemBagView(scene, bag, offers, onFinish, cancelLabel = 'Keep my 
                     selected = type;
                     draw();
                 });
-            icon(x - 110, 450, type, 88);
-            label(x + 49, 427, gemNames[type], 'bold 32px Georgia', cream);
-            label(x + 49, 475, `${bag[type]}  →  ${bag[type] + 1}`, 'bold 29px Arial', mint);
         });
 
-        const title = selected ? '2   ·   Give up one ordinary gem' : `Your bag   ·   ${BAG_SIZE} gems`;
+        const second = fullChoice ? '2   ·   Choose one gem to give up' : '2   ·   Give up one ordinary gem';
+        const title = selected ? second : `Your bag   ·   ${BAG_SIZE} gems`;
         label(960, 578, title, 'bold 30px Georgia', selected ? amber : cream);
-        const help = selected ? 'Click a gem below to finish the trade. You can still change your first choice.'
+        const confirm = fullChoice ? 'Click a gem in the second row to trade. You can still change your first choice.'
+            : 'Click a gem below to finish the trade. You can still change your first choice.';
+        const help = selected ? confirm
             : 'Your bag shapes the opening board and every refill for the rest of this run.';
         const hint = label(960, 833, help, '24px Arial', muted);
         bagTypes.forEach((type, i) => {
-            const x = 960 + (i - 2.5) * 210;
+            const x = columnX(i);
             const active = type === selected;
             const eligible = canTrade(bag, selected, type, enchanted);
             const box = frame(x, 707, 192, hasEnchanted ? 202 : 182);
@@ -83,7 +100,9 @@ export function gemBagView(scene, bag, offers, onFinish, cancelLabel = 'Keep my 
             box.setInteractive({ useHandCursor: true })
                 .on('pointerover', () => {
                     box.setStrokeStyle(2, 0xf6c682).setFillStyle(0x403229);
-                    const trade = `Trade 1 ordinary ${gemNames[type]} for 1 ordinary ${gemNames[selected]}`;
+                    const trade = fullChoice
+                        ? `Trade 1 ${gemNames[type]} for 1 ${gemNames[selected]} and use this camp action`
+                        : `Trade 1 ordinary ${gemNames[type]} for 1 ordinary ${gemNames[selected]}`;
                     hint.setText(trade).setColor(amber);
                 })
                 .on('pointerout', () => {

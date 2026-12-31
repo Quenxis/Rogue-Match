@@ -644,7 +644,7 @@ export class GridView {
         if (removed) matches = [removed];
         if (special) {
             matches = matches.concat(special.blasts);
-            if (!this.skipMode) animateSpecials(this, special.triggers);
+            if (!this.skipMode) animateSpecials(this, special.triggers, special.combo);
         }
         // If skipping, destroy instantly
         if (this.skipMode) {
@@ -890,8 +890,19 @@ export class GridView {
             }
         });
     }
-    handleItemUpdate({ item, silent = false }) {
+    handleItemUpdate({ item, silent = false, createdAt }) {
         if (!item) return;
+        if (createdAt) {
+            this.createToken(createdAt.r, createdAt.c, item);
+            const gem = this.sprites[item.id];
+            if (!this.skipMode) {
+                const scale = gem.scaleX;
+                this.scene.tweens.add({
+                    targets: gem, scale: { from: scale * 0.5, to: scale }, ease: 'Back.out', duration: 230
+                });
+            }
+            return;
+        }
 
         // console.log(`[GridView] handleItemUpdate (Legacy) for Item ${item.id} (${item.type})`);
 

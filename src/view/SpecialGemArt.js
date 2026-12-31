@@ -1,16 +1,24 @@
 import { SPECIALS } from '../logic/SpecialGems.js';
+import { animateShape, drawBeam, shapeTexture } from './ShapeGemArt.js';
 
 // Layer a small enamel sigil and directional sparks onto the current item art.
 // Keep this atlas separate so the base illustrations can be replaced independently.
 export function createSpecialTextures(scene) {
     for (const [type, spec] of Object.entries(SPECIALS)) {
         const image = scene.textures.get(type).getSourceImage();
-        for (const infected of [false, true]) {
-            const key = (infected ? 'infected_' : 'enchanted_') + type;
+        const tint = '#' + spec.color.toString(16).padStart(6, '0');
+        const variants = [
+            ['enchanted_' + type, tint, sigils[type]],
+            ['infected_' + type, '#c1f535', 'M0 -18 Q-24 13 0 14 Q24 13 0 -18'],
+            [shapeTexture(type, 'row'), tint, sigils.SWORD],
+            [shapeTexture(type, 'column'), tint, sigils.SWORD, Math.PI / 2],
+            [shapeTexture(type, 'bomb'), tint, bombSigil],
+            [shapeTexture(type, 'nova'), tint, novaSigil]
+        ];
+        for (const [key, color, path, rotation] of variants) {
             if (scene.textures.exists(key)) continue;
             const texture = scene.textures.createCanvas(key, 144, 144);
             const ctx = texture.getContext();
-            const color = infected ? '#c1f535' : '#' + spec.color.toString(16).padStart(6, '0');
             const glow = ctx.createRadialGradient(72, 72, 6, 72, 72, 71);
             glow.addColorStop(0, color + 'c0');
             glow.addColorStop(0.62, color + '64');
@@ -33,11 +41,17 @@ export function createSpecialTextures(scene) {
             ctx.lineWidth = 4;
             ctx.stroke(rim);
             ctx.fillStyle = color;
-            ctx.fill(new Path2D(infected ? 'M0 -18 Q-24 13 0 14 Q24 13 0 -18' : sigils[type]));
+            if (rotation) ctx.rotate(rotation);
+            ctx.fill(new Path2D(path));
             texture.refresh();
         }
     }
 }
+
+// A round shell with a bent fuse stays distinct from the four-point Nova at board scale.
+const bombSigil = 'M-2 -9 A12 12 0 1 1 -2 15 A12 12 0 1 1 -2 -9Z '
+    + 'M-7 -7 V-12 H-4 Q-3 -19 5 -17 L10 -15 8 -11 Q1 -15 0 -12 H3 V-7Z';
+const novaSigil = 'M0 -21 Q3 -4 20 0 Q3 4 0 21 Q-3 4 -20 0 Q-3 -4 0 -21Z';
 
 const sigils = {
     SWORD: 'M-19 0 L-7 -9 -7 -4 7 -4 7 -9 19 0 7 9 7 4 -7 4 -7 9Z',
@@ -50,14 +64,33 @@ const sigils = {
 
 export function gemTexture(item) {
     if (item.isTrash || item.type === 'TRASH') return 'trash';
+    if (typeof item.special === 'string') return shapeTexture(item.type, item.special);
     if (item.special) return 'enchanted_' + item.type;
     if (item.infected) return 'infected_' + item.type;
     return item.type;
 }
 
-export function animateSpecials(view, triggers) {
+export function animateSpecials(view, triggers, combo) {
     const { scene, tileSize } = view;
-    triggers.forEach(({ type, r, c, axis }, index) => {
+    // All parts share a start time. A beam takes visual priority over a tile highlight.
+    if (combo) {
+        const drawn = new Set();
+        const beam = part => part.shape === 'row' || part.shape === 'column';
+        const parts = [...combo.parts].sort((a, b) => Number(beam(b)) - Number(beam(a)));
+        for (const part of parts) {
+            const targets = part.targets.filter(({ r, c }) => {
+                const key = r * view.cols + c;
+                if (drawn.has(key)) return false;
+                drawn.add(key);
+                return true;
+            });
+            animateShape(view, { ...part, targets }, 0);
+        }
+    }
+    triggers.forEach((trigger, index) => {
+        if (combo?.pair.includes(trigger)) return;
+        if (trigger.shape) return animateShape(view, trigger, index);
+        const { type, r, c, axis } = trigger;
         const x = view.getX(c);
         const y = view.getY(r);
         const tone = SPECIALS[type].color;
@@ -66,12 +99,7 @@ export function animateSpecials(view, triggers) {
         const radius = type === 'BOW' ? 1.58 : 0.9;
         const fx = scene.add.graphics().setPosition(x, y).setDepth(9);
         if (row || column) {
-            const a = row ? view.getX(0) - x - tileSize / 2 : 0;
-            const b = column ? view.getY(0) - y - tileSize / 2 : 0;
-            for (const [width, color, alpha] of [[34, tone, 0.35], [12, tone, 0.88], [4, 0xfffce4, 1]]) {
-                fx.lineStyle(width, color, alpha).lineBetween(a, b, row ? a + tileSize * view.cols : 0,
-                    column ? b + tileSize * view.rows : 0);
-            }
+            drawBeam(view, fx, row, tone);
         } else {
             fx.fillStyle(tone, 0.23).fillCircle(0, 0, tileSize * radius);
             fx.lineStyle(5, tone, 0.88).strokeCircle(0, 0, tileSize * radius);

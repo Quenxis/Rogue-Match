@@ -1,3 +1,4 @@
+import { EXPERIMENT_NAME } from '../logic/ShapeGems.js';
 import { primaryAction, primaryPress } from './PointerInput.js';
 import { action, confirmPanel, crest, panel as frameArt } from './RouteUI.js';
 import { HudArt } from './HudArt.js';
@@ -544,9 +545,15 @@ export class TopBar {
         });
 
         y += 10;
-        page.add(this.createGuideHeader(startX, y, 'GEM MASTERY'));
+        const header = runManager.shapeRun ? EXPERIMENT_NAME.toUpperCase() + '   ·   SPECIAL GEMS' : 'GEM MASTERY';
+        page.add(this.createGuideHeader(startX, y, header));
         y += 40;
-        const rules = [
+        const rules = runManager.shapeRun ? [
+            'Match 4 to create a row or column blast. T, L or + creates a 3 × 3 Bomb at the intersection.',
+            'Match 5+ in a line for a Nova that clears its own gem type. Specials fall like ordinary gems.',
+            'Swap a special with any movable neighbor for 1 move, match it or hit it with another blast.',
+            'Swap two specials to combine them. Preview the highlighted tiles before you commit.'
+        ] : [
             'The book shows your Gem Bag, Masteries and relics. More copies make a gem more likely.',
             'Passive effects always apply. Only the highest eligible tier you own triggers for that gem.',
             'Blasts chain through enchanted gems. A lock absorbs a blast and opens instead.',
@@ -744,10 +751,11 @@ export class TopBar {
     returnToMenu() {
         // Only a map checkpoint can be restored. Never save a partially resolved room.
         const onMap = this.scene.scene.key === 'MapScene';
-        const resumable = runManager.lastCheckpoint === JSON.stringify(readRun());
+        const resumable = !runManager.shapeRun && runManager.lastCheckpoint === JSON.stringify(readRun());
         const exit = () => this.scene.scene.start('HeroSelectScene', {});
         if (onMap && this.scene.checkpointSaved && resumable) return exit();
-        const detail = resumable ? 'Continue will restore your last map save.'
+        const detail = runManager.shapeRun ? EXPERIMENT_NAME + ' ends here. Your saved run stays intact.'
+            : resumable ? 'Continue will restore your last map save.'
             : 'No current checkpoint is available for this run.';
         const warning = resumable ? 'Progress since that save will be lost.' : 'Unsaved progress will be lost.';
         const dialog = confirmPanel(this.scene, 'Return to main menu?', detail, warning, 'Leave run',

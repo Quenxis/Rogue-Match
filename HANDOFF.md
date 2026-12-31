@@ -4,6 +4,52 @@
 
 **Rogue-Match** is a single-player turn-based Match-3 roguelike built with **Phaser 3** (`3.80.1` via CDN) and **vanilla ES6 JavaScript modules** (`src/`). Players select a hero, navigate a 12-tier branching map across two acts, fight enemies by matching gems on an 8x8 board, cast mana-based hero skills, and collect passive Relics and Match Mastery traits.
 
+## Experiment A4
+
+On `codex/experiment-a1`, use **Experiment A4 → Play as Knight** on the title screen.
+This is a temporary run on both normal acts. It never writes a checkpoint or run history.
+Use New run or Continue for the original game. No changes to the save format.
+
+- The glow follows the base gem. The corner diamond shows a horizontal or vertical arrow,
+  a round Bomb with a fuse, or a four-point Nova. The book and Gemsmith use the same markers.
+- Any gem can carry a shape. Four across or down creates a beam along that line. A T, L or cross
+  makes a 3 × 3 Bomb at the intersection. Five or more in line makes a Nova clearing its own type.
+  Each intersecting set creates one special, prioritizing Nova, then Bomb, then beam.
+- Swaps and Reserve placements pay for the whole match. The new gem appears at the moved cell
+  in the winning line or the intersection for a Bomb. Falls use a central cell for a straight line.
+  Gravity moves the new gem normally. Preview shows creation before gravity.
+- Swap a special with any movable neighbor for one move, even without a match. Two directly swapped
+  specials combine at their destinations. Matching or blasting specials fires them individually.
+  Locked collateral opens and absorbs the hit. Each tile pays once per wave. Only real matches
+  make new specials. Newly created gems can fire from the next wave onward.
+- Player cascades can create specials by default. Shift+C in idle combat toggles creation for
+  later cascades in this run. Existing specials still activate in both settings.
+  The build book shows the rule when filtering by gem. Enemy refills cannot create specials.
+- A4 disables permanent enchants, Midas Touch, Twisted Compass and Phantom Gloves. Blast Buckler
+  is available. The second regular win of each act pays battle Gold and offers supplies instead of
+  a Gem Bag trade. The third normal win in Act I pays battle Gold directly.
+- Once per run at either camp, choose both sides of a single Gem Bag trade instead of resting
+  or training. The top row selects the type to increase. Clicking a legal lower card spends the
+  action immediately. Back to camp leaves the action available. Keep 5–8 of each type, 36 total.
+  An unused trade carries into Act II. Compare the trade against the best available Mastery upgrade.
+- The Gemsmith keeps its two-tool puzzle and pays 15, 30 or 45 Gold based on the existing thresholds.
+- The workshop previews one randomly selected legal Gem Bag trade on entry. Resetting tools and
+  reversing order keep the offer. Break at least half the crystals to choose between full Gold
+  and the shown trade plus 15 less Gold. This changes one copy for the rest of the run and costs
+  no existing Gold. This is independent of the camp trade. On the map, Shift+D → CHEATS →
+  Play GEMSMITH consumes an available node and opens the first puzzle of the current act.
+- Two coincident beams form a cross at the first selected gem's destination. Other beams keep their
+  lines. A beam widens its partner Bomb to 5 × 3 along the beam axis, centered on the Bomb.
+  Two Bombs hit everything within two orthogonal steps of either destination (up to 18 tiles).
+  Two Novas of the same gem type clear that type plus the double Bomb area. Other Nova pairs
+  fire both original effects. The swap preview shows the combined footprint including chains.
+- During idle experiment combat use **Shift+D → BOARD**. Pick a gem type and effect, then click
+  cells on the miniature board. Keep the existing type to add or remove a special. Edits are free
+  and reject pre-made matches, locked cells, trash and dead boards. The top strip sets a one-shot
+  override for the topmost new gem on the next refill of that column. It can cascade immediately.
+  Overrides expire with the battle. Close with Shift+D. The standard game has no board editor.
+- For pacing, compare using a lone special immediately against saving it for a possible combo.
+
 ## Stability and controls — v0.4.153
 
 Local `main` holds the stable pre-rework build **v0.4.133**. Local `dev` includes **v0.4.153**.

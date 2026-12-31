@@ -9,6 +9,7 @@ import { OPPORTUNITIES } from '../combat/Opportunities.js';
 import { prepareStops } from '../logic/RouteOffers.js';
 import { STATUS_TYPES, EVENTS } from '../core/Constants.js';
 import { logManager } from '../core/LogManager.js';
+import { renderDebugBoard } from './DebugBoardView.js';
 
 /**
  * @file DebugView.js
@@ -97,7 +98,7 @@ export class DebugView {
             gap: '15px'
         });
 
-        ['CHEATS', 'MASTERIES', 'RELICS', 'STATS'].forEach(tab => {
+        ['CHEATS', 'BOARD', 'MASTERIES', 'RELICS', 'STATS'].forEach(tab => {
             const t = document.createElement('div');
             t.className = 'debug-tab';
             t.dataset.tab = tab;
@@ -150,6 +151,8 @@ export class DebugView {
             // Start auto-refresh for stats/relics
             this.refreshInterval = setInterval(() => this.renderPartial(), 500);
         } else {
+            this.refreshBoard = null;
+            if (this.currentTab === 'BOARD') this.content.replaceChildren();
             if (this.refreshInterval) {
                 clearInterval(this.refreshInterval);
                 this.refreshInterval = null;
@@ -173,13 +176,18 @@ export class DebugView {
         if (this.currentTab === 'STATS') {
             this.renderStats();
         }
+        if (this.currentTab === 'BOARD') this.refreshBoard?.();
     }
 
     render() {
         if (!this.root) return;
 
-        // Update Tabs
+        this.refreshBoard = null;
+        const scene = this._getActiveCombatScene();
+        const board = runManager.shapeRun && scene?.gridLogic?.shapeRun && !scene.gridLogic.isDestroyed;
+        if (this.currentTab === 'BOARD' && !board) this.currentTab = 'CHEATS';
         this.root.querySelectorAll('.debug-tab').forEach(t => {
+            if (t.dataset.tab === 'BOARD') t.hidden = !board;
             const isActive = t.dataset.tab === this.currentTab;
             t.style.color = isActive ? '#00ff00' : '#888';
             t.style.fontWeight = isActive ? 'bold' : 'normal';
@@ -189,6 +197,7 @@ export class DebugView {
         this.content.innerHTML = '';
 
         if (this.currentTab === 'CHEATS') this.renderCheats();
+        else if (this.currentTab === 'BOARD') this.refreshBoard = renderDebugBoard(this, scene);
         else if (this.currentTab === 'MASTERIES') this.renderMasteries();
         else if (this.currentTab === 'RELICS') this.renderRelics();
         else if (this.currentTab === 'STATS') this.renderStats();
@@ -231,9 +240,9 @@ export class DebugView {
             }, false);
         }
 
-        addCheat('Enchant gems (map · free)', () => {
+        if (!runManager.shapeRun) addCheat('Enchant gems (map · free)', () => {
             const scenes = window.game?.scene;
-            if (!scenes?.isActive('MapScene') || runManager.runOutcome) return;
+            if (!scenes?.isActive('MapScene') || runManager.runOutcome || runManager.shapeRun) return;
             this.toggle();
             scenes.getScene('MapScene').scene.start('RewardScene', { debugEnchant: true });
         });
@@ -359,7 +368,8 @@ export class DebugView {
     }
 
     renderMasteries() {
-        const traits = Array.from(masteryManager.traits.values()).filter(trait => masteryManager.isAvailableToHero(trait));
+        const traits = Array.from(masteryManager.traits.values()).filter(trait =>
+            runManager.supportsUpgrade(trait.id) && masteryManager.isAvailableToHero(trait));
         const byType = {};
         traits.forEach(t => {
             if (!byType[t.type]) byType[t.type] = [];
@@ -394,6 +404,7 @@ export class DebugView {
 
     renderRelics() {
         Object.keys(RELICS).forEach(id => {
+            if (!runManager.supportsUpgrade(id)) return;
             const data = RELICS[id];
             const owned = runManager.hasRelic(id);
             const btn = document.createElement('div');

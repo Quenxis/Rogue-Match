@@ -55,6 +55,22 @@ describe('RewardScene (B4)', () => {
         expect(runManager.regularWins).toBe(0);
     });
 
+    it.each([[0, 1], [1, 6]])('gives supplies on the second regular pilot win in act index %i', (act, wins) => {
+        runManager.startNewRun('warrior', 'knight', { shapeRun: true });
+        if (act) runManager.startNextAct();
+        const plan = rewardService.victoryPlan('BATTLE', wins, act, 1);
+        expect(plan).toEqual({ mastery: false });
+        const scene = new RewardScene();
+        scene.init({ rewards: { ...plan, gold: 12 } });
+        expect(scene.bagReward).toBe(false);
+        expect(scene.stage).toBe('SUPPLIES');
+        expect(scene.baseGold).toBe(12);
+        expect(rewardService.victoryPlan('ELITE', wins, act, 1)).toEqual({ relic: true, mastery: false });
+        expect(rewardService.victoryPlan('BATTLE', wins + 1, act, 2)).toEqual(
+            act ? { mastery: false } : { mastery: false, goldOnly: true }
+        );
+    });
+
     it('separates event supplies, elite relics, first boss double rewards and final victory', () => {
         expect(rewardService.victoryPlan('EVENT', 1, 0)).toEqual({ mastery: false });
         expect(rewardService.victoryPlan('BOSS', 3, 0)).toEqual({ relic: true, mastery: true });

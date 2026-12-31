@@ -1,5 +1,6 @@
 import { BLOODSTONE } from '../core/Constants.js';
 import { bagTypes } from './GemBag.js';
+import { SHAPES, SHAPE_TOOLS, shapeCombo, shapeCreations } from './ShapeGems.js';
 
 export const SPECIALS = {
     SWORD: { name: 'Flaming Sword', color: 0xff7946, description: 'Burn through the entire row.' },
@@ -23,6 +24,7 @@ export function validEnchants(counts, bag) {
 }
 
 export function enchant(run, type, count) {
+    if (run.shapeRun) return 0;
     if (!bagTypes.includes(type) || !Number.isInteger(count) || count < 1) return 0;
     const added = Math.min(count, run.gemBag[type] - run.enchanted[type]);
     run.enchanted[type] += added;
@@ -30,6 +32,7 @@ export function enchant(run, type, count) {
 }
 
 export function enchantOffers(run, count, debug = false) {
+    if (run.shapeRun) return [];
     const room = type => run.gemBag[type] - run.enchanted[type];
     const available = bagTypes.filter(type => room(type) > 0);
     if (debug) return available;
@@ -58,9 +61,23 @@ export function blastCells(type, r, c, rows, cols) {
     return cells;
 }
 
+// The workshop and both combat modes use the same clipped beam and bomb footprints.
+export function shapeTargets(board, r, c) {
+    const item = board[r][c];
+    if (item.special === 'nova') {
+        const cells = [];
+        board.forEach((row, y) => row.forEach((other, x) => {
+            if (other.type === item.type && !other.isTrash) cells.push({ r: y, c: x });
+        }));
+        return cells;
+    }
+    const tool = SHAPE_TOOLS[item.special];
+    return blastCells(tool, r, c, board.length, board[0].length);
+}
+
 // Read the post-swap board before any tiles disappear. Reserve scoring tiles first so
 // crossing beams cannot pay them twice. Locked collateral absorbs the entire wave.
-export function planSpecials(board, matches, compassSwap = null) {
+export function planSpecials(board, matches, compassSwap = null, shapes = null) {
     const blasts = [];
     const unlocks = [];
     const triggers = [];
@@ -81,6 +98,10 @@ export function planSpecials(board, matches, compassSwap = null) {
         if (item.isTrash) return;
         if (item.infected) toxin += 2;
         if (!item.special) return;
+        if (SHAPES[item.special]) {
+            tile.shape = item.special;
+            tile.targets = shapeTargets(board, r, c);
+        }
         if (direct && compassSwap && (tile.type === 'SWORD' || tile.type === 'MANA')) {
             for (const swap of [compassSwap, compassSwap.second]) {
                 if (!swap) continue;
@@ -94,11 +115,28 @@ export function planSpecials(board, matches, compassSwap = null) {
         triggers.push(tile);
     };
     for (const { r, c } of matches) visit(r, c, true);
-    for (const { type, r, c, axis } of triggers) {
-        const shape = axis === 'row' ? 'SWORD' : axis === 'column' ? 'MANA' : type;
-        for (const cell of blastCells(shape, r, c, board.length, board[0].length)) visit(cell.r, cell.c, false);
+    const swap = shapes?.swap;
+    if (swap && !swap.exchange) {
+        // A moved special outside a match earns its blast value, never a match bonus.
+        for (const [r, c] of [[swap.r1, swap.c1], [swap.r2, swap.c2]]) {
+            if (SHAPES[board[r][c].special]) visit(r, c, false);
+        }
     }
-    return { blasts, unlocks, triggers, toxin };
+    const combo = shapeCombo(board, swap, triggers);
+    // Keep both actual triggers for stats. Only their combined footprint propagates the chain.
+    for (const trigger of triggers) {
+        if (combo && trigger === combo.pair[1]) continue;
+        const parts = combo && trigger === combo.pair[0] ? combo.parts : [trigger];
+        for (const { type, r, c, axis, targets } of parts) {
+            const shape = axis === 'row' ? 'SWORD' : axis === 'column' ? 'MANA' : type;
+            const cells = targets ?? blastCells(shape, r, c, board.length, board[0].length);
+            for (const cell of cells) visit(cell.r, cell.c, false);
+        }
+    }
+    const plan = { blasts, unlocks, triggers, toxin };
+    if (combo) plan.combo = combo;
+    if (shapes?.create) plan.creations = shapeCreations(matches, swap);
+    return plan;
 }
 
 export function changesBoard(type) {
@@ -108,8 +146,8 @@ export function changesBoard(type) {
 // These targets are intentionally rolled only during live resolution, before gravity.
 export function transformSurvivors(board, triggers, notify, directSwap) {
     const changed = new Set();
-    for (const { type, r, c } of triggers) {
-        if (!changesBoard(type)) continue;
+    for (const { type, r, c, shape } of triggers) {
+        if (shape || !changesBoard(type)) continue;
         const targets = [];
         board.forEach((row, y) => row.forEach((item, x) => {
             if (item.type === 'EMPTY' || item.type === BLOODSTONE.type || item.isLocked || item.isTrash || item.special

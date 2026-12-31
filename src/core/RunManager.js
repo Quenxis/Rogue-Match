@@ -30,6 +30,8 @@ export class RunManager {
     }
 
     resetRun() {
+        this.shapeRun = false;
+        this.shapeCascades = true;
         this.lastCheckpoint = null;
         this.expectedCheckpoint = undefined;
         this.battles = [];
@@ -60,8 +62,9 @@ export class RunManager {
         });
     }
 
-    startNewRun(heroId = 'warrior', specialization) {
+    startNewRun(heroId = 'warrior', specialization, { shapeRun = false } = {}) {
         this.resetRun();
+        this.shapeRun = shapeRun;
 
         // Store Selected Hero ID
         this.selectedHeroId = heroId;
@@ -83,8 +86,14 @@ export class RunManager {
         this.opportunities = planOpportunities();
     }
 
+    // The pilot replaces permanent special gems and free setup swaps.
+    supportsUpgrade(id) {
+        return !this.shapeRun || !['coin_rare_midas_touch', 'twisted_compass', 'phantom_gloves'].includes(id);
+    }
+
     // --- Match Mastery System ---
     unlockMastery(masteryId) {
+        if (!this.supportsUpgrade(masteryId)) return false;
         if (!this.matchMasteries.has(masteryId)) {
             this.matchMasteries.add(masteryId);
             console.log(`[RunManager] Mastery Unlocked: ${masteryId}`);
@@ -115,6 +124,7 @@ export class RunManager {
     }
 
     addRelic(relicId, picked = false) {
+        if (!this.supportsUpgrade(relicId)) return false;
         if (!this.player.relics.includes(relicId)) {
             if (picked) this.recordRelic(relicId, 'picks');
             this.player.relics.push(relicId);
@@ -205,8 +215,11 @@ export class RunManager {
 
             // Filter 3: Hero Specific
             const relic = RELICS[id];
-            if (relic.retired) return false;
-            if (relic.requiresAny && !relic.requiresAny.some(type => this.enchanted[type] > 0)) return false;
+            if (relic.retired || !this.supportsUpgrade(id)) return false;
+            const shapeBlasts = this.shapeRun && id === 'blast_buckler';
+            if (!shapeBlasts && relic.requiresAny && !relic.requiresAny.some(type => this.enchanted[type] > 0)) {
+                return false;
+            }
             if (!includeHeroSpecific && relic.heroSpecific) return false;
 
             return true;
