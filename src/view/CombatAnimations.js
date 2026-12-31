@@ -5,6 +5,8 @@
  */
 
 import { ASSETS, GAME_SETTINGS } from '../core/Constants.js';
+import { castLocks } from './LockArt.js';
+import { castRubble } from './RubbleArt.js';
 
 export class CombatAnimations {
     constructor(scene) {
@@ -319,255 +321,54 @@ export class CombatAnimations {
         });
     }
 
-    animateGridShake(sourceSprite, onComplete = null) {
-        if (!this.scene) {
-            if (onComplete) onComplete();
+    animateGridTrash(enemy, targets = [], onComplete = null) {
+        const scene = this.scene;
+        const view = scene?.gridView;
+        if (!view || view.destroyed) {
+            onComplete?.();
             return;
         }
-
-        // 0. Enemy Lunge Animation (Visual Feedback that Enemy is doing it)
-        // If sourceSprite is provided (e.g. Enemy), animate it.
-        const enemy = sourceSprite;
-        const startX = enemy ? enemy.x : 0;
-
-        const performShake = () => {
-            // TRIGGER EFFECT AT IMPACT POINT
-
-            // 1. Grid Shake (Target the Grid Container directly)
-            // Assuming GridView is exposed on scene
-            if (window.grid && this.scene.gridView && this.scene.gridView.container) {
-                const gridCont = this.scene.gridView.container;
-                const originalX = gridCont.x;
-
-                this.scene.tweens.add({
-                    targets: gridCont,
-                    x: '+=10',
-                    duration: 50,
-                    yoyo: true,
-                    repeat: 5,
-                    onComplete: () => {
-                        gridCont.x = originalX; // Reset safety
-                    }
-                });
-            } else {
-                // Fallback if container not found: Shake Camera slightly
-                this.scene.cameras.main.shake(200, 0.005);
-            }
-
-            // 2. Dust/Smoke Effect
-            const cx = this.scene.scale.width / 2;
-            const cy = this.scene.scale.height / 2;
-
-            const dust = this.scene.add.graphics();
-            dust.setDepth(200);
-            dust.fillStyle(0x8855aa, 0.6);
-
-            for (let i = 0; i < 10; i++) {
-                const r = 5 + Math.random() * 10;
-                const ox = (Math.random() - 0.5) * 300;
-                const oy = (Math.random() - 0.5) * 300;
-                dust.fillCircle(ox, oy, r);
-            }
-            dust.x = cx;
-            dust.y = cy;
-            dust.setScale(0);
-
-            this.scene.tweens.add({
-                targets: dust,
-                scaleX: 1.5,
-                scaleY: 1.5,
-                alpha: 0,
-                duration: 500,
-                onComplete: () => {
-                    dust.destroy();
-                    if (!enemy && onComplete) onComplete();
-                }
-            });
+        const launch = () => {
+            if (!view.destroyed && scene.gridView === view) castRubble(view, targets);
         };
-
         if (enemy) {
-            // Move forward slightly
-            this.scene.tweens.add({
-                targets: enemy,
-                x: startX - 50, // Move left (towards grid center usually)
-                duration: 200,
-                yoyo: true,
-                ease: 'Power1',
-                onYoyo: () => {
-                    performShake();
-                },
-                onComplete: () => {
-                    enemy.x = startX; // Reset Position
-                    // Do NOT call onComplete here. Wait for shake.
-                }
-            });
-
-            // Wait for Shake (starts at 200ms, lasts ~600ms -> ends at ~800ms)
-            // Add safety buffer -> 900ms
-            this.scene.time.delayedCall(900, () => {
-                if (onComplete) onComplete();
+            const startX = enemy.x;
+            scene.tweens.add({
+                targets: enemy, x: startX - 50, duration: 200, yoyo: true, ease: 'Power1',
+                onYoyo: launch,
+                onComplete: () => { enemy.x = startX; }
             });
         } else {
-            performShake();
+            launch();
         }
+        scene.time.delayedCall(900, () => {
+            if (view.destroyed || scene.gridView !== view) return;
+            view.rubbleCast?.stop();
+            onComplete?.();
+        });
     }
 
-    animateGridLock(sourceSprite, targets = [], onComplete = null) {
-        if (!this.scene) {
-            if (onComplete) onComplete();
+    animateGridLock(enemy, targets = [], onComplete = null) {
+        const scene = this.scene;
+        const view = scene?.gridView;
+        if (!view || view.destroyed) {
+            onComplete?.();
             return;
         }
-
-        // 1. Hide Grid Overlays IMMEDIATELY (so they don't appear before projectile lands)
-        const targetOverlays = {};
-        if (this.scene.gridView && this.scene.gridView.overlays && targets) {
-            targets.forEach(t => {
-                if (t.id && this.scene.gridView.overlays[t.id]) {
-                    const sprite = this.scene.gridView.overlays[t.id];
-                    sprite.setAlpha(0);
-                    targetOverlays[t.id] = sprite;
-                }
-            });
-        }
-
-        // 2. Enemy Lunge Animation
-        const enemy = sourceSprite;
-        const startX = enemy ? enemy.x : 0;
-        const startY = enemy?.getCenter().y ?? 0;
-
-        const spawnProjectiles = () => {
-            // SPAWN PROJECTILES (LOCKS)
-            // Use actual targets or fallback to random count if missing (safeguard)
-            const lockCount = (targets && targets.length > 0) ? targets.length : 3;
-
-            // Grid Metrics for targeting
-            let getTargetPos;
-            if (this.scene.gridView && window.grid) {
-                const gv = this.scene.gridView;
-                getTargetPos = (r, c) => {
-                    return {
-                        x: gv.offsetX + c * gv.tileSize,
-                        y: gv.offsetY + r * gv.tileSize
-                    };
-                };
-            } else {
-                // Fallback (Random)
-                const gridCenterX = this.scene.scale.width * 0.5;
-                const gridCenterY = this.scene.scale.height * 0.6;
-                getTargetPos = () => ({
-                    x: gridCenterX + (Math.random() - 0.5) * 300,
-                    y: gridCenterY + (Math.random() - 0.5) * 300
-                });
-            }
-
-            for (let i = 0; i < lockCount; i++) {
-                // 1. Create Lock Sprite/Image
-                let lock;
-                if (this.scene.textures.exists(ASSETS.ICON_LOCK)) {
-                    lock = this.scene.add.image(enemy ? enemy.x - 20 : 0, startY, ASSETS.ICON_LOCK);
-                    lock.setDisplaySize(40, 40);
-                } else {
-                    lock = this.scene.add.text(enemy ? enemy.x - 20 : 0, startY, '🔒', { fontSize: '32px' }).setOrigin(0.5);
-                }
-                lock.setDepth(500); // Very high
-                lock.scale = 0;
-
-                // 2. Determine Target
-                let tx, ty;
-                let currentTargetId = null;
-
-                if (targets && targets[i]) {
-                    const t = targets[i];
-                    const pos = getTargetPos(t.r, t.c);
-                    tx = pos.x;
-                    ty = pos.y;
-                    currentTargetId = t.id;
-                } else {
-                    const pos = getTargetPos();
-                    tx = pos.x;
-                    ty = pos.y;
-                }
-
-                // Timeline replacement: Nested Tweens
-                // 1. Pop In
-                this.scene.tweens.add({
-                    targets: lock,
-                    scale: 1,
-                    duration: 200,
-                    onComplete: () => {
-                        // 2. Fly to Target
-                        this.scene.tweens.add({
-                            targets: lock,
-                            x: tx,
-                            y: ty,
-                            rotation: Math.PI * 2,
-                            duration: 400, // Fast
-                            ease: 'Quad.Out',
-                            onComplete: () => {
-                                // IMPACT VISUAL: 1. Expand Projectile (Lock) to cover
-                                this.scene.tweens.add({
-                                    targets: lock,
-                                    scale: 1.2, // Go slightly bigger than grid item
-                                    duration: 100,
-                                    ease: 'Quad.Out',
-                                    onComplete: () => {
-                                        // 2. REVEAL GRID OVERLAY (Now covered by projectile)
-                                        if (currentTargetId && targetOverlays[currentTargetId]) {
-                                            const overlay = targetOverlays[currentTargetId];
-                                            overlay.setAlpha(1);
-                                            // Pop the overlay itself
-                                            this.scene.tweens.add({
-                                                targets: overlay,
-                                                scaleX: 1.0,
-                                                scaleY: 1.0,
-                                                yoyo: true,
-                                                duration: 200
-                                            });
-                                        }
-
-                                        // 3. Fade Out / Destroy Projectile
-                                        this.scene.tweens.add({
-                                            targets: lock,
-                                            scale: 0.6,
-                                            alpha: 0,
-                                            duration: 300,
-                                            onComplete: () => {
-                                                lock.destroy();
-                                            }
-                                        });
-                                    }
-                                });
-                            }
-                        });
-                    }
-                });
-            }
-
-            // Wait for longest flight (1000ms approx timeline)
-            this.scene.time.delayedCall(1200, () => {
-                // Always signal completion here, ensuring projectiles are done.
-                if (onComplete) onComplete();
+        const launch = () => {
+            if (view.destroyed || scene.gridView !== view) return;
+            castLocks(view, targets);
+            scene.time.delayedCall(1200, () => {
+                if (!view.destroyed && scene.gridView === view) onComplete?.();
             });
         };
-
-        if (enemy) {
-            this.scene.tweens.add({
-                targets: enemy,
-                x: startX - 50,
-                duration: 200,
-                yoyo: true,
-                ease: 'Power1',
-                onYoyo: () => {
-                    spawnProjectiles();
-                },
-                onComplete: () => {
-                    enemy.x = startX;
-                    // Do NOT call onComplete here. Wait for projectiles.
-                }
-            });
-        } else {
-            spawnProjectiles();
-        }
+        if (!enemy) return launch();
+        const startX = enemy.x;
+        scene.tweens.add({
+            targets: enemy, x: startX - 50, duration: 200, yoyo: true, ease: 'Power1',
+            onYoyo: launch,
+            onComplete: () => { enemy.x = startX; }
+        });
     }
 
     animateOutbreak(sourceSprite, data, onComplete = null, getOrigin = null) {

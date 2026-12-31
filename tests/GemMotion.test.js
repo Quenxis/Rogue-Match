@@ -83,9 +83,10 @@ describe('special gem formation', () => {
 });
 
 describe('gem motion', () => {
-    it('uses the original Phaser bounce and settle window for full stacks', () => {
+    it('keeps the original drop and bounce with 350 ms to rest before the next wave', () => {
         expect(GEM_DROP).toEqual({ delay: 200, duration: 400, ease: 'Bounce.easeOut' });
-        expect(GRID_SETTLE_MS).toBe(900);
+        expect(GRID_SETTLE_MS).toBe(950);
+        expect(GRID_SETTLE_MS - GEM_DROP.delay - GEM_DROP.duration).toBe(350);
     });
 
     it('pulses once, then shrinks to zero within the original clear tween', () => {

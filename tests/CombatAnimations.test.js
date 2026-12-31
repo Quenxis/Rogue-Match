@@ -10,6 +10,7 @@ import { HEROES } from '../src/data/heroes.js';
 function createMockScene() {
     const mockObj = () => ({
         setDepth: function () { return this; },
+        setAlpha: function () { return this; },
         setDisplaySize: function () { return this; },
         setOrigin: function () { return this; },
         destroy: vi.fn(),
@@ -441,10 +442,11 @@ describe('Forest effects', () => {
         expect(graphics.fillTriangle).not.toHaveBeenCalled();
     });
 
-    it('puts silk below gems and drops removed or unrevealed locks', () => {
+    const lockTextures = ['lock', 'board_chain_BOW', 'board_chain_COIN_badge'];
+    it.each(lockTextures)('puts silk below gems and drops removed or unrevealed locks (%s)', key => {
         const { effects, graphics, scene } = setup();
         scene.gridView.tokenContainer = { addAt: vi.fn() };
-        const lock = { texture: { key: 'lock' }, x: 50, y: 50, visible: true, alpha: 1 };
+        const lock = { texture: { key }, x: 50, y: 50, visible: true, alpha: 1 };
         scene.gridView.overlays = { a: lock, b: { ...lock, x: 200 } };
         effects.sync('WEB_BITE', { countered: false });
         effects.update(16);
@@ -482,14 +484,27 @@ describe('CombatAnimations callback safety (B10)', () => {
         delete window.grid;
     });
 
-    it('launches Briar Cage at the rendered center even when the PNG is much taller', () => {
+    it('clamps Briar Cage on the board at the lunge apex without a projectile from the enemy PNG', () => {
         const scene = createMockScene();
+        scene.gridView.scene = scene;
+        scene.gridView.tokenContainer = { add: vi.fn() };
+        scene.gridView.overlays = { 7: { active: true, x: 164, y: 100 } };
+        const sparks = { setBlendMode: vi.fn().mockReturnThis() };
+        scene.add.graphics = () => sparks;
+        scene.tweens.addCounter = vi.fn();
         const image = vi.spyOn(scene.add, 'image');
         scene.time = { delayedCall: vi.fn() };
-        vi.spyOn(scene.tweens, 'add').mockImplementationOnce(tween => tween.onYoyo());
+        const lunge = vi.spyOn(scene.tweens, 'add').mockImplementationOnce(() => {});
         const enemy = { x: 1500, y: 751, height: 1254, getCenter: () => ({ x: 1500, y: 615 }) };
-        new CombatAnimations(scene).animateGridLock(enemy, [{ r: 0, c: 1 }]);
-        expect(image).toHaveBeenCalledWith(1480, 615, expect.any(String));
+        new CombatAnimations(scene).animateGridLock(enemy, [{ r: 0, c: 1, id: 7 }]);
+        const [move] = lunge.mock.calls[0];
+        expect(move).toMatchObject({ targets: enemy, x: 1450, duration: 200, yoyo: true });
+        expect(scene.tweens.addCounter).not.toHaveBeenCalled();
+        move.onYoyo();
+        expect(image).not.toHaveBeenCalled();
+        expect(scene.gridView.tokenContainer.add).toHaveBeenCalledWith(sparks);
+        expect(scene.tweens.addCounter).toHaveBeenCalledOnce();
+        expect(scene.time.delayedCall).toHaveBeenCalledWith(1200, expect.any(Function));
     });
 
     it('flashes each Midas target once even when the last gem is hit first', () => {

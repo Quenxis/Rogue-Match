@@ -104,7 +104,7 @@ export function gemTexture(item) {
     return item.type;
 }
 
-export function animateSpecials(view, triggers, combo, cleared, lateArrival) {
+export function animateSpecials(view, triggers, combo, cleared, lateArrival, unlockTimes) {
     const { scene, tileSize } = view;
     const parts = [];
     // Keep Nova's existing overlap priority. The wave resolves shared beam/bomb cells by arrival time.
@@ -158,6 +158,7 @@ export function animateSpecials(view, triggers, combo, cleared, lateArrival) {
         });
     });
     if (parts.length && !scene.gridLogic?.isFastForward) {
-        return playBlastWave(view, parts, cleared ?? parts.flatMap(part => part.targets), lateArrival);
+        const cells = cleared ?? parts.flatMap(part => part.targets);
+        return playBlastWave(view, parts, cells, lateArrival, unlockTimes);
     }
 }

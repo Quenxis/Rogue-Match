@@ -8,6 +8,8 @@ import { HudArt } from '../view/HudArt.js';
 import { audioManager } from '../core/AudioManager.js';
 import { createShotTextures } from '../view/ShotArt.js';
 import { createSpecialTextures } from '../view/SpecialGemArt.js';
+import { loadGemBreaks } from '../view/GemBreakArt.js';
+import { loadRubble } from '../view/RubbleArt.js';
 
 export class BootScene extends Phaser.Scene {
     constructor() {
@@ -42,7 +44,6 @@ export class BootScene extends Phaser.Scene {
         this.load.image('icon_shield', 'assets/icons/shield.png');
         this.load.image('icon_mana', 'assets/icons/mana.png');
         this.load.image('icon_lock', 'assets/icons/lock.png');
-        this.load.image('icon_trash', 'assets/icons/trash.png');
         this.load.image('icon_coin', 'assets/icons/coin.png');
         this.load.image('icon_bow', 'assets/icons/bow.png');
         this.load.image('icon_potion', 'assets/icons/potion.png');
@@ -54,9 +55,10 @@ export class BootScene extends Phaser.Scene {
         this.load.image('POTION', 'assets/items/potion.png');
         this.load.image('COIN', 'assets/items/coin.png');
         this.load.image('MANA', 'assets/items/mana.png');
-        this.load.image('trash', 'assets/items/trash.png');
+        loadRubble(this);
         this.load.image('lock', 'assets/items/lock.png');
         this.load.image('BOW', 'assets/items/bow.png'); // New Bow Gem
+        loadGemBreaks(this);
 
         // Backgrounds
         this.load.image('bg_gaol', 'assets/backgrounds/sunken_gaol.png');

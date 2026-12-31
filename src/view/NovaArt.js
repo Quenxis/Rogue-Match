@@ -1,4 +1,5 @@
-// The flight and the shared flash fit before gravity. Only the dust lingers over the empty cells.
+// The tip arrives before the tail retracts. Both the strand and the gem use this contact point.
+export const NOVA_REACH = 0.6;
 export const NOVA_FADE = 235;
 const LIGHT = 0xfff6d9;
 
@@ -43,7 +44,7 @@ export function novaLink(source, hit) {
 function strand(fx, hit, progress, alpha) {
     const { source, dx, dy, bend } = hit.link;
     const { x, y, color } = source;
-    const reach = Math.min(1, progress / 0.6);
+    const reach = Math.min(1, progress / NOVA_REACH);
     const tail = Math.max(0, (progress - 1.16) * 2);
     if (tail >= reach) return;
     let px = x;
@@ -74,7 +75,8 @@ export function drawNovaHit(fx, hit, age) {
         const brightness = Math.min(1, (74 - age) / 58) * link.source.brightness;
         strand(fx, hit, progress, brightness);
     }
-    if (progress < 0.55) return;
+    // The absorption frames supply their own light and inward motion instead of the outward burst.
+    if (hit.absorbed || progress < 0.55) return;
     const light = Math.max(0, Math.min(1, (progress - 0.55) * 4, 1 - age / 110));
     if (light > 0) {
         halo(fx, x, y, 38, color, light);

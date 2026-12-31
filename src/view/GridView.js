@@ -12,6 +12,9 @@ import { animateSpecials, gemTexture } from './SpecialGemArt.js';
 import { createBoardArt } from './BoardArt.js';
 import { hasLongArrival, ordinaryTriples, playTripleSparks, tripleEase } from './TripleMatchArt.js';
 import { startFormation } from './GemFormation.js';
+import { breakLock, lockTexture, stopLocks } from './LockArt.js';
+import { RUBBLE_SHEET, rubblePlan, stageRubble, stopRubble } from './RubbleArt.js';
+import { absorptionPlan, breakPlan, GEM_BREAK_SHEET, NOVA_SHEET, playGemBreaks } from './GemBreakArt.js';
 
 const DEBUG = false;
 
@@ -27,7 +30,8 @@ export class GridView {
         this.gridCenterY = y;
         this.tileSize = 55 * GAME_SETTINGS.GRID_SCALE; // Scaled Size
         this.sprites = {}; // Map: id -> Phaser.GameObjects.Sprite
-        this.overlays = {}; // Map: id -> Phaser.GameObjects.Text/Sprite (Overlays like Locks)
+        this.overlays = {};
+        this.lockBreaks = new Set();
 
         this.isInputLocked = false;
         this.isAnimating = false;
@@ -84,6 +88,8 @@ export class GridView {
 
     destroy() {
         this.destroyed = true;
+        stopLocks(this);
+        stopRubble(this);
         this.drag = null;
         this.scene?.input?.off('pointerup', this.releaseGem, this);
         this.scene?.input?.off('pointerupoutside', this.cancelDrag, this);
@@ -104,6 +110,7 @@ export class GridView {
         EventBus.off(EVENTS.GRID_ITEM_UPDATED, this.handleItemUpdateBind);
 
         this.tripleSparks?.stop();
+        this.fractures?.stop();
         this.formation?.stop();
         this.blastWave?.stop();
         if (this.tokenContainer) {
@@ -122,6 +129,9 @@ export class GridView {
     }
 
     createGridVisuals({ grid, rows, cols }) {
+        stopLocks(this);
+        stopRubble(this);
+        this.fractures?.stop();
         this.clearSelection();
         this.rows = rows;
         this.cols = cols;
@@ -148,23 +158,11 @@ export class GridView {
                 ease: 'Back.in',
                 onComplete: () => {
                     oldSprites.forEach(s => s.destroy());
-                    // Also destroy overlays for cleanup?
-                    // createGrid will overwrite this.overlays usually or we should clear them.
-                    // Let's ensure old overlays are destroyed.
-                    // Currently destroyOrphanOverlays or similar logic exists?
-                    // Best to explicitly destroy old overlays if we are replacing everything.
-                    // But overlays are tied to IDs. IDs persist? 
-                    // Reshuffle keeps IDs mostly?
-                    // No, reshuffle reassigns IDs in logic? No, id = info.id.
-                    // So overlays might persist if IDs persist.
-                    // But sprite instances change.
-                    // Let's just create new sprites.
                     this.createTokensAndExplode(grid);
                 }
             });
 
-            // Also tween overlays if possible? 
-            // Overlays are just text objects in `this.overlays`.
+            // A reshuffle reuses IDs but replaces both the gems and their chains.
             if (oldOverlays.length > 0) {
                 this.scene.tweens.add({
                     targets: oldOverlays,
@@ -172,11 +170,6 @@ export class GridView {
                     duration: duration,
                     ease: 'Back.in',
                     onComplete: () => {
-                        // We don't destroy overlays here because logic keeps them?
-                        // Actually, if we rebuild grid, we should rebuild overlays too.
-                        // But GridView usually manages overlays via `addOverlay`.
-                        // If we destroy tokens, overlays might be orphaned visually.
-                        // Let's just hide/destroy them.
                         oldOverlays.forEach(o => o.destroy());
                     }
                 });
@@ -265,6 +258,7 @@ export class GridView {
     createToken(r, c, item, silent = false) {
         // FIX: Handle EMPTY items by destroying existing sprite and returning null
         if (item.type === 'EMPTY') {
+            this.removeOverlay(item.id);
             if (this.sprites[item.id]) {
                 this.sprites[item.id].destroy();
                 delete this.sprites[item.id];
@@ -275,53 +269,10 @@ export class GridView {
         const x = this.getX(c);
         const y = this.getY(r);
 
-        // --- DETERMINE TEXTURE ---
-        // Masquerade Logic: If silent & Trash, show Original Type.
-        let textureKey = gemTexture(item);
-        if ((item.isTrash || item.type === 'TRASH') && item.originalType && silent) {
-            textureKey = item.originalType;
-        }
-
-        const sprite = this.scene.add.sprite(x, y, textureKey);
+        const sprite = this.scene.add.sprite(x, y, gemTexture(item));
         this.tokenContainer.add(sprite);
-
-        // DEFAULT SCALING (Applies to Gems and Masquerade)
         const maxDim = 50 * GAME_SETTINGS.GRID_SCALE;
-        const scale = Math.min(maxDim / sprite.width, maxDim / sprite.height);
-        sprite.setScale(scale);
-
-        // Helper for Trash Scaling (used later)
-        const applyTrashTexture = (s) => {
-            s.setTexture('trash');
-            const maxDimT = 50 * GAME_SETTINGS.GRID_SCALE;
-            const scaleT = Math.min(maxDimT / s.width, maxDimT / s.height);
-            s.setScale(scaleT);
-            s.clearTint();
-        };
-
-        // --- VISUAL MODS (Immediate or Delayed) ---
-        if (item.isTrash || item.type === 'TRASH') {
-            if (!silent) {
-                // Immediate Reveal (Load Game or Re-render)
-                applyTrashTexture(sprite);
-            } else {
-                // Silent Mode: Keep Masquerade (already scaled above), set timer
-                this.scene.time.delayedCall(600, () => {
-                    if (sprite && sprite.scene && (item.isTrash || item.type === 'TRASH')) {
-                        // console.log(`[GridView] Self-Revealing Trash for ${item.id}`);
-                        applyTrashTexture(sprite);
-                        // Optional: Small bounce effect
-                        this.scene.tweens.add({
-                            targets: sprite,
-                            scaleX: sprite.scaleX * 1.2,
-                            scaleY: sprite.scaleY * 1.2,
-                            duration: 100,
-                            yoyo: true
-                        });
-                    }
-                });
-            }
-        }
+        sprite.setScale(maxDim / Math.max(sprite.width, sprite.height));
 
         this.bindGemInput(sprite, r, c, item.id);
 
@@ -331,15 +282,12 @@ export class GridView {
 
         this.sprites[item.id] = sprite;
 
-        // 2. LOCKED: Add Overlay
+        this.removeOverlay(item.id);
         if (item.isLocked) {
-            // Updated to use 'lock' texture via addOverlay helper
-            const overlay = this.addOverlay(item.id, x, y, 'lock');
-            if (silent && overlay) {
-                overlay.setAlpha(0);
-            }
-        } else {
-            this.removeOverlay(item.id);
+            const chain = this.scene.add.image(x, y, lockTexture(this.scene, item), 'link0');
+            chain.setDisplaySize(this.tileSize, this.tileSize).setAlpha(silent ? 0 : 1);
+            this.tokenContainer.add(chain);
+            this.overlays[item.id] = chain;
         }
 
         // DEBUG: Draw Hitbox
@@ -633,8 +581,10 @@ export class GridView {
         }
     }
 
-    animateMatches({ matches, removed, special, path, swap }) {
+    animateMatches({ matches, removed, special, path, swap, directSwap }) {
         if (!this.scene || !this.scene.sys) return;
+        stopRubble(this);
+        this.fractures?.stop();
         if (path) {
             const sprite = this.sprites[path.start.id];
             const end = path.tiles.at(-1);
@@ -669,15 +619,22 @@ export class GridView {
         let impacts;
         if (special) {
             matches = matches.concat(special.blasts);
+            const unlocks = special.unlocks ?? [];
+            const times = unlocks.length ? new Map(unlocks.map(t => [t.r * this.cols + t.c, Infinity])) : null;
             if (!this.skipMode) {
                 const late = swap?.shot || (!swap && hasLongArrival(this, special.triggers));
-                impacts = animateSpecials(this, special.triggers, special.combo, matches, late);
+                impacts = animateSpecials(this, special.triggers, special.combo, matches, late, times);
+            }
+            for (const { r, c, id } of unlocks) {
+                const contact = times.get(r * this.cols + c);
+                breakLock(this, id, Number.isFinite(contact) ? contact : 105);
             }
         }
         // If skipping, destroy instantly
         if (this.skipMode) {
             matches.forEach(coord => {
                 const currentItem = clearedItem(coord);
+                if (currentItem) this.removeOverlay(currentItem.id);
                 if (currentItem && this.sprites[currentItem.id]) {
                     this.sprites[currentItem.id].destroy();
                     delete this.sprites[currentItem.id];
@@ -688,14 +645,18 @@ export class GridView {
 
         this.setInteractionLock(true); // Lock
 
-        // A simultaneous match of the Nova's type must stay visible until the shared flash.
+        // A simultaneous hit owns its cell, including the timing of the Nova's shared flash.
         if (triples && impacts) {
             for (const tile of triples) {
-                if (impacts.get(tile.r * this.cols + tile.c)?.link) triples.delete(tile);
+                if (impacts.has(tile.r * this.cols + tile.c)) triples.delete(tile);
             }
         }
         const lateArrival = triples?.size && (swap?.shot || hasLongArrival(this, triples));
-        if (triples?.size) {
+        const materials = !this.scene.gridLogic?.isFastForward && this.scene.textures?.exists(GEM_BREAK_SHEET);
+        const absorb = impacts && this.scene.textures?.exists(NOVA_SHEET);
+        const rubble = !this.scene.gridLogic?.isFastForward && this.scene.textures?.exists(RUBBLE_SHEET);
+        const breaks = [];
+        if (triples?.size && !materials) {
             this.tripleSparks?.stop();
             this.tripleSparks = playTripleSparks(this, triples, lateArrival);
         }
@@ -708,9 +669,6 @@ export class GridView {
                 const id = currentItem.id;
                 this.animatingIds.add(id);
 
-                // FIX: Immediately remove overlay/lock on match start
-                this.removeOverlay(id);
-
                 // FIX: Immediately clear Trash tint on match start
                 sprite.clearTint();
 
@@ -718,7 +676,20 @@ export class GridView {
                 const lateClear = swap?.shot || (triple && lateArrival) || leapMatches?.has(coord);
                 // Keep collateral visible until the front reaches it, within the original 300 ms clear window.
                 const hit = !triple && impacts?.get(coord.r * this.cols + coord.c);
-                const delay = hit ? hit.delay : lateClear ? 155 : 0;
+                const stone = rubble && coord.type === 'TRASH' && sprite.texture.key === 'trash'
+                    ? rubblePlan(hit, lateClear) : null;
+                const delay = stone?.start ?? hit?.delay ?? (lateClear ? 155 : 0);
+                const hasSheet = hit?.link ? absorb : materials;
+                if (stone) {
+                    breaks.push({ sprite, plan: stone, x: this.getX(coord.c), y: this.getY(coord.r) });
+                } else if (hasSheet && (triple || hit) && sprite.texture.key === coord.type) {
+                    const plan = hit?.link
+                        ? absorptionPlan(coord.type, hit)
+                        : breakPlan(coord.type, directSwap, hit, lateClear);
+                    if (plan && hit?.link) hit.absorbed = true;
+                    if (plan) breaks.push({ sprite, plan, x: this.getX(coord.c), y: this.getY(coord.r) });
+                }
+                breakLock(this, id, delay);
                 this.scene.tweens.add({
                     targets: sprite,
                     scaleX: 0,
@@ -726,7 +697,7 @@ export class GridView {
                     alpha: 0,
                     ease: triple ? tripleEase : 'Linear',
                     delay,
-                    duration: hit ? 85 : lateClear ? 120 : 200,
+                    duration: stone ? Math.min(85, 295 - delay) : hit ? 85 : lateClear ? 120 : 200,
                     onComplete: () => {
                         this.animatingIds.delete(id);
                         if (this.sprites[id]) {
@@ -737,6 +708,7 @@ export class GridView {
                 });
             }
         });
+        if (breaks.length) this.fractures = playGemBreaks(this, breaks);
     }
 
     animateGravity({ moves }) {
@@ -748,6 +720,7 @@ export class GridView {
                     sprite.setData('row', move.toRow);
                     sprite.setData('col', move.toCol);
                     sprite.y = this.getY(move.toRow); // Snap
+                    this.overlays[move.id]?.setY(sprite.y);
                 }
             });
             return;
@@ -838,12 +811,18 @@ export class GridView {
      */
     skipAnimations() {
         if (!this.scene || !this.scene.sys) return;
+        stopLocks(this);
+        stopRubble(this);
         console.log('Skipping/Fast-forwarding animations...');
         this.tripleSparks?.stop();
+        this.fractures?.stop();
         this.formation?.stop();
         this.blastWave?.stop();
 
         // Kill all tweens on sprites
+        for (const chain of Object.values(this.overlays ?? {})) {
+            this.scene.tweens.killTweensOf(chain);
+        }
         Object.values(this.sprites).forEach(sprite => {
             this.scene.tweens.killTweensOf(sprite);
         });
@@ -892,6 +871,7 @@ export class GridView {
                     // Fix Position
                     const expectedX = this.getX(c);
                     const expectedY = this.getY(r);
+                    this.overlays[item.id]?.setPosition(expectedX, expectedY);
 
                     if (Math.abs(sprite.x - expectedX) > 2 || Math.abs(sprite.y - expectedY) > 2) {
                         // console.log(`Sync: Correcting sprite pos ${ item.id }.`);
@@ -959,12 +939,16 @@ export class GridView {
             return;
         }
 
-        // console.log(`[GridView] handleItemUpdate (Legacy) for Item ${item.id} (${item.type})`);
-
-        // Re-create token to reflect new state (Lock/Trash)
-        // Wait, item has ID. We have sprites[id].
         const sprite = this.sprites[item.id];
         if (sprite) {
+            // A silent lock may also target existing rubble. Only a new burial waits for the lunge.
+            const bury = silent && item.isTrash && !item.isLocked && sprite.texture.key !== 'trash';
+            if (bury && stageRubble(this, item.id, sprite)) return;
+            // Collateral unlocks are followed synchronously by MATCHES_FOUND. Keep the original gem
+            // and release its chain there, when the incoming wave reaches the cell.
+            if (!silent && !item.isLocked && this.overlays?.[item.id] && sprite.texture.key === gemTexture(item)) {
+                return;
+            }
             const r = sprite.getData('row');
             const c = sprite.getData('col');
             this.createToken(r, c, item, silent);
@@ -982,28 +966,8 @@ export class GridView {
         }
     }
 
-    addOverlay(id, x, y, content) {
-        if (this.overlays[id]) this.overlays[id].destroy();
-
-        let overlay;
-        if (content === 'lock') {
-            overlay = this.scene.add.image(x, y, 'lock').setDepth(2);
-            overlay.setDisplaySize(40 * GAME_SETTINGS.GRID_SCALE, 40 * GAME_SETTINGS.GRID_SCALE); // Slightly smaller than tile
-        } else {
-            overlay = this.scene.add.text(x, y, content, { fontSize: '24px' }).setOrigin(0.5).setDepth(2);
-        }
-
-        this.tokenContainer.add(overlay);
-        this.overlays[id] = overlay;
-    }
-
     removeOverlay(id) {
-        if (this.overlays[id]) {
-            this.overlays[id].destroy();
-            delete this.overlays[id];
-        } else if (this.overlays[String(id)]) { // Robust Lock
-            this.overlays[String(id)].destroy();
-            delete this.overlays[String(id)];
-        }
+        this.overlays[id]?.destroy();
+        delete this.overlays[id];
     }
 }

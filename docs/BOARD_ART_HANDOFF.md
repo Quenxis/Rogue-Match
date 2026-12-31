@@ -5,6 +5,130 @@
 Playtests used `node tools/serve.mjs 8769` in `C:/Users/bidac/.codex/worktrees/7ae2/Rogue-Match`.
 This supersedes the board-only v0.4.166 sword experiment.
 
+## Stone rubble in v0.4.196
+
+- Same isolated worktree on `codex/board-followup` at local dev base `151b84e`, port 8769.
+  Approved Trash A now appears on the board, in enemy intents and in the guide. The original
+  keys and game rules are intact. The board uses one masked sheet for burial, cracks and eight
+  impact directions. Source study and bake script are in `37-rubble-motion` and `38-rubble-playtest/bake.mjs`.
+- Keep each gem and its badge until contact at 540–600 ms. The stagger is tighter than in the study
+  to fit the 900 ms enemy action. Adjacent matches crack rubble after 72 ms for 336 ms. Direct beam
+  and bomb hits scatter it for 240 ms. A locked pile loses only the chain on the first hit.
+  The original drop and cascade pacing are unchanged.
+- Isolated Edge, Shift+D BOARD, controlled enemy intents and target draws in the harness only.
+  Checked both acts at 1280×720 and 960×540, horizontal and vertical beams, bomb, adjacent match,
+  lock release, skip and scene exit. No stale effects or game console errors on completed runs.
+  Browser version and served files matched. No full run or cross-browser pass.
+  `38-rubble-playtest/sut-v-souboji-196.mp4` shows Giant Rat, Young Dragon and Rotten Ent.
+  `npm.cmd test` passed 656 tests in 53 files. Independent review caught the lock overlay issue,
+  then verified the fix and regression test.
+
+## Restored drop in v0.4.193
+
+- Restored the original 400 ms bounce for gravity and refill. Kept the 380 ms triple artwork,
+  200 ms pre-drop delay and 350 ms rest. Standard waves now take 1250 ms including the clear.
+  No Trash assets or behavior changed in the game.
+- Replayed the same controlled three-wave Act I drag in an isolated Edge profile. Waves began at
+  0/1260/2516 ms, all with 380 ms artwork. Input returned with 64 visible gems, no leftover fragments
+  or console errors. Browser version and served modules matched. No long-run pacing test.
+  `npm.cmd test` passed 650 tests across 52 files. Independent review approved the timing change.
+
+## Cascade pacing trial in v0.4.192
+
+- Same isolated `codex/board-followup` worktree, local dev base `151b84e`, port 8769.
+  Ordinary triple effects now finish at 380 ms on all waves. Cascades retain their quieter frames.
+  The shared drop starts 200 ms after the 300 ms clear, bounces for 450 ms and rests for 350 ms.
+  This adds 100 ms per normal wave, including the first refill and those after specials. The extra
+  80 ms of debris overlaps the existing delay. Special activation and fast-forward remain unchanged.
+- `35-cascade-playtest/tempo-kaskad-192.mp4` compares the same Act I drag at real speed in both builds.
+  Used Shift+D BOARD and controlled refill overrides in disposable Edge profiles. Replayed four
+  otherwise random drops in the comparison harness only. Mana plus Sword, Bow, then Mana started
+  at 0/1214/2422 ms before and 0/1319/2623 ms after. No overrides in the playable build.
+- Checked Act I drag and Nova at 1280 × 720, Act II click at 960 × 540, served code and version,
+  input recovery, 64 visible gems, no leftover fragments or console errors. No full run or long-chain
+  fatigue test. `npm.cmd test` passed 650 tests in 52 files. Independent review approved the diff.
+  `git diff --check` passed with EOL notices. Stamped via `node tools/serve.mjs --stamp`.
+
+## Nova absorption in v0.4.191
+
+- Same isolated `codex/board-followup` worktree, local dev base `151b84e`, port 8769.
+  Study C replaces the outward burst on ordinary gems reached by a Nova strand. Each target lights up
+  at strand contact, spirals inward in its own color and fades to a point over 256 ms. Latest end is
+  448.2 ms, before the 500 ms drop. No changes to resolution, input, gravity or gameplay timing.
+  Double Nova uses both colors or keeps its separate same-type bonus area. Beam and Bomb hits retain B.
+- `assets/items/nova-absorb.webp` contains six rows in material order, each with 16 frames at 128 px.
+  Rebuild from `34-nova-playtest/bake.mjs`, the original `rozbiti-gemu.html` and the six item PNGs.
+  Evidence in `34-nova-playtest/nova-191.mp4` shows a Sword Nova and a Sword/Mana Double Nova,
+  then the latter at quarter speed. Controlled Shift+D BOARD setups in disposable Edge profiles.
+  To reproduce, set adjacent cells to Sword and Mana Novas and swap them, then try two Potion Novas.
+- Verified Act I at 1280 × 720 and Act II at 960 × 540, both Double Nova cases, row and Bomb combos,
+  a manually locked target, skip and cascades. Settled boards returned to 64 visible sprites with no
+  residual effects or console errors. Verified served modules, texture bytes and browser version.
+  `npm.cmd test` passed 650 tests across 52 files. Independent review approved the diff and new asset.
+  No full run, other browser engines or low-FPS stress test.
+
+## Material breaks in v0.4.189
+
+- Same isolated `codex/board-followup` worktree, local `dev` base `151b84e`, port 8769.
+  Study B on all six ordinary gem types. Direct swap triples take 380 ms including anticipation.
+  The last 80 ms use detached images inside the existing pre-drop delay. Cascades and non-swap triples
+  use 300 ms with less debris. Beam and Bomb hits on ordinary gems use 85 ms of directional debris
+  from first contact. The activated special, Nova links, formation, locks and trash retain their own art.
+  Study C followed in v0.4.191. No resolver, gravity, queue or input changes.
+- `assets/items/gem-fracture.webp` is a 15 × 16 frame sheet (128 px per frame) rendered from the current
+  gem PNGs and approved material study. Each 40-frame block contains 20 direct, 15 cascade and 5 impact
+  poses. Regeneration source outside the worktree: `33-material-playtest/bake.mjs` plus the original
+  `rozpad-podle-materialu.html` at the evidence root. Regenerate if the silhouettes change.
+- `npm.cmd test` passed 646 tests in 52 files. Independent review approved the implementation.
+  `git diff --check` passed with EOL notices. Verified `node tools/serve.mjs --stamp`, served modules,
+  sheet bytes, build URL and watermark. Disposable Edge profiles, no game console errors.
+- Evidence in `33-material-playtest/`. `gem-break-189.mp4` starts with a drag in Act I, then shows six
+  forced simultaneous triples in Act II at normal speed and quarter speed. The six-triple demonstration
+  directly set the cells and invoked match resolution. No such setup is active in the preview.
+  `six-2-960-motion.png` shows the six materials. For the drag use the Shift+D BOARD layout below
+  without specials, set (5,1) and (5,2) to Bow, then drag (4,5) down. Swords clear and Bows cascade.
+- Verified both acts at 1280 × 720 or 960 × 540, drag and click, both beam axes, Bomb, Nova exclusion,
+  a four-match creation, injected locks, mid-break skip and scene exit. Settled boards returned to 64
+  visible gems without orphan fragments. No full playthrough, other engines or low-FPS stress test.
+
+## In-place lock impact in v0.4.188
+
+- Same isolated `codex/board-followup` worktree, base `151b84e`, port 8769. The owner selected A+C.
+  At the enemy lunge apex, both halves close directly on the gem in 250 ms, rebound and shed three sparks.
+  Targets start 35 ms apart, capped at 600 ms total spread. No flying icon. The guide and intent keep
+  their two-link icon. Closed chains, release frames, board rules and the enemy queue stay as in v0.4.187.
+- Future ability art reference only: **Shadow Bind**. A localized dark eddy briefly dims the target,
+  then the effect takes shape inside the swirl and catches a cool edge light as the shadow dissipates.
+  Reuse the materialization principle without requiring chains. No ability, mechanic or schedule approved.
+  Reference: third variant of `sevreni-gemu.html` under the evidence root below.
+- `npm.cmd test` passed 633 tests in 51 files. `git diff --check` passed with EOL notices.
+  Independent review approved the change. Verified the stamp, served modules and watermark in isolated Edge.
+  See `30-chain-impact/` under the evidence root. `gaol-1-1280-cast.png` and `grove-2-960-cast.png`
+  use the eight forced locks from v0.4.187. The same row clear left five aligned chains and 64 sprites.
+  `chain-188.mp4` shows two forced locks on a row Sword and Coin, then replays the cast at one-third speed.
+  Verified normal Giant Spider turn after selecting the encounter, mid-clamp skip, shuffle and scene exit.
+  No game console errors. No full run or cross-engine checks.
+
+## Blackened steel locks in v0.4.187
+
+- `codex/board-followup` at local `dev` base `151b84e` (v0.4.184), same isolated worktree and port 8769.
+  LockArt caches eleven poses per gem silhouette for double wrap B at 144%. The chain closes on impact.
+  Direct matches release it as the gem shrinks. Collateral damage releases it at the first blast contact
+  and keeps the original gem. The enemy queue, cascade timing, rules, input and Vault seals are unchanged.
+  The guide, projectile and enemy intent use a compact two-link icon. Legacy blasts use a fixed release delay.
+- `node tools/serve.mjs --stamp` and the browser build URL, watermark and served modules agree.
+  `npm.cmd test` passed 632 tests in 51 files. `git diff --check` passed with EOL notices.
+  Independent review covered the diff and new files, then approved the 64 px icon and silk test fixes.
+- Evidence in `28-live-chain/` under the root below. Disposable Edge profiles, no console errors.
+  The first battle and enemy were selected for testing. `spider-2-1280-web.png` shows the normal first
+  Giant Spider turn with two locks. Separately forced a cast, skip, reshuffle and scene exit mid-cast.
+  `gaol-1-1280-locked.png` and `grove-2-960-preview.png` use Shift+D BOARD plus eight injected lock targets.
+  `chain-187.mp4` is a silent 7-second capture of that setup in Act II at native canvas resolution.
+  Move (4,5) down. The Sword at (5,4) clears, the Bow and row Coin at (5,6) and (5,8) survive unlocked.
+  Five chains remain aligned. Repeated with Bomb in Act II at 1280 and Nova in Act I at 960, adding a
+  locked Sword at (6,3). All four cases returned to 64 sprites with input enabled and no orphan chains.
+  No full run, other browser engines, missing HUD atlas simulation or exhaustive skill combinations.
+
 ## Selection and swap previews in v0.4.184
 
 - Isolated branch `codex/board-followup` from local `dev` at `3647c81` (v0.4.181), same worktree and port.

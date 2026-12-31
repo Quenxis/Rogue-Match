@@ -11,7 +11,7 @@ export function blastColor(type) {
 }
 
 // Schedule the presentation only. The resolved list decides which cells break, even under crossed beams.
-export function planBlastWave(view, parts, cleared, lateArrival) {
+export function planBlastWave(view, parts, cleared, lateArrival, unlockTimes) {
     const { rows, cols, tileSize } = view;
     const cells = new Set(cleared.map(({ r, c }) => r * cols + c));
     const hits = new Map();
@@ -37,12 +37,18 @@ export function planBlastWave(view, parts, cleared, lateArrival) {
         if (nova) burst.brightness = Math.min(1, Math.sqrt(12 / Math.max(1, targets.length)));
         for (const tile of targets) {
             const key = tile.r * cols + tile.c;
-            if (!cells.has(key)) continue;
             const distance = Math.hypot(tile.r - r, tile.c - c);
             const time = start + travel * (nova ? 1 : Math.min(1, distance / extent));
+            if (!cells.has(key)) {
+                // A lock absorbs the contact. No blast hit, Nova link or chained trigger on the survivor.
+                if (unlockTimes?.has(key)) unlockTimes.set(key, Math.min(time, unlockTimes.get(key)));
+                continue;
+            }
             if (hits.has(key) && hits.get(key).time <= time) continue;
             const delay = Math.min(205, Math.max(lateArrival ? 155 : 0, time - 12));
             const hit = { x: view.getX(tile.c), y: view.getY(tile.r), angle: key * 2.4, type, color, time, delay, bomb };
+            hit.dx = distance ? (tile.c - c) / distance : 0;
+            hit.dy = distance ? (tile.r - r) / distance : 0;
             if (nova) hit.link = novaLink(burst, hit);
             if (bomb) hit.path = bombPath(burst, hit);
             hits.set(key, hit);
@@ -147,9 +153,9 @@ function drawBeam(fx, burst, ms) {
     }
 }
 
-export function playBlastWave(view, parts, cleared, lateArrival) {
+export function playBlastWave(view, parts, cleared, lateArrival, unlockTimes) {
     view.blastWave?.stop();
-    const { bursts, hits } = planBlastWave(view, parts, cleared, lateArrival);
+    const { bursts, hits } = planBlastWave(view, parts, cleared, lateArrival, unlockTimes);
     const fx = view.scene.add.graphics();
     view.tokenContainer.add(fx);
     const clear = () => {

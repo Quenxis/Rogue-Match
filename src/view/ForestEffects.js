@@ -1,3 +1,5 @@
+import { isLockTexture } from './LockArt.js';
+
 const SHATTER_MS = 490;
 
 // Anchors are measured from the top left of each uncropped enemy texture.
@@ -102,7 +104,7 @@ function drawWeb(g, overlays) {
     let previous;
     for (const id in overlays) {
         const lock = overlays[id];
-        if (!lock.visible || !lock.alpha || lock.texture?.key !== 'lock') continue;
+        if (!lock.visible || !lock.alpha || !isLockTexture(lock.texture?.key)) continue;
         if (previous) drawSilk(g, previous, lock);
         previous = lock;
         for (let i = 0; i < 8; i++) {

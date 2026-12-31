@@ -240,9 +240,9 @@ export const GRID_STATUS = {
     TRASH: 'TRASH'
 };
 
-// Gravity and refill start together. Keep the same settling margin before checking the next wave.
+// Gravity and refill start together. Let the settled board read before checking the next wave.
 export const GEM_DROP = Object.freeze({ delay: 200, duration: 400, ease: 'Bounce.easeOut' });
-export const GRID_SETTLE_MS = GEM_DROP.delay + GEM_DROP.duration + 300;
+export const GRID_SETTLE_MS = GEM_DROP.delay + GEM_DROP.duration + 350;
 
 export const GAME_SETTINGS = {
     MAX_MANA: 15,

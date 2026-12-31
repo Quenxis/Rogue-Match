@@ -4,6 +4,7 @@
  */
 
 import { primaryPress } from './PointerInput.js';
+import { lockTexture } from './LockArt.js';
 import { isShot, shotPrice } from '../combat/Sharpshooter.js';
 import { ShotPanel } from './ShotPanel.js';
 import { ReservePanel } from './ReservePanel.js';
@@ -142,8 +143,8 @@ export class CombatView {
             // data contains { value, targets }
             this.queueAnimation(done => this.animations.animateGridLock(this.enemySprite, data.targets, done));
         };
-        this.onEnemyTrash = () => {
-            this.queueAnimation(done => this.animations.animateGridShake(this.enemySprite, done));
+        this.onEnemyTrash = data => {
+            this.queueAnimation(done => this.animations.animateGridTrash(this.enemySprite, data.targets, done));
         };
         this.onToxinApplied = () => {
             this.queueAnimation(done => this.animations.animateToxicApply(this.enemySprite, done));
@@ -943,7 +944,7 @@ export class CombatView {
                     this._showIntentIcon(iconKey, tintColor); // Reset defaults
                     // Specific icons for Lock and Trash - no tint, use icon as-is
                     if (intent.effect === 'LOCK') {
-                        iconKey = ASSETS.ICON_LOCK;
+                        iconKey = lockTexture(this.scene);
                         tintColor = null; // No tint - use original icon colors
                         tooltipText = intent.text || 'Lock';
                         this._showIntentIcon(iconKey, tintColor);

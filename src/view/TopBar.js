@@ -12,6 +12,7 @@ import { audioManager } from '../core/AudioManager.js';
 import { settingsManager } from '../core/SettingsManager.js';
 import { BOARD_STYLES, DEFAULT_BOARD_STYLE } from '../data/boardStyles.js';
 import { boardTexture } from './BoardArt.js';
+import { lockTexture } from './LockArt.js';
 import { RichTextHelper } from './RichTextHelper.js';
 import { MasteryDeckOverlay } from './MasteryDeckOverlay.js';
 
@@ -508,7 +509,8 @@ export class TopBar {
         // HAZARDS
         page.add(this.createGuideHeader(startX, y, 'HAZARDS'));
         y += 50;
-        page.add(this.createGuideRow(startX, y, 'lock', 'Lock', 'Match a locked tile to break its lock.', 0xd197ff));
+        page.add(this.createGuideRow(startX, y, lockTexture(this.scene), 'Lock',
+            'Match to clear. A blast breaks only the lock.', 0xd197ff));
         y += rowH;
         page.add(this.createGuideRow(startX, y, 'trash', 'Trash', 'Useless tile. Match nearby to remove.', 0x888888));
 
